@@ -103,10 +103,10 @@ spec:
             - {name: PAPERLESS_AI_LLM_MODEL, value: "qwen3.8-bonsai:27b"}
             # The model thinks before answering and shares one llama-server slot with paperless-gpt.
             - {name: PAPERLESS_AI_LLM_REQUEST_TIMEOUT, value: "300"}
-            # Multilingual without query/passage prefixes, which Paperless does not add; it reads at most 128 tokens.
-            - {name: PAPERLESS_AI_LLM_EMBEDDING_BACKEND, value: huggingface}
-            - {name: PAPERLESS_AI_LLM_EMBEDDING_MODEL, value: sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2}
-            - {name: PAPERLESS_AI_LLM_EMBEDDING_CHUNK_SIZE, value: "128"}
+            # harrier-oss-v1-0.6b on paperless-embed; see embed.yaml.
+            - {name: PAPERLESS_AI_LLM_EMBEDDING_BACKEND, value: openai-like}
+            - {name: PAPERLESS_AI_LLM_EMBEDDING_ENDPOINT, value: "http://paperless-embed:8080/v1"}
+            - {name: PAPERLESS_AI_LLM_EMBEDDING_MODEL, value: harrier-oss-v1-0.6b}
           ports:
             - name: http
               containerPort: 8000

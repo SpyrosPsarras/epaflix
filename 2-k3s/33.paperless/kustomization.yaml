@@ -8,6 +8,7 @@ resources:
   - storage.yaml
   - paperless.yaml
   - converters.yaml
+  - embed.yaml
   - paperless-gpt.yaml
   - share-lists-cronjob.yaml
   - backup.yaml
