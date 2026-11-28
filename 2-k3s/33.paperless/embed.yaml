@@ -27,7 +27,7 @@ spec:
         runAsNonRoot: true
         fsGroup: 1000
       initContainers:
-        # Converts once; a new REVISION or llama.cpp converter writes a new file name.
+        # Converts once per REVISION; a converter upgrade reuses the cached file unless the file name changes too.
         - name: convert
           image: ghcr.io/ggml-org/llama.cpp:full-b12826@sha256:4bca33e716b2ee6e51299fbd43f18c470882b29c31511b52a50a7d21ae3c6b72
           command:
@@ -100,7 +100,7 @@ spec:
               memory: 256Mi
             limits:
               memory: 3Gi
-          # A release that loads but returns no 1024-dimension vector never becomes ready.
+          # Smoke test: a release that loads but returns no vector of about 1024 numbers never becomes ready.
           startupProbe:
             exec:
               command:
