@@ -39,7 +39,7 @@ spec:
                 - |
                   restic cat config >/dev/null 2>&1 || restic init
                   # The search index is rebuilt with document_index reindex and the logs are in Loki.
-                  restic backup /srv/paperless --exclude /srv/paperless/data/index --exclude /srv/paperless/data/log \
+                  restic backup /srv/paperless --exclude /srv/paperless/data/index --exclude /srv/paperless/data/log --exclude /srv/paperless/data/llm_index --exclude /srv/paperless/data/hf_cache \
                     --host paperless --tag files --quiet
                   restic snapshots --host paperless --tag files --latest 1 --compact
                   if [ "$(date -u +%u)" = 7 ]; then

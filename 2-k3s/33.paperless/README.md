@@ -102,6 +102,22 @@ The date line has no example date. An earlier version had one, and on a real rec
 
 If AI date generation is turned back on, the date prompt can misread US receipts that print the month first. The custom field prompt may turn `kr` on a Swedish or Danish receipt into NOK. Fix those by hand. An edited prompt no longer follows upstream defaults. After an image update, compare it with the new `default_prompts`.
 
+## Built-in AI chat
+
+Paperless 3.4.2's own AI answers questions about documents in the web UI's chat. It uses `qwen3.8-bonsai:27b` on llama-server through `PAPERLESS_AI_LLM_BACKEND=openai-like`. Embeddings run inside Paperless with `intfloat/multilingual-e5-small`, because the default model is English-only and llama-server serves one model. Paperless downloads it once from Hugging Face into `data/hf_cache`. The search index lives in `data/llm_index`. Paperless updates it when a document is added and rebuilds it daily at 02:10. The backup skips both folders, since Paperless can rebuild them.
+
+llama-server runs one request at a time (`--parallel 1`), so a chat answer waits while paperless-gpt is working. `PAPERLESS_AI_LLM_REQUEST_TIMEOUT=300` allows for that and for the model's thinking.
+
+Paperless Go v1.5.2 has no chat for Paperless's own AI. Its unreleased `main` branch calls `api/documents/chat/` when `api/ui_settings/` reports `ai_enabled`, so chat appears in the app with its next release. Paperless-AI was rejected because every Paperless Go release logs in with `POST /login`, which Paperless-AI v4 no longer has; details in [the research note](../../docs/superpowers/research/2026-11-28-paperless-ai.md).
+
+After the first rollout, build the index once instead of waiting for 02:10:
+
+```sh
+kubectl -n paperless exec deploy/paperless -c paperless -- python3 manage.py document_llmindex rebuild
+```
+
+Then open a document in the web UI, ask the chat a question about it, and expect an answer citing that document.
+
 ## Email and Drive import
 
 The [import design](../../docs/superpowers/specs/2026-11-10-paperless-ingest-design.md) covers scope and limits. Gmail imports run every 10 minutes in container `thread-sync`. Drive import is a one-off copy, not a sync. Both keep the originals and assign imported documents to the owner, not other Paperless users.
