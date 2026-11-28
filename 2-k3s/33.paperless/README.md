@@ -104,7 +104,7 @@ If AI date generation is turned back on, the date prompt can misread US receipts
 
 ## Built-in AI chat
 
-Paperless 3.4.2's own AI answers questions about documents in the web UI's chat. It uses `qwen3.8-bonsai:27b` on llama-server through `PAPERLESS_AI_LLM_BACKEND=openai-like`. Embeddings run inside Paperless with `intfloat/multilingual-e5-small`, because the default model is English-only and llama-server serves one model. Paperless downloads it once from Hugging Face into `data/hf_cache`. The search index lives in `data/llm_index`. Paperless updates it when a document is added and rebuilds it daily at 02:10. The backup skips both folders, since Paperless can rebuild them.
+Paperless 3.4.2's own AI answers questions about documents in the web UI's chat. It uses `qwen3.8-bonsai:27b` on llama-server through `PAPERLESS_AI_LLM_BACKEND=openai-like`. Embeddings run inside Paperless with `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` in 128-token chunks. The default model is English-only, llama-server serves one model, and multilingual E5 models need `query:` and `passage:` prefixes that Paperless does not add. Paperless downloads the model once from Hugging Face into `data/hf_cache`, which the backup skips. The search index is SQLite in WAL mode, which does not work on NFS, so it lives on PVC `paperless-llm-index` (`truenas-iscsi`, 2 GiB) at `data/llm_index` and is not backed up. Paperless updates it when a document is added and rebuilds it daily at 02:10.
 
 llama-server runs one request at a time (`--parallel 1`), so a chat answer waits while paperless-gpt is working. `PAPERLESS_AI_LLM_REQUEST_TIMEOUT=300` allows for that and for the model's thinking.
 

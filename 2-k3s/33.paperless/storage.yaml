@@ -34,3 +34,17 @@ spec:
   resources:
     requests:
       storage: 100Gi
+---
+# Paperless's AI search index. Paperless rebuilds it with `manage.py document_llmindex rebuild`, so losing it loses nothing.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: paperless-llm-index
+  namespace: paperless
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: truenas-iscsi
+  resources:
+    requests:
+      storage: 2Gi

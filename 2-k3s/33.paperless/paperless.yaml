@@ -101,13 +101,12 @@ spec:
             - {name: PAPERLESS_AI_LLM_BACKEND, value: openai-like}
             - {name: PAPERLESS_AI_LLM_ENDPOINT, value: "http://llama-server.ai.svc.cluster.local:8080/v1"}
             - {name: PAPERLESS_AI_LLM_MODEL, value: "qwen3.8-bonsai:27b"}
-            - {name: PAPERLESS_AI_LLM_CONTEXT_SIZE, value: "32768"}
             # The model thinks before answering and shares one llama-server slot with paperless-gpt.
             - {name: PAPERLESS_AI_LLM_REQUEST_TIMEOUT, value: "300"}
-            # Multilingual, so Norwegian and Greek documents are found; it reads at most 512 tokens.
+            # Multilingual without query/passage prefixes, which Paperless does not add; it reads at most 128 tokens.
             - {name: PAPERLESS_AI_LLM_EMBEDDING_BACKEND, value: huggingface}
-            - {name: PAPERLESS_AI_LLM_EMBEDDING_MODEL, value: intfloat/multilingual-e5-small}
-            - {name: PAPERLESS_AI_LLM_EMBEDDING_CHUNK_SIZE, value: "512"}
+            - {name: PAPERLESS_AI_LLM_EMBEDDING_MODEL, value: sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2}
+            - {name: PAPERLESS_AI_LLM_EMBEDDING_CHUNK_SIZE, value: "128"}
           ports:
             - name: http
               containerPort: 8000
@@ -144,6 +143,9 @@ spec:
               mountPath: /usr/src/paperless/consume
             - name: scratch
               mountPath: /tmp/paperless
+            # SQLite in WAL mode, which does not work on the NFS data volume.
+            - name: llm-index
+              mountPath: /srv/paperless/data/llm_index
         # One document per Gmail thread; see ingest/thread_sync.py. A failed run exits, and kubelet restarts only this container.
         - name: thread-sync
           image: ghcr.io/paperless-ngx/paperless-ngx:3.4.2
@@ -194,6 +196,9 @@ spec:
         - name: thread-sync
           configMap:
             name: paperless-thread-sync
+        - name: llm-index
+          persistentVolumeClaim:
+            claimName: paperless-llm-index
         - name: valkey-data
           emptyDir: {}
 ---
