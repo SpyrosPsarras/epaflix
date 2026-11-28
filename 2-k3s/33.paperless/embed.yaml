@@ -1,0 +1,185 @@
+---
+# Embeddings for Paperless's AI chat: microsoft/harrier-oss-v1-0.6b, converted from the official weights at a pinned revision.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: paperless-embed
+  namespace: paperless
+  labels:
+    app: paperless-embed
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: paperless-embed
+  template:
+    metadata:
+      labels:
+        app: paperless-embed
+    spec:
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        runAsNonRoot: true
+        fsGroup: 1000
+      initContainers:
+        # Converts once per REVISION; a converter upgrade reuses the cached file unless the file name changes too.
+        - name: convert
+          image: ghcr.io/ggml-org/llama.cpp:full-b12826@sha256:4bca33e716b2ee6e51299fbd43f18c470882b29c31511b52a50a7d21ae3c6b72
+          command:
+            - sh
+            - -c
+            - |
+              set -eu
+              out=/models/harrier-oss-v1-0.6b-$REVISION-f16.gguf
+              [ -s "$out" ] && exit 0
+              rm -rf /models/hf /models/tmp.gguf
+              python3 -c "import sys; from huggingface_hub import snapshot_download; snapshot_download('microsoft/harrier-oss-v1-0.6b', revision=sys.argv[1], local_dir='/models/hf')" "$REVISION"
+              python3 /app/convert_hf_to_gguf.py /models/hf --outtype f16 --outfile /models/tmp.gguf
+              mv /models/tmp.gguf "$out"
+              rm -rf /models/hf
+          env:
+            - {name: REVISION, value: f9b9dc8d367d443f2479d27aa5d8d2850c0774ee}
+            - {name: HOME, value: /tmp}
+            - {name: HF_HUB_DISABLE_TELEMETRY, value: "1"}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+            limits:
+              memory: 4Gi
+          volumeMounts:
+            - name: models
+              mountPath: /models
+            - name: tmp
+              mountPath: /tmp
+      containers:
+        - name: server
+          image: ghcr.io/ggml-org/llama.cpp:server-b12826@sha256:472fde764c6c0d48d76f6563aeef68fedb7bb3514b2e2b5b71997cae26412ccb
+          args:
+            - --model
+            - /models/harrier-oss-v1-0.6b-f9b9dc8d367d443f2479d27aa5d8d2850c0774ee-f16.gguf
+            - --alias
+            - harrier-oss-v1-0.6b
+            - --embeddings
+            - --pooling
+            - last
+            - --ctx-size
+            - "8192"
+            - --batch-size
+            - "8192"
+            - --ubatch-size
+            - "8192"
+            - --parallel
+            - "1"
+            - --host
+            - 0.0.0.0
+            - --port
+            - "8080"
+            # Unloads the model after 5 idle minutes; the next request loads it again in seconds.
+            - --sleep-idle-seconds
+            - "300"
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          ports:
+            - name: http
+              containerPort: 8080
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 3Gi
+          # Smoke test: a release that loads but returns no vector of about 1024 numbers never becomes ready.
+          startupProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - >-
+                  test "$(curl -sf -m 50 http://127.0.0.1:8080/v1/embeddings -H 'Content-Type: application/json'
+                  -d '{"input":"Kvittering for kjøp av sofa"}' | tr -cd ',' | wc -c)" -ge 1023
+            periodSeconds: 10
+            timeoutSeconds: 60
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 5
+          livenessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 5
+          volumeMounts:
+            - name: models
+              mountPath: /models
+              readOnly: true
+      volumes:
+        - name: models
+          persistentVolumeClaim:
+            claimName: paperless-embed-model
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: paperless-embed
+  namespace: paperless
+  labels:
+    app: paperless-embed
+spec:
+  selector:
+    app: paperless-embed
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: paperless-embed-model
+  namespace: paperless
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: truenas-iscsi
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: paperless-embed-ingress
+  namespace: paperless
+spec:
+  podSelector:
+    matchLabels:
+      app: paperless-embed
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: paperless
+      ports:
+        - port: 8080
+          protocol: TCP

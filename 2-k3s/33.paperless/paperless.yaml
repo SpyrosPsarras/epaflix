@@ -96,6 +96,17 @@ spec:
             - {name: PAPERLESS_SOCIAL_AUTO_SIGNUP, value: "true"}
             - {name: PAPERLESS_ACCOUNT_ALLOW_SIGNUPS, value: "false"}
             - {name: PAPERLESS_SOCIAL_ACCOUNT_DEFAULT_GROUPS, value: receipts}
+            # Built-in document chat; Paperless Go's native chat turns on when ui_settings reports ai_enabled.
+            - {name: PAPERLESS_AI_ENABLED, value: "true"}
+            - {name: PAPERLESS_AI_LLM_BACKEND, value: openai-like}
+            - {name: PAPERLESS_AI_LLM_ENDPOINT, value: "http://llama-server.ai.svc.cluster.local:8080/v1"}
+            - {name: PAPERLESS_AI_LLM_MODEL, value: "qwen3.8-bonsai:27b"}
+            # The model thinks before answering and shares one llama-server slot with paperless-gpt.
+            - {name: PAPERLESS_AI_LLM_REQUEST_TIMEOUT, value: "300"}
+            # harrier-oss-v1-0.6b on paperless-embed; see embed.yaml.
+            - {name: PAPERLESS_AI_LLM_EMBEDDING_BACKEND, value: openai-like}
+            - {name: PAPERLESS_AI_LLM_EMBEDDING_ENDPOINT, value: "http://paperless-embed:8080/v1"}
+            - {name: PAPERLESS_AI_LLM_EMBEDDING_MODEL, value: harrier-oss-v1-0.6b}
           ports:
             - name: http
               containerPort: 8000
@@ -132,6 +143,9 @@ spec:
               mountPath: /usr/src/paperless/consume
             - name: scratch
               mountPath: /tmp/paperless
+            # SQLite in WAL mode, which does not work on the NFS data volume.
+            - name: llm-index
+              mountPath: /srv/paperless/data/llm_index
         # One document per Gmail thread; see ingest/thread_sync.py. A failed run exits, and kubelet restarts only this container.
         - name: thread-sync
           image: ghcr.io/paperless-ngx/paperless-ngx:3.4.2
@@ -182,6 +196,9 @@ spec:
         - name: thread-sync
           configMap:
             name: paperless-thread-sync
+        - name: llm-index
+          persistentVolumeClaim:
+            claimName: paperless-llm-index
         - name: valkey-data
           emptyDir: {}
 ---
