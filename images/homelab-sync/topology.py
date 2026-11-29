@@ -1,3 +1,4 @@
+import ipaddress
 import re
 
 OIDS = {
@@ -40,9 +41,9 @@ def mac_bytes(value):
     return raw_bytes(value)
 
 
-def block(chassis, size=16):
+def chassis_and_next(chassis):
     n = int.from_bytes(chassis, "big")
-    return {mac((n + i).to_bytes(6, "big")) for i in range(size)}
+    return {mac(chassis), mac(((n + 1) % (1 << 48)).to_bytes(6, "big"))}
 
 
 def mac(b):
@@ -61,7 +62,7 @@ def suffix(oid, base):
 
 def facts(raw):
     for key, text in raw.items():
-        if any(v.startswith(("No Such", "No more variables")) for _, v in rows(text)):
+        if key != "physaddr" and any(v.startswith(("No Such", "No more variables")) for _, v in rows(text)):
             raise SnmpError(f"{key}: no such object")
     names = {suffix(o, OIDS["ifname"]): port_id(v) for o, v in rows(raw.get("ifname"))}
     bport = {suffix(o, OIDS["bport"]): v for o, v in rows(raw.get("bport"))}
@@ -87,7 +88,7 @@ def facts(raw):
     if len(chassis) != 6:
         raise SnmpError("no chassis id")
     descr = next((v for _, v in rows(raw.get("descr"))), None)
-    own = {mac(b) for _, v in rows(raw.get("physaddr")) if len(b := mac_bytes(v)) == 6 and any(b)} | block(chassis)
+    own = {mac(b) for _, v in rows(raw.get("physaddr")) if len(b := mac_bytes(v)) == 6 and any(b)} | chassis_and_next(chassis)
     return {"descr": descr, "chassis": mac(chassis), "ports": ports, "reported": reported, "fdb": fdb, "lldp": lldp,
             "own": own}
 
@@ -113,7 +114,19 @@ def bmc_name(scan):
 
 
 def bmc_addresses(scans):
-    return sorted({b["ip"] for s in scans.values() if (b := s.get("bmc") or {}).get("ip")})
+    out = set()
+    for s in scans.values():
+        try:
+            ip = ipaddress.IPv4Address((s.get("bmc") or {}).get("ip") or "")
+        except ValueError:
+            continue
+        if ip.is_private and not ip.is_loopback:
+            out.add(str(ip))
+    return sorted(out)
+
+
+def bmc_failed(scans):
+    return {f"hw/{a}" for a, s in scans.items() if s.get("pve") and (s.get("bmc") or {}).get("error")}
 
 
 def gateway(scans):

@@ -380,7 +380,8 @@ def run(io, hosts, today, log, targets=None):
             r["notes"] = build.scrub(r["notes"])
     try:
         design_id = design["id"] if design else io.create_design(hl.DESIGN)
-        body = hl.payload(resources, canvas, {**hl.ips(hosts, scans), **topology.ip_map(scans, targets)}, design_id)
+        body = hl.payload(resources, canvas, {**hl.ips(hosts, scans), **topology.ip_map(scans, targets)}, design_id,
+                          topology.bmc_failed({a: s for a, s in scans.items() if a not in failed}))
         io.save(body)
         log(f"homelable: saved {len(body['nodes'])} nodes")
     except Exception as exc:

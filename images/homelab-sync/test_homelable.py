@@ -278,6 +278,33 @@ class Homelable(unittest.TestCase):
         moved = next(n for n in again["nodes"] if n["label"] == "app/forgejo")
         self.assertEqual((moved["pos_x"], moved["pos_y"]), (nodes["app/forgejo"]["pos_x"], nodes["app/forgejo"]["pos_y"]))
 
+    def test_moved_apps_avoid_occupied_slots(self):
+        canvas = canvas_of(hl.payload(fresh_items(), {}, {}, "d1"))
+        k3s = next(n for n in canvas["nodes"] if n["label"] == "k3s/epaflix")
+        apps = [n for n in canvas["nodes"] if n["label"].startswith("app/")]
+        keep, moved = apps[0], apps[1:]
+        keep.update(pos_x=20 + 2 * hl.GUEST_X, pos_y=60)
+        for n in moved:
+            n.update(parent_id=None, pos_x=9000, pos_y=1400)
+        canvas["nodes"].append({"id": "mine", "label": "my note", "type": "generic", "properties": [],
+                                "parent_id": k3s["id"], "pos_x": 20, "pos_y": 60})
+        body = hl.payload(fresh_items(), canvas, {}, "d1")
+        inside = [(n["pos_x"], n["pos_y"]) for n in body["nodes"] if n.get("parent_id") == k3s["id"]]
+        self.assertEqual(len(inside), len(set(inside)))
+        self.assertIn((20 + 2 * hl.GUEST_X, 60), inside)
+
+    def test_bmc_line_held_when_probe_fails(self):
+        facts = {n: tp.facts(fx.snmp_raw(h)) for n, (_, h) in fx.TARGETS.items()}
+        canvas = canvas_of(hl.payload(self.net_items(), {}, {}, "d1"))
+        scans = fx.network_scans()
+        scans["takaros"]["bmc"] = {"error": "no MAC"}
+        items = fresh_items() + tp.items(scans, facts, fx.TARGETS)
+        held = hl.payload(items, canvas, {}, "d1", hold=tp.bmc_failed(scans))
+        self.assertIn("iLO ↔ g1", [e.get("label") for e in held["edges"]])
+        dropped = hl.payload(items, canvas, {}, "d1")
+        self.assertNotIn("iLO ↔ g1", [e.get("label") for e in dropped["edges"]])
+        self.assertIn("nic4 ↔ Te1/0/1", [e.get("label") for e in held["edges"]])
+
     def test_workload_docs(self):
         docs = hl.workload_docs(fresh_items())
         self.assertIn("app/forgejo", docs)

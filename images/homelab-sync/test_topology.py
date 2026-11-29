@@ -130,11 +130,18 @@ class Topology(unittest.TestCase):
 
     def test_switch_own_macs_and_bmc_name(self):
         f = tp.facts(fx.snmp_raw("192.0.2.6"))
-        self.assertTrue({fx.CORE_CHASSIS, fx.CORE_MGMT} <= f["own"])
-        self.assertIn("02:00:00:00:00:af", f["own"])
-        self.assertNotIn("02:00:00:00:00:b0", f["own"])
+        self.assertEqual(f["own"], {fx.CORE_CHASSIS, fx.CORE_MGMT})
         self.assertEqual(tp.mac_bytes("5c:26:a:9f:6:c5"), bytes.fromhex("5c260a9f06c5"))
         self.assertEqual(tp.bmc_addresses(fx.network_scans()), ["192.0.2.2"])
+        odd = {"a": {"bmc": {"ip": "8.8.8.8"}}, "b": {"bmc": {"ip": "idrac.example"}}, "c": {"bmc": {"ip": "192.168.10.4"}},
+               "d": {"bmc": {"error": "no MAC"}}, "e": {"bmc": None}}
+        self.assertEqual(tp.bmc_addresses(odd), ["192.168.10.4"])
+        self.assertEqual(tp.bmc_failed({"x": {"pve": {"a": 1}, "bmc": {"error": "no MAC"}}, "y": {"pve": {"a": 1}}}), {"hw/x"})
+
+    def test_unsupported_physaddr_keeps_switch_readable(self):
+        f = tp.facts(self.raw("192.0.2.6", physaddr=".1.3.6.1.2.1.2.2.1.6 No Such Object available on this agent at this OID"))
+        self.assertEqual(f["own"], {fx.CORE_CHASSIS, fx.CORE_MGMT})
+        self.assertEqual(f["fdb"][fx.TAKAROS_NIC4], {"1"})
         self.assertEqual(tp.bmc_name({"hardware": {"vendor": "Dell Inc."}}), "iDRAC")
         self.assertEqual(tp.bmc_name({"hardware": {"vendor": "HP"}}), "iLO")
         self.assertEqual(tp.bmc_name({"hardware": {}}), "BMC")

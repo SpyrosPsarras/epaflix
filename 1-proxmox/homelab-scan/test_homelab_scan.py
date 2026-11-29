@@ -35,6 +35,18 @@ class MaskText(unittest.TestCase):
             errors = []
             self.assertEqual(scan.bmc(errors), {"mac": "02:00:00:00:00:aa", "ip": "192.0.2.4", "channel": "2"})
             self.assertEqual(errors, [])
+            replies["1"] = (0, "MAC Address             : 00:00:00:00:00:00\n")
+            self.assertEqual(scan.bmc(errors)["channel"], "2")
+            calls = []
+            def timeout_then_ok(cmd, **kw):
+                calls.append(cmd[3])
+                if cmd[3] == "1":
+                    raise sp.TimeoutExpired(cmd, 1)
+                return sp.CompletedProcess(cmd, *replies.get(cmd[3], (1, "")), "")
+            sp.run = timeout_then_ok
+            self.assertEqual(scan.bmc(errors)["channel"], "2")
+            sp.run = lambda cmd, **kw: sp.CompletedProcess(cmd, 1, "", "")
+            self.assertEqual(scan.bmc(errors), {"error": "no MAC"})
             scan.os.path.exists = lambda p: False
             self.assertIsNone(scan.bmc(errors))
         finally:

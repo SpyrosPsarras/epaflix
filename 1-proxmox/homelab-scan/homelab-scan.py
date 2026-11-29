@@ -265,17 +265,19 @@ def gateway(errors):
 def bmc(errors):
     if not os.path.exists("/dev/ipmi0"):
         return None
+    failures = []
     for channel in ("1", "2", "8"):
         try:
             res = subprocess.run(["ipmitool", "lan", "print", channel], capture_output=True, text=True, timeout=PROBE_TIMEOUT)
         except (OSError, subprocess.TimeoutExpired) as exc:
-            errors.append(f"ipmitool: {type(exc).__name__}")
-            return None
+            failures.append(f"channel {channel}: {type(exc).__name__}")
+            continue
         fields = dict(re.findall(r"^(MAC Address|IP Address)\s+:\s*(\S+)", res.stdout, re.M))
-        if res.returncode == 0 and fields.get("MAC Address"):
-            return {"mac": fields["MAC Address"].lower(), "ip": fields.get("IP Address"), "channel": channel}
-    errors.append("ipmitool lan print: no channel reported a MAC")
-    return None
+        addr = fields.get("MAC Address", "").lower()
+        if res.returncode == 0 and re.fullmatch(r"[0-9a-f]{2}(:[0-9a-f]{2}){5}", addr) and addr != "00:00:00:00:00:00":
+            return {"mac": addr, "ip": fields.get("IP Address"), "channel": channel}
+    errors.append("ipmitool lan print: no channel reported a MAC" + (f" ({', '.join(failures)})" if failures else ""))
+    return {"error": "no MAC"}
 
 
 def packages(errors):

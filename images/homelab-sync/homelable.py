@@ -27,6 +27,7 @@ def sync_keys(name):
 
 LINKS = {"pve": "virtual", "k3s": "cluster"}
 TYPES = {"hw": "server", "pve": "proxmox", "vm": "vm", "lxc": "lxc", "sw": "switch", "router": "router", "k3s": "proxmox"}
+BMC_NAMES = ("iLO", "iDRAC", "BMC")
 NEST = {"pve": ("vm", "lxc"), "k3s": ("app",)}
 COLS = {"pve": 3, "k3s": 8}
 ICONS = {"k3s": "brand:k3s"}
@@ -55,7 +56,7 @@ def _want(source, target, kind, label=None, up=False):
     return e
 
 
-def _edges(nodes_items, stored_edges, ids, kept):
+def _edges(nodes_items, stored_edges, ids, kept, hold=frozenset()):
     desired = {}
     for it in nodes_items:
         kind = LINKS.get(it["name"].split("/", 1)[0].lower())
@@ -80,7 +81,8 @@ def _edges(nodes_items, stored_edges, ids, kept):
         elif e["id"] in desired:
             want = desired.pop(e["id"])
             out.append(dict(e, type=want["type"]))
-        elif e.get("target") in kept or e.get("source") in kept:
+        elif e.get("target") in kept or e.get("source") in kept or (
+                e.get("source") in hold and (e.get("label") or "").split(" ↔ ")[0] in BMC_NAMES):
             out.append(e)
     return out + list(desired.values())
 
@@ -190,10 +192,17 @@ def _host(it, names):
     return host if ok else None
 
 
+def _slot(node, cols):
+    return round(((node.get("pos_y") or 0) - 60) / GUEST_Y) * cols + round(((node.get("pos_x") or 0) - 20) / GUEST_X)
+
+
 def _place(name, parent, taken, children, cols=GUEST_COLS):
     if parent:
-        i = children.get(parent, 0)
-        children[parent] = i + 1
+        used = children.setdefault(parent, set())
+        i = 0
+        while i in used:
+            i += 1
+        used.add(i)
         return 20 + (i % cols) * GUEST_X, 60 + (i // cols) * GUEST_Y
     row, col = _row(name), 0
     while (row, col) in taken:
@@ -202,7 +211,7 @@ def _place(name, parent, taken, children, cols=GUEST_COLS):
     return col * _step(row), row * ROW_Y
 
 
-def payload(items, canvas, ip_map, design_id):
+def payload(items, canvas, ip_map, design_id, hold=()):
     stored = {n["id"]: n for n in canvas.get("nodes") or [] if _is_sync(n)}
     raw = [dict(n, changed_facts=[]) for n in canvas.get("nodes") or [] if not _is_sync(n)]
     raw_ids = {n["id"] for n in raw}
@@ -214,9 +223,16 @@ def payload(items, canvas, ip_map, design_id):
         if host:
             guests[host.lower()] = guests.get(host.lower(), 0) + 1
     taken, children, nodes = set(), {}, []
+    moving = {node_id(it["name"]) for it in nodes_items
+              if "node" not in it and (stored.get(node_id(it["name"])) or {}).get("parent_id")
+              != (node_id(h) if (h := _host(it, names)) else None)}
+    parent_cols = {node_id(it["name"]): COLS.get(_prefix(it["name"]), GUEST_COLS) for it in nodes_items}
+    for n in list(stored.values()) + raw:
+        if n.get("parent_id") and n["id"] not in moving:
+            children.setdefault(n["parent_id"], set()).add(_slot(n, parent_cols.get(n["parent_id"], GUEST_COLS)))
     for n in stored.values():
         if n.get("parent_id"):
-            children[n["parent_id"]] = children.get(n["parent_id"], 0) + 1
+            continue
         else:
             row = _row(_name(n))
             taken.add((row, round((n.get("pos_x") or 0) / _step(row))))
@@ -267,7 +283,7 @@ def payload(items, canvas, ip_map, design_id):
     if missing:
         raise ValueError(f"{len(missing)} stored nodes would be deleted")
     kept = {n["id"] for n in canvas.get("nodes") or []} - {node_id(it["name"]) for it in nodes_items if "node" not in it}
-    edges = _edges(nodes_items, canvas.get("edges") or [], ids, kept)
+    edges = _edges(nodes_items, canvas.get("edges") or [], ids, kept, {node_id(h) for h in hold})
     return {"design_id": design_id, "nodes": nodes + raw, "edges": edges,
             "viewport": canvas.get("viewport") or {}, "custom_style": canvas.get("custom_style")}
 
