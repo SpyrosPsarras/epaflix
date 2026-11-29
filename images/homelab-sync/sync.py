@@ -5,6 +5,7 @@ import json
 import os
 import pathlib
 import shutil
+import socket
 import ssl
 import subprocess
 import sys
@@ -89,6 +90,13 @@ class RealIO:
 
     def update_document(self, doc_id, body):
         self._hl("PATCH", "documents/" + urllib.parse.quote(doc_id), body)
+
+    def wake(self, addresses):
+        for ip in addresses:
+            try:
+                socket.create_connection((ip, 443), timeout=3).close()
+            except OSError:
+                pass
 
     def snmp(self, version, host):
         if version == "v3":
@@ -347,6 +355,8 @@ def run(io, hosts, today, log, targets=None):
     except Exception as exc:
         exit_code = 1
         log(f"forgejo: push failed: {type(exc).__name__}: {exc}")
+    if targets:
+        io.wake(topology.bmc_addresses({a: s for a, s in scans.items() if a not in failed}))
     switch_facts, snmp_failed = read_switches(io, targets, log)
     failed |= snmp_failed
     net = topology.items({a: s for a, s in scans.items() if a not in failed}, switch_facts, targets,

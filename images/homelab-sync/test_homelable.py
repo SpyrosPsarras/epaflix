@@ -86,7 +86,7 @@ class Homelable(unittest.TestCase):
         self.assertEqual(nodes["vm/k3s-worker-61"]["parent_id"], hl.node_id("pve/takaros"))
         self.assertEqual(nodes["pve/takaros"]["type"], "proxmox")
         self.assertIs(nodes["pve/takaros"]["container_mode"], True)
-        self.assertIsNone(nodes["app/forgejo"]["parent_id"])
+        self.assertEqual(nodes["app/forgejo"]["parent_id"], hl.node_id("k3s/epaflix"))
 
     def test_ping_check(self):
         nodes = by_label(hl.payload(fresh_items(), {}, {"hw/takaros": "192.168.10.10"}, "d1"))
@@ -237,8 +237,10 @@ class Homelable(unittest.TestCase):
         self.assertEqual(cables, [
             ("hw/takaros", "sw/core-8024f", "nic4 ↔ Te1/0/1", "top", "bottom"),
             ("hw/takaros", "sw/core-8024f", "nic5 ↔ Te1/0/6", "top", "bottom"),
+            ("hw/takaros", "sw/edge-gs724t", "iLO ↔ g1", "top", "bottom"),
             ("router/192.0.2.1", "sw/core-8024f", "Te1/0/24", "top", "bottom"),
-            ("sw/core-8024f", "sw/edge-gs724t", "Te1/0/23 ↔ g5", "top", "bottom")])
+            ("sw/core-8024f", "sw/edge-gs724t", "Te1/0/23 ↔ g5", "top", "bottom"),
+            ("sw/core-8024f", "sw/edge-gs724t", "mgmt ↔ g21", "top", "bottom")])
         self.assertEqual(len({e["id"] for e in body["edges"]}), len(body["edges"]))
 
     def test_relabelled_cable_line_kept_as_drawn(self):
@@ -249,6 +251,32 @@ class Homelable(unittest.TestCase):
         same = [x for x in body["edges"] if x["id"] == e["id"]]
         self.assertEqual(same, [e])
         self.assertFalse(any(x.get("label") == "Te1/0/24" for x in body["edges"]))
+
+    def test_apps_inside_k3s_box(self):
+        nodes = by_label(hl.payload(fresh_items(), {}, {}, "d1"))
+        k3s = nodes["k3s/epaflix"]
+        self.assertEqual((k3s["type"], k3s["container_mode"], k3s["custom_icon"], k3s["width"]),
+                         ("proxmox", True, "brand:k3s", 8 * hl.GUEST_X + 40))
+        apps = [n for n in nodes.values() if n["label"].startswith("app/")]
+        self.assertTrue(apps and all(n["parent_id"] == k3s["id"] for n in apps))
+        self.assertEqual(len({(n["pos_x"], n["pos_y"]) for n in apps}), len(apps))
+        self.assertTrue(all(0 < n["pos_x"] < k3s["width"] and 0 < n["pos_y"] < k3s["height"] for n in apps))
+
+    def test_free_app_moves_into_box_once(self):
+        canvas = canvas_of(hl.payload(fresh_items(), {}, {}, "d1"))
+        k3s = next(n for n in canvas["nodes"] if n["label"] == "k3s/epaflix")
+        k3s.update(container_mode=False, custom_icon="brand:kubernetes")
+        k3s.pop("width"); k3s.pop("height")
+        app = next(n for n in canvas["nodes"] if n["label"] == "app/forgejo")
+        app.update(parent_id=None, pos_x=5000, pos_y=1400)
+        nodes = by_label(hl.payload(fresh_items(), canvas, {}, "d1"))
+        self.assertEqual(nodes["app/forgejo"]["parent_id"], k3s["id"])
+        self.assertLess(nodes["app/forgejo"]["pos_x"], 5000)
+        self.assertEqual(nodes["k3s/epaflix"]["custom_icon"], "brand:kubernetes")
+        self.assertEqual(nodes["k3s/epaflix"]["width"], 8 * hl.GUEST_X + 40)
+        again = canvas_of(hl.payload(fresh_items(), canvas_of({"nodes": list(nodes.values()), "edges": [], "viewport": {}, "custom_style": None}), {}, "d1"))
+        moved = next(n for n in again["nodes"] if n["label"] == "app/forgejo")
+        self.assertEqual((moved["pos_x"], moved["pos_y"]), (nodes["app/forgejo"]["pos_x"], nodes["app/forgejo"]["pos_y"]))
 
     def test_workload_docs(self):
         docs = hl.workload_docs(fresh_items())

@@ -26,7 +26,10 @@ def sync_keys(name):
 
 
 LINKS = {"pve": "virtual", "k3s": "cluster"}
-TYPES = {"hw": "server", "pve": "proxmox", "vm": "vm", "lxc": "lxc", "sw": "switch", "router": "router"}
+TYPES = {"hw": "server", "pve": "proxmox", "vm": "vm", "lxc": "lxc", "sw": "switch", "router": "router", "k3s": "proxmox"}
+NEST = {"pve": ("vm", "lxc"), "k3s": ("app",)}
+COLS = {"pve": 3, "k3s": 8}
+ICONS = {"k3s": "brand:k3s"}
 ROWS = ("hw", "pve", "app", "k3s")
 ABOVE = {"sw": -1, "router": -2}
 OWNED = ("label", "type", "ip", "check_method", "check_target", "properties", "notes",
@@ -177,11 +180,21 @@ def _step(row):
     return BOX_W + 40 if row == ROWS.index("pve") else STEP_X
 
 
-def _place(name, parent, taken, children):
+def _prefix(name):
+    return (name or "").split("/", 1)[0].lower()
+
+
+def _host(it, names):
+    host = ((it.get("runsOn") or [""])[0] or "")
+    ok = _prefix(it["name"]) in NEST.get(_prefix(host), ()) and host.lower() in names
+    return host if ok else None
+
+
+def _place(name, parent, taken, children, cols=GUEST_COLS):
     if parent:
         i = children.get(parent, 0)
         children[parent] = i + 1
-        return 20 + (i % GUEST_COLS) * GUEST_X, 60 + (i // GUEST_COLS) * GUEST_Y
+        return 20 + (i % cols) * GUEST_X, 60 + (i // cols) * GUEST_Y
     row, col = _row(name), 0
     while (row, col) in taken:
         col += 1
@@ -197,9 +210,9 @@ def payload(items, canvas, ip_map, design_id):
     names = {it["name"].lower() for it in nodes_items}
     guests = {}
     for it in nodes_items:
-        host = ((it.get("runsOn") or [""])[0] or "").lower()
-        if node_type(it["name"]) in ("vm", "lxc") and host.startswith("pve/"):
-            guests[host] = guests.get(host, 0) + 1
+        host = _host(it, names)
+        if host:
+            guests[host.lower()] = guests.get(host.lower(), 0) + 1
     taken, children, nodes = set(), {}, []
     for n in stored.values():
         if n.get("parent_id"):
@@ -221,15 +234,16 @@ def payload(items, canvas, ip_map, design_id):
             continue
         base = {k: v for k, v in (old or {}).items() if k not in OWNED}
         base["id"] = nid
-        parent = None
-        host = (it.get("runsOn") or [None])[0] or ""
-        if node_type(name) in ("vm", "lxc") and host.lower().startswith("pve/") and host.lower() in names:
-            parent = node_id(host)
-        if not old:
-            base["pos_x"], base["pos_y"] = _place(name, parent, taken, children)
-            if node_type(name) == "proxmox":
-                base["width"] = BOX_W
-                base["height"] = 80 + -(-guests.get(name.lower(), 0) // GUEST_COLS) * GUEST_Y
+        host = _host(it, names)
+        parent = node_id(host) if host else None
+        if not old or old.get("parent_id") != parent:
+            base["pos_x"], base["pos_y"] = _place(name, parent, taken, children, COLS.get(_prefix(host), GUEST_COLS))
+        if node_type(name) == "proxmox" and not (old or {}).get("container_mode"):
+            cols = COLS.get(_prefix(name), GUEST_COLS)
+            base["width"] = cols * GUEST_X + 40
+            base["height"] = 80 + -(-guests.get(name.lower(), 0) // cols) * GUEST_Y
+        if _prefix(name) in ICONS and not base.get("custom_icon"):
+            base["custom_icon"] = ICONS[_prefix(name)]
         ip = ip_map.get(name)
         base.update({
             "label": name,

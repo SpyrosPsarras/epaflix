@@ -262,6 +262,22 @@ def gateway(errors):
     return {"ip": route["gateway"], "dev": route.get("dev"), "mac": mac}
 
 
+def bmc(errors):
+    if not os.path.exists("/dev/ipmi0"):
+        return None
+    for channel in ("1", "2", "8"):
+        try:
+            res = subprocess.run(["ipmitool", "lan", "print", channel], capture_output=True, text=True, timeout=PROBE_TIMEOUT)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            errors.append(f"ipmitool: {type(exc).__name__}")
+            return None
+        fields = dict(re.findall(r"^(MAC Address|IP Address)\s+:\s*(\S+)", res.stdout, re.M))
+        if res.returncode == 0 and fields.get("MAC Address"):
+            return {"mac": fields["MAC Address"].lower(), "ip": fields.get("IP Address"), "channel": channel}
+    errors.append("ipmitool lan print: no channel reported a MAC")
+    return None
+
+
 def packages(errors):
     out = run(["dpkg-query", "-W", "-f", "${Package} ${Version}\n"], errors)
     return sorted(out.splitlines()) if out else []
@@ -369,7 +385,7 @@ def scan():
         except OSError as exc:
             errors.append(f"{path}: {type(exc).__name__}")
     return {"schema": SCHEMA, "host": socket.gethostname(), "os": os_info(root),
-            "hardware": hardware(errors), "gateway": gateway(errors), "packages": packages(errors), "files": files,
+            "hardware": hardware(errors), "gateway": gateway(errors), "bmc": bmc(errors), "packages": packages(errors), "files": files,
             "pve": pve_info(errors) if pve else None,
             "truenas": truenas_info(errors) if truenas else None, "errors": errors}
 

@@ -9,6 +9,7 @@ OIDS = {
     "locport": "1.0.8802.1.1.2.1.3.7.1.3",
     "remchassis": "1.0.8802.1.1.2.1.4.1.1.5",
     "remport": "1.0.8802.1.1.2.1.4.1.1.7",
+    "physaddr": "1.3.6.1.2.1.2.2.1.6",
 }
 class SnmpError(Exception):
     pass
@@ -31,6 +32,17 @@ def raw_bytes(value):
     if parts and all(re.fullmatch(r"[0-9A-Fa-f]{2}", p) for p in parts):
         return bytes(int(p, 16) for p in parts)
     return value.encode()
+
+
+def mac_bytes(value):
+    if re.fullmatch(r"[0-9A-Fa-f]{1,2}(:[0-9A-Fa-f]{1,2}){5}", value):
+        return bytes(int(x, 16) for x in value.split(":"))
+    return raw_bytes(value)
+
+
+def block(chassis, size=16):
+    n = int.from_bytes(chassis, "big")
+    return {mac((n + i).to_bytes(6, "big")) for i in range(size)}
 
 
 def mac(b):
@@ -75,7 +87,9 @@ def facts(raw):
     if len(chassis) != 6:
         raise SnmpError("no chassis id")
     descr = next((v for _, v in rows(raw.get("descr"))), None)
-    return {"descr": descr, "chassis": mac(chassis), "ports": ports, "reported": reported, "fdb": fdb, "lldp": lldp}
+    own = {mac(b) for _, v in rows(raw.get("physaddr")) if len(b := mac_bytes(v)) == 6 and any(b)} | block(chassis)
+    return {"descr": descr, "chassis": mac(chassis), "ports": ports, "reported": reported, "fdb": fdb, "lldp": lldp,
+            "own": own}
 
 
 def host_macs(scans):
@@ -87,7 +101,19 @@ def host_macs(scans):
             name, addr = nic.get("ifname") or "", (nic.get("address") or "").lower()
             if nic.get("link_type") == "ether" and addr and not VIRTUAL.match(name):
                 out.setdefault(addr, set()).add((f"hw/{alias}", name))
+        bmc = scan.get("bmc") or {}
+        if bmc.get("mac"):
+            out.setdefault(bmc["mac"].lower(), set()).add((f"hw/{alias}", bmc_name(scan)))
     return {m: next(iter(owners)) for m, owners in out.items() if len(owners) == 1}
+
+
+def bmc_name(scan):
+    vendor = ((scan.get("hardware") or {}).get("vendor") or "").lower()
+    return "iLO" if vendor.startswith("hp") else "iDRAC" if vendor.startswith("dell") else "BMC"
+
+
+def bmc_addresses(scans):
+    return sorted({b["ip"] for s in scans.values() if (b := s.get("bmc") or {}).get("ip")})
 
 
 def gateway(scans):
@@ -101,6 +127,10 @@ def items(scans, switch_facts, targets, known_chassis=None):
     chassis.update({f["chassis"]: name for name, f in sw.items()})
     gw = gateway(scans)
     hosts = host_macs(scans)
+    owned = {}
+    for name, f in sw.items():
+        for m in f.get("own", ()):
+            owned.setdefault(m, set()).add(name)
     links = {name: [] for name in sw}
     uplinks = {name: set() for name in sw}
     pairs = {}
@@ -137,6 +167,8 @@ def items(scans, switch_facts, targets, known_chassis=None):
             links[name].append({"peer": node, "label": f"{nic} ↔ {port}", "type": "ethernet"})
         elif gw and addr == gw[1]:
             links[name].append({"peer": f"router/{gw[0]}", "label": port, "type": "ethernet"})
+        elif len(owned.get(addr, ())) == 1 and (owner := next(iter(owned[addr]))) != name:
+            links[name].append({"peer": f"sw/{owner}", "label": f"mgmt ↔ {port}", "type": "ethernet"})
     out = []
     if gw:
         out.append({"kind": "Network", "name": f"router/{gw[0]}", "tags": ["sync"],
