@@ -92,6 +92,8 @@ def ips(hosts, scans):
                     out[f"{prefix}/{short}"] = m.group(1)
                     break
     for alias, target in hosts.items():
+        if (scans.get(alias) or {}).get("pve"):
+            continue
         name = ((scans.get(alias) or {}).get("host") or "").split(".")[0]
         guest = by_name.get(name) or by_name.get(alias)
         if guest:

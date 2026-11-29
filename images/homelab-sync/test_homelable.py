@@ -55,6 +55,14 @@ class Homelable(unittest.TestCase):
         got = hl.ips(dict(HOSTS, **{"proxmox-backup": "root@192.168.10.31"}), scans)
         self.assertEqual(got["lxc/proxmox-backup-server"], "192.168.10.31")
 
+    def test_proxmox_host_ip_not_given_to_same_named_guest(self):
+        scans = fx.scans()
+        scans["takaros"]["pve"]["resources"].append({"type": "vm", "node": "takaros", "vmid": 1099, "name": "takaros"})
+        scans["takaros"]["pve"]["resources"][-1]["type"] = "qemu"
+        got = hl.ips(HOSTS, scans)
+        self.assertEqual(got["hw/takaros"], "192.168.10.10")
+        self.assertNotIn("vm/takaros", got)
+
     def test_roundtrip(self):
         items = fresh_items()
         body = hl.payload(items, {}, {}, "d1")
