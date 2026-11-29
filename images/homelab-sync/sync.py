@@ -99,8 +99,11 @@ class RealIO:
         out = {}
         for key, oid in topology.OIDS.items():
             tool = "snmpget" if oid.endswith(".0") else "snmpbulkwalk"
-            res = subprocess.run([tool, "-On", "-Oq", "-Ox", "-t", "5", "-r", "2", *auth, host, oid],
-                                 capture_output=True, text=True, timeout=120)
+            try:
+                res = subprocess.run([tool, "-On", "-Oq", "-Ox", "-t", "5", "-r", "2", *auth, host, oid],
+                                     capture_output=True, text=True, timeout=120)
+            except subprocess.TimeoutExpired:
+                raise RuntimeError(f"{tool} {key} timed out") from None
             if res.returncode != 0:
                 raise RuntimeError(f"{tool} {key} exit {res.returncode}")
             out[key] = res.stdout
@@ -276,9 +279,12 @@ def read_switches(io, targets, log):
         try:
             out[name] = topology.facts(io.snmp(version, host))
             log(f"snmp:{name}: ok, {len(out[name]['fdb'])} addresses, {len(out[name]['lldp'])} neighbours")
-        except Exception as exc:
+        except (RuntimeError, ValueError) as exc:
             failed.add(f"snmp:{name}")
             log(f"snmp:{name}: failed: {type(exc).__name__}: {exc}")
+        except Exception as exc:
+            failed.add(f"snmp:{name}")
+            log(f"snmp:{name}: failed: {type(exc).__name__}")
     return out, failed
 
 

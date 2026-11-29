@@ -44,23 +44,33 @@ def suffix(oid, base):
 
 
 def facts(raw):
-    ifname = {suffix(o, OIDS["ifname"]): v for o, v in rows(raw.get("ifname"))}
-    bport = {suffix(o, OIDS["bport"]): ifname.get(v, v) for o, v in rows(raw.get("bport"))}
+    for key, text in raw.items():
+        if any(v.startswith(("No Such", "No more variables")) for _, v in rows(text)):
+            raise ValueError(f"{key}: no such object")
+    names = {suffix(o, OIDS["ifname"]): port_id(v) for o, v in rows(raw.get("ifname"))}
+    bport = {suffix(o, OIDS["bport"]): v for o, v in rows(raw.get("bport"))}
+    if not names or not bport:
+        raise ValueError("no ports")
+    ports = {b: names.get(i, f"port {b}") for b, i in bport.items()}
     fdb = {}
-    for o, v in rows(raw.get("fdb")):
+    fdb_rows = rows(raw.get("fdb"))
+    for o, v in fdb_rows:
         octets = suffix(o, OIDS["fdb"]).split(".")[1:]
-        if len(octets) == 6 and v in bport:
-            fdb[mac(bytes(int(x) for x in octets))] = bport[v]
-    locport = {suffix(o, OIDS["locport"]): port_id(v) for o, v in rows(raw.get("locport"))}
+        if len(octets) == 6 and v in ports:
+            fdb.setdefault(mac(bytes(int(x) for x in octets)), set()).add(v)
+    if fdb_rows and not fdb:
+        raise ValueError("address table does not map to bridge ports")
     remport = {suffix(o, OIDS["remport"]): port_id(v) for o, v in rows(raw.get("remport"))}
     lldp = []
     for o, v in rows(raw.get("remchassis")):
         idx = suffix(o, OIDS["remchassis"])
-        local = idx.split(".")[1] if idx.count(".") == 2 else None
-        lldp.append((locport.get(local, local), mac(raw_bytes(v)), remport.get(idx)))
-    chassis = next((mac(raw_bytes(v)) for _, v in rows(raw.get("chassis"))), None)
+        if idx.count(".") == 2:
+            lldp.append((idx.split(".")[1], mac(raw_bytes(v)), remport.get(idx)))
+    chassis = next((raw_bytes(v) for _, v in rows(raw.get("chassis"))), b"")
+    if len(chassis) != 6:
+        raise ValueError("no chassis id")
     descr = next((v for _, v in rows(raw.get("descr"))), None)
-    return {"descr": descr, "chassis": chassis, "fdb": fdb, "lldp": lldp}
+    return {"descr": descr, "chassis": mac(chassis), "ports": ports, "fdb": fdb, "lldp": lldp}
 
 
 def host_macs(scans):
@@ -71,8 +81,8 @@ def host_macs(scans):
         for nic in (scan.get("hardware") or {}).get("nics") or []:
             name, addr = nic.get("ifname") or "", (nic.get("address") or "").lower()
             if nic.get("link_type") == "ether" and addr and not VIRTUAL.match(name):
-                out.setdefault(addr, (f"hw/{alias}", []))[1].append(name)
-    return {m: (node, "+".join(sorted(names))) for m, (node, names) in out.items()}
+                out.setdefault(addr, set()).add((f"hw/{alias}", name))
+    return {m: next(iter(owners)) for m, owners in out.items() if len(owners) == 1}
 
 
 def gateway(scans):
@@ -82,38 +92,52 @@ def gateway(scans):
 
 def items(scans, switch_facts, targets, known_chassis=None):
     sw = {name: f for name, f in switch_facts.items() if f}
-    chassis = dict(known_chassis or {})
-    chassis.update({f["chassis"]: name for name, f in sw.items() if f.get("chassis")})
+    chassis = {c: n for c, n in (known_chassis or {}).items() if n in targets}
+    chassis.update({f["chassis"]: name for name, f in sw.items()})
     gw = gateway(scans)
     hosts = host_macs(scans)
+    links = {name: [] for name in sw}
+    uplinks = {name: set() for name in sw}
+    pairs = {}
+    for name, f in sw.items():
+        for local, rem_chassis, rem_port in f["lldp"]:
+            peer = chassis.get(rem_chassis)
+            if not peer or peer == name:
+                continue
+            uplinks[name].add(local)
+            here = f["ports"].get(local, local)
+            a, b = sorted((name, peer))
+            ports = (here, rem_port) if name == a else (rem_port, here)
+            pairs.setdefault((a, b), {})[name] = ports
+    for (a, b), seen in sorted(pairs.items()):
+        if b in links:
+            pa, pb = seen.get(b) or seen[a]
+            links[b].append({"peer": f"sw/{a}", "label": f"{pa} ↔ {pb}", "type": "ethernet"})
+    sightings = {}
+    for name, f in sw.items():
+        for addr, bports in f["fdb"].items():
+            for bp in bports - uplinks[name]:
+                sightings.setdefault(addr, set()).add((name, f["ports"].get(bp, bp)))
+    for addr, where in sorted(sightings.items()):
+        if len(where) != 1:
+            continue
+        name, port = next(iter(where))
+        if addr in hosts:
+            node, nic = hosts[addr]
+            links[name].append({"peer": node, "label": f"{nic} ↔ {port}", "type": "ethernet"})
+        elif gw and addr == gw[1]:
+            links[name].append({"peer": f"router/{gw[0]}", "label": port, "type": "ethernet"})
     out = []
     if gw:
         out.append({"kind": "Network", "name": f"router/{gw[0]}", "tags": ["sync"],
                     "labels": {"source": "gateway", "mac": gw[1]}, "runsOn": []})
     for name in sorted(sw):
         f = sw[name]
-        uplinks, links = set(), []
-        for local, rem_chassis, rem_port in f["lldp"]:
-            peer = chassis.get(rem_chassis)
-            if peer and peer != name:
-                uplinks.add(local)
-                if peer < name:
-                    links.append({"peer": f"sw/{peer}", "label": f"{rem_port} ↔ {local}", "type": "ethernet"})
-        for addr, port in sorted(f["fdb"].items()):
-            if port in uplinks:
-                continue
-            if addr in hosts:
-                node, nic = hosts[addr]
-                links.append({"peer": node, "label": f"{nic} ↔ {port}", "type": "ethernet"})
-            elif gw and addr == gw[1]:
-                links.append({"peer": f"router/{gw[0]}", "label": port, "type": "ethernet"})
-        labels = {"source": f"snmp:{name}"}
+        labels = {"source": f"snmp:{name}", "chassis": f["chassis"]}
         if f.get("descr"):
             labels["model"] = f["descr"]
-        if f.get("chassis"):
-            labels["chassis"] = f["chassis"]
         out.append({"kind": "Network", "name": f"sw/{name}", "tags": ["sync"], "labels": labels,
-                    "runsOn": [], "links": links})
+                    "runsOn": [], "links": sorted(links[name], key=lambda l: (l["peer"], l["label"]))})
     return out
 
 

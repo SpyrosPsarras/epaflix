@@ -319,6 +319,31 @@ class Sync(unittest.TestCase):
         self.assertEqual(sorted(e["id"] for e in io.saves[0]["edges"]), sorted(e["id"] for e in saved["edges"]))
         self.assertTrue(any("snmp:core-8024f: failed" in line for line in io.log))
 
+    def test_host_scan_down_keeps_its_cables(self):
+        first = FakeIO(design=False)
+        run(first, fx.TARGETS)
+        saved = first.saves[0]
+        io = FakeIO(down_hosts={"takaros"})
+        io.canvas = lambda design_id: json.loads(json.dumps(
+            {"nodes": saved["nodes"], "edges": saved["edges"], "viewport": {}, "custom_style": None}))
+        self.assertEqual(run(io, fx.TARGETS), 1)
+        self.assertEqual(sorted(e["id"] for e in io.saves[0]["edges"]), sorted(e["id"] for e in saved["edges"]))
+
+    def test_snmp_timeout_does_not_log_secrets(self):
+        import subprocess as sp
+        real = sync.RealIO.__new__(sync.RealIO)
+        real.env = {"SNMP_COMMUNITY": "s3cretcommunity"}
+        orig = sp.run
+        sp.run = lambda cmd, **kw: (_ for _ in ()).throw(sp.TimeoutExpired(cmd, 1))
+        try:
+            log = []
+            out, failed = sync.read_switches(real, {"edge": ("v2c", "192.0.2.5")}, log.append)
+        finally:
+            sp.run = orig
+        self.assertEqual((out, failed), ({}, {"snmp:edge"}))
+        self.assertNotIn("s3cretcommunity", " ".join(log))
+        self.assertIn("timed out", " ".join(log))
+
     def test_no_targets_no_network_nodes(self):
         io = FakeIO(design=False)
         self.assertEqual(run(io), 0)

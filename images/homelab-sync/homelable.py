@@ -77,7 +77,7 @@ def _edges(nodes_items, stored_edges, ids, kept):
         elif e["id"] in desired:
             want = desired.pop(e["id"])
             out.append(dict(e, type=want["type"]))
-        elif e.get("target") in kept:
+        elif e.get("target") in kept or e.get("source") in kept:
             out.append(e)
     return out + list(desired.values())
 
