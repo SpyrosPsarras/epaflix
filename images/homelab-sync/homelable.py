@@ -227,8 +227,8 @@ def payload(items, canvas, ip_map, design_id, hold=()):
               if "node" not in it and (stored.get(node_id(it["name"])) or {}).get("parent_id")
               != (node_id(h) if (h := _host(it, names)) else None)}
     parent_cols = {node_id(it["name"]): COLS.get(_prefix(it["name"]), GUEST_COLS) for it in nodes_items}
-    for n in list(stored.values()) + raw:
-        if n.get("parent_id") and n["id"] not in moving:
+    for n in [n for n in stored.values() if n["id"] not in moving] + raw:
+        if n.get("parent_id"):
             children.setdefault(n["parent_id"], set()).add(_slot(n, parent_cols.get(n["parent_id"], GUEST_COLS)))
     for n in stored.values():
         if n.get("parent_id"):

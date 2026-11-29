@@ -116,11 +116,14 @@ def bmc_name(scan):
 def bmc_addresses(scans):
     out = set()
     for s in scans.values():
+        value = (s.get("bmc") or {}).get("ip")
+        if not isinstance(value, str):
+            continue
         try:
-            ip = ipaddress.IPv4Address((s.get("bmc") or {}).get("ip") or "")
+            ip = ipaddress.IPv4Address(value)
         except ValueError:
             continue
-        if ip.is_private and not ip.is_loopback:
+        if ip.is_private and not (ip.is_loopback or ip.is_unspecified or ip.is_link_local):
             out.add(str(ip))
     return sorted(out)
 

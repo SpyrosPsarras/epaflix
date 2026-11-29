@@ -134,7 +134,8 @@ class Topology(unittest.TestCase):
         self.assertEqual(tp.mac_bytes("5c:26:a:9f:6:c5"), bytes.fromhex("5c260a9f06c5"))
         self.assertEqual(tp.bmc_addresses(fx.network_scans()), ["192.0.2.2"])
         odd = {"a": {"bmc": {"ip": "8.8.8.8"}}, "b": {"bmc": {"ip": "idrac.example"}}, "c": {"bmc": {"ip": "192.168.10.4"}},
-               "d": {"bmc": {"error": "no MAC"}}, "e": {"bmc": None}}
+               "d": {"bmc": {"error": "no MAC"}}, "e": {"bmc": None}, "f": {"bmc": {"ip": "0.0.0.0"}},
+               "g": {"bmc": {"ip": 3232238084}}, "h": {"bmc": {"ip": "169.254.1.1"}}}
         self.assertEqual(tp.bmc_addresses(odd), ["192.168.10.4"])
         self.assertEqual(tp.bmc_failed({"x": {"pve": {"a": 1}, "bmc": {"error": "no MAC"}}, "y": {"pve": {"a": 1}}}), {"hw/x"})
 
