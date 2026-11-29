@@ -278,6 +278,19 @@ class Sync(unittest.TestCase):
             self.assertEqual({k: v for k, v in got[name].items() if k != "properties"},
                              {k: v for k, v in before[name].items() if k != "properties"})
 
+    def test_failed_sources_keep_their_edges(self):
+        first = FakeIO(design=False)
+        run(first)
+        saved = first.saves[0]
+        cluster = [e for e in saved["edges"] if e["type"] == "cluster"]
+        host = [e for e in saved["edges"] if e["type"] == "virtual"]
+        self.assertEqual((len(cluster), len(host)), (1, 1))
+        io = FakeIO(k8s_down=True, down_hosts={"takaros"})
+        io.canvas = lambda design_id: json.loads(json.dumps(
+            {"nodes": saved["nodes"], "edges": saved["edges"], "viewport": {}, "custom_style": None}))
+        self.assertEqual(run(io), 1)
+        self.assertEqual(sorted(e["id"] for e in io.saves[0]["edges"]), sorted(e["id"] for e in cluster + host))
+
     def test_k8s_down_keeps_docs(self):
         io = FakeIO(k8s_down=True)
         self.assertEqual(run(io), 1)

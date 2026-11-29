@@ -23,6 +23,7 @@ def sync_keys(name):
     return SYNC_KEYS.get(name.split("/", 1)[0].lower(), COMMON_KEYS)
 
 
+LINKS = {"pve": "virtual", "k3s": "cluster"}
 TYPES = {"hw": "server", "pve": "proxmox", "vm": "vm", "lxc": "lxc"}
 ROWS = ("hw", "pve", "app", "k3s")
 OWNED = ("label", "type", "ip", "check_method", "check_target", "properties", "notes",
@@ -34,6 +35,32 @@ IP = re.compile(r"(?:^|,)ip=(\d{1,3}(?:\.\d{1,3}){3})(?:/\d+)?(?:,|$)")
 
 def node_id(name):
     return str(uuid.uuid5(NS, name.lower()))
+
+
+def edge_id(source, target):
+    return str(uuid.uuid5(NS, f"edge:{source}:{target}"))
+
+
+def _edges(nodes_items, stored_edges, ids, kept):
+    desired = {}
+    for it in nodes_items:
+        kind = LINKS.get(it["name"].split("/", 1)[0].lower())
+        target = node_id(it["name"])
+        for host in it.get("runsOn") or [] if kind else []:
+            source = node_id(host)
+            if source in ids and target in ids:
+                desired[edge_id(source, target)] = {"id": edge_id(source, target), "source": source, "target": target,
+                                                    "type": kind, "source_handle": "bottom", "target_handle": "top"}
+    out = []
+    for e in stored_edges:
+        if e.get("id") != edge_id(e.get("source"), e.get("target")):
+            out.append(e)
+        elif e["id"] in desired:
+            want = desired.pop(e["id"])
+            out.append(dict(e, type=want["type"]))
+        elif e.get("target") in kept and e.get("source") in ids:
+            out.append(e)
+    return out + list(desired.values())
 
 
 def node_type(name):
@@ -202,7 +229,9 @@ def payload(items, canvas, ip_map, design_id):
     missing = set(stored) - ids
     if missing:
         raise ValueError(f"{len(missing)} stored nodes would be deleted")
-    return {"design_id": design_id, "nodes": nodes + raw, "edges": canvas.get("edges") or [],
+    kept = {n["id"] for n in nodes if any("node" in it and node_id(it["name"]) == n["id"] for it in nodes_items)}
+    edges = _edges(nodes_items, canvas.get("edges") or [], ids, kept)
+    return {"design_id": design_id, "nodes": nodes + raw, "edges": edges,
             "viewport": canvas.get("viewport") or {}, "custom_style": canvas.get("custom_style")}
 
 

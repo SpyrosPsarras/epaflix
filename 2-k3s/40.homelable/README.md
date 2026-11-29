@@ -41,6 +41,8 @@ CronJob `homelab-sync` runs at 03:30 Europe/Athens. It reads the Kubernetes API 
 
 Sync nodes carry properties `managed-by: homelab-sync` and `index-name`. Their notes, position, size, colours, icon, edges and any property you add are carried over; their name, type, IP, ping check and the properties the sync sets come from the sync. Nodes without that property are sent back unchanged. A node that a successful source no longer reports gets property `gone-since: <date>` and stays until a person deletes it. If a source fails, its nodes keep their last facts, its pages are not rewritten, and the Job exits 1, which fires `KubeJobFailedLastRun`. If Homelable cannot be read, nothing is saved.
 
+The sync draws two kinds of line: each physical host to its Proxmox node (type `virtual`), and each k3s node VM to `k3s/epaflix` (type `cluster`). It redraws them every night and keeps their colour, shape and bends. Lines you draw yourself are kept as they are. Router, switch and cable links are not known to the sync; draw them by hand.
+
 Hosts and guests with a known address (the `HOSTS` list, or a static `ip=` in the Proxmox guest config) get a ping check. Guests on DHCP get none. Guests sit inside their Proxmox host's box.
 
 Notes came over from RackPeek, which Homelable replaced, on the first run (2026-11-28).

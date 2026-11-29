@@ -89,7 +89,8 @@ class Homelable(unittest.TestCase):
         canvas["custom_style"] = {"bg": "dark"}
         body = hl.payload(fresh_items(), canvas, {}, "d1")
         self.assertIn(dict(mine, changed_facts=[]), body["nodes"])
-        self.assertEqual(body["edges"], [edge])
+        self.assertIn(edge, body["edges"])
+        self.assertEqual(sum(1 for e in body["edges"] if e["id"] == "e1"), 1)
         self.assertEqual(body["viewport"], {"x": 1, "y": 2, "zoom": 0.5})
         self.assertEqual(body["custom_style"], {"bg": "dark"})
 
@@ -141,6 +142,35 @@ class Homelable(unittest.TestCase):
         self.assertEqual(props["version"], "pinned by me")
         self.assertNotIn("t3code-work", props["owner"])
         self.assertEqual((props["replicas"], props["critical"]), (0, False))
+
+    def test_host_and_cluster_edges(self):
+        body = hl.payload(fresh_items(), {}, {}, "d1")
+        edges = {(e["source"], e["target"]): e for e in body["edges"]}
+        host = edges[(hl.node_id("hw/takaros"), hl.node_id("pve/takaros"))]
+        self.assertEqual((host["type"], host["id"]), ("virtual", hl.edge_id(host["source"], host["target"])))
+        cluster = edges[(hl.node_id("vm/k3s-worker-61"), hl.node_id("k3s/epaflix"))]
+        self.assertEqual(cluster["type"], "cluster")
+        self.assertNotIn((hl.node_id("vm/k3s-master-51"), hl.node_id("k3s/epaflix")), edges)
+        self.assertFalse(any(e["target"] == hl.node_id("app/forgejo") or e["source"] == hl.node_id("app/forgejo")
+                             for e in body["edges"]))
+        self.assertEqual(len(edges), 2)
+
+    def test_sync_edge_keeps_style_and_stays_single(self):
+        canvas = canvas_of(hl.payload(fresh_items(), {}, {}, "d1"))
+        sync_edge = next(e for e in canvas["edges"] if e["type"] == "cluster")
+        sync_edge.update(custom_color="#f00", waypoints=[{"x": 1.0, "y": 2.0}])
+        body = hl.payload(fresh_items(), canvas, {}, "d1")
+        same = [e for e in body["edges"] if e["id"] == sync_edge["id"]]
+        self.assertEqual(len(same), 1)
+        self.assertEqual((same[0]["custom_color"], same[0]["waypoints"]), ("#f00", [{"x": 1.0, "y": 2.0}]))
+        self.assertEqual(len(body["edges"]), 2)
+
+    def test_stale_sync_edge_dropped(self):
+        canvas = canvas_of(hl.payload(fresh_items(), {}, {}, "d1"))
+        items = fresh_items()
+        next(i for i in items if i["name"] == "k3s/epaflix")["runsOn"] = []
+        body = hl.payload(items, canvas, {}, "d1")
+        self.assertFalse(any(e["type"] == "cluster" for e in body["edges"]))
 
     def test_workload_docs(self):
         docs = hl.workload_docs(fresh_items())
