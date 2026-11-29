@@ -47,6 +47,22 @@ class Homelable(unittest.TestCase):
         self.assertNotIn("vm/dhcp", got)
         self.assertFalse(any(k.startswith("pve/") for k in got))
 
+    def test_ip_by_reported_hostname(self):
+        scans = fx.scans()
+        scans["takaros"]["pve"]["resources"].append({"type": "lxc", "node": "takaros", "vmid": 1031, "name": "proxmox-backup-server"})
+        scans["takaros"]["pve"]["guests"]["1031"] = {"net0": "name=eth0,bridge=vmbr0,ip=dhcp"}
+        scans["proxmox-backup"] = dict(scans["pihole"], host="proxmox-backup-server")
+        got = hl.ips(dict(HOSTS, **{"proxmox-backup": "root@192.168.10.31"}), scans)
+        self.assertEqual(got["lxc/proxmox-backup-server"], "192.168.10.31")
+
+    def test_proxmox_host_ip_not_given_to_same_named_guest(self):
+        scans = fx.scans()
+        scans["takaros"]["pve"]["resources"].append({"type": "vm", "node": "takaros", "vmid": 1099, "name": "takaros"})
+        scans["takaros"]["pve"]["resources"][-1]["type"] = "qemu"
+        got = hl.ips(HOSTS, scans)
+        self.assertEqual(got["hw/takaros"], "192.168.10.10")
+        self.assertNotIn("vm/takaros", got)
+
     def test_roundtrip(self):
         items = fresh_items()
         body = hl.payload(items, {}, {}, "d1")
@@ -89,7 +105,8 @@ class Homelable(unittest.TestCase):
         canvas["custom_style"] = {"bg": "dark"}
         body = hl.payload(fresh_items(), canvas, {}, "d1")
         self.assertIn(dict(mine, changed_facts=[]), body["nodes"])
-        self.assertEqual(body["edges"], [edge])
+        self.assertIn(edge, body["edges"])
+        self.assertEqual(sum(1 for e in body["edges"] if e["id"] == "e1"), 1)
         self.assertEqual(body["viewport"], {"x": 1, "y": 2, "zoom": 0.5})
         self.assertEqual(body["custom_style"], {"bg": "dark"})
 
@@ -141,6 +158,61 @@ class Homelable(unittest.TestCase):
         self.assertEqual(props["version"], "pinned by me")
         self.assertNotIn("t3code-work", props["owner"])
         self.assertEqual((props["replicas"], props["critical"]), (0, False))
+
+    def test_host_and_cluster_edges(self):
+        body = hl.payload(fresh_items(), {}, {}, "d1")
+        edges = {(e["source"], e["target"]): e for e in body["edges"]}
+        host = edges[(hl.node_id("hw/takaros"), hl.node_id("pve/takaros"))]
+        self.assertEqual((host["type"], host["id"]), ("virtual", hl.edge_id(host["source"], host["target"])))
+        cluster = edges[(hl.node_id("vm/k3s-worker-61"), hl.node_id("k3s/epaflix"))]
+        self.assertEqual(cluster["type"], "cluster")
+        self.assertNotIn((hl.node_id("vm/k3s-master-51"), hl.node_id("k3s/epaflix")), edges)
+        self.assertFalse(any(e["target"] == hl.node_id("app/forgejo") or e["source"] == hl.node_id("app/forgejo")
+                             for e in body["edges"]))
+        self.assertEqual(len(edges), 2)
+
+    def test_sync_edge_keeps_style_and_stays_single(self):
+        canvas = canvas_of(hl.payload(fresh_items(), {}, {}, "d1"))
+        sync_edge = next(e for e in canvas["edges"] if e["type"] == "cluster")
+        sync_edge.update(custom_color="#f00", waypoints=[{"x": 1.0, "y": 2.0}])
+        body = hl.payload(fresh_items(), canvas, {}, "d1")
+        same = [e for e in body["edges"] if e["id"] == sync_edge["id"]]
+        self.assertEqual(len(same), 1)
+        self.assertEqual((same[0]["custom_color"], same[0]["waypoints"]), ("#f00", [{"x": 1.0, "y": 2.0}]))
+        self.assertEqual(len(body["edges"]), 2)
+
+    def test_reconnected_sync_edge_wins(self):
+        canvas = canvas_of(hl.payload(fresh_items(), {}, {}, "d1"))
+        e = next(x for x in canvas["edges"] if x["type"] == "cluster")
+        e["source"] = hl.node_id("hw/takaros")
+        body = hl.payload(fresh_items(), canvas, {}, "d1")
+        same = [x for x in body["edges"] if x["id"] == e["id"]]
+        self.assertEqual(same, [e])
+
+    def test_edge_to_missing_node_dropped(self):
+        canvas = canvas_of(hl.payload(fresh_items(), {}, {}, "d1"))
+        canvas["edges"].append({"id": "dangling", "source": hl.node_id("hw/takaros"), "target": "gone-node"})
+        body = hl.payload(fresh_items(), canvas, {}, "d1")
+        self.assertNotIn("dangling", [x["id"] for x in body["edges"]])
+        ids = {n["id"] for n in body["nodes"]}
+        self.assertTrue(all(x["source"] in ids and x["target"] in ids for x in body["edges"]))
+
+    def test_unmarked_node_keeps_sync_edge_when_source_fails(self):
+        canvas = canvas_of(hl.payload(fresh_items(), {}, {}, "d1"))
+        pve = next(n for n in canvas["nodes"] if n["label"] == "pve/takaros")
+        pve["properties"] = [p for p in pve["properties"] if p["key"] != "managed-by"]
+        items = [i for i in fresh_items() if i.get("labels", {}).get("source") != "takaros"]
+        names = {i["name"].lower() for i in items}
+        items += [i for i in hl.stored_items(canvas)[0] if i["name"].lower() not in names]
+        body = hl.payload(items, canvas, {}, "d1")
+        self.assertIn(hl.edge_id(hl.node_id("hw/takaros"), hl.node_id("pve/takaros")), [x["id"] for x in body["edges"]])
+
+    def test_stale_sync_edge_dropped(self):
+        canvas = canvas_of(hl.payload(fresh_items(), {}, {}, "d1"))
+        items = fresh_items()
+        next(i for i in items if i["name"] == "k3s/epaflix")["runsOn"] = []
+        body = hl.payload(items, canvas, {}, "d1")
+        self.assertFalse(any(e["type"] == "cluster" for e in body["edges"]))
 
     def test_workload_docs(self):
         docs = hl.workload_docs(fresh_items())
