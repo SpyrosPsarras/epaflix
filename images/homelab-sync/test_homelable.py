@@ -47,6 +47,14 @@ class Homelable(unittest.TestCase):
         self.assertNotIn("vm/dhcp", got)
         self.assertFalse(any(k.startswith("pve/") for k in got))
 
+    def test_ip_by_reported_hostname(self):
+        scans = fx.scans()
+        scans["takaros"]["pve"]["resources"].append({"type": "lxc", "node": "takaros", "vmid": 1031, "name": "proxmox-backup-server"})
+        scans["takaros"]["pve"]["guests"]["1031"] = {"net0": "name=eth0,bridge=vmbr0,ip=dhcp"}
+        scans["proxmox-backup"] = dict(scans["pihole"], host="proxmox-backup-server")
+        got = hl.ips(dict(HOSTS, **{"proxmox-backup": "root@192.168.10.31"}), scans)
+        self.assertEqual(got["lxc/proxmox-backup-server"], "192.168.10.31")
+
     def test_roundtrip(self):
         items = fresh_items()
         body = hl.payload(items, {}, {}, "d1")
