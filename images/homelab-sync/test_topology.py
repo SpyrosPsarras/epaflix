@@ -111,6 +111,19 @@ class Topology(unittest.TestCase):
         self.assertIn(("hw/takaros", "nic4 ↔ Te1/0/1"), core)
         self.assertIn(("router/192.0.2.1", "Te1/0/24"), core)
 
+    def test_fallback_label_never_matches_lldp(self):
+        r = fx.snmp_raw("192.0.2.5")
+        r["ifname"] = ".1.3.6.1.2.1.31.1.1.1.1.2 g5"
+        r["fdb"] += "\n.1.3.6.1.2.1.17.7.1.2.2.1.2.1.2.0.0.0.16.5 1"
+        edge = tp.facts(self.raw("192.0.2.5", ifname=r["ifname"], fdb=r["fdb"], remchassis="", remport=""))
+        self.assertEqual(edge["ports"]["1"], "port 1")
+        core_raw = fx.snmp_raw("192.0.2.6")
+        core_raw["remport"] = core_raw["remport"].replace('"67 35 "', '"70 6F 72 74 20 31 "')
+        core_raw["fdb"] = "\n".join(l for l in core_raw["fdb"].splitlines() if ".2.0.0.0.16.5 " not in l)
+        facts = {"core-8024f": tp.facts(core_raw), "edge-gs724t": edge}
+        items = by_name(tp.items(fx.network_scans(), facts, fx.TARGETS))
+        self.assertIn(("hw/takaros", "nic5 ↔ port 1"), [(l["peer"], l["label"]) for l in items["sw/edge-gs724t"]["links"]])
+
     def test_shared_mac_is_not_a_cable(self):
         scans = fx.network_scans()
         scans["takaros"]["hardware"]["nics"].append({"ifname": "nic6", "link_type": "ether", "address": fx.TAKAROS_NIC5})

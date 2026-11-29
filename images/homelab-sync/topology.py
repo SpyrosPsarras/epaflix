@@ -55,7 +55,8 @@ def facts(raw):
     bport = {suffix(o, OIDS["bport"]): v for o, v in rows(raw.get("bport"))}
     if not names or not bport:
         raise SnmpError("no ports")
-    ports = {b: names.get(i, f"port {b}") for b, i in bport.items()}
+    reported = {b: names[i] for b, i in bport.items() if i in names}
+    ports = {b: reported.get(b, f"port {b}") for b in bport}
     fdb = {}
     fdb_rows = rows(raw.get("fdb"))
     for o, v in fdb_rows:
@@ -74,7 +75,7 @@ def facts(raw):
     if len(chassis) != 6:
         raise SnmpError("no chassis id")
     descr = next((v for _, v in rows(raw.get("descr"))), None)
-    return {"descr": descr, "chassis": mac(chassis), "ports": ports, "fdb": fdb, "lldp": lldp}
+    return {"descr": descr, "chassis": mac(chassis), "ports": ports, "reported": reported, "fdb": fdb, "lldp": lldp}
 
 
 def host_macs(scans):
@@ -110,7 +111,7 @@ def items(scans, switch_facts, targets, known_chassis=None):
                 continue
             uplinks[name].add(local)
             if peer in sw:
-                match = [bp for bp, port in sw[peer]["ports"].items() if port == rem_port]
+                match = [bp for bp, port in sw[peer]["reported"].items() if port == rem_port]
                 if len(match) == 1:
                     uplinks[peer].add(match[0])
             here = f["ports"].get(local, local)
