@@ -55,6 +55,12 @@ spec:
       ports:
         - {protocol: UDP, port: 161}
     - to:
+        - ipBlock: {cidr: 192.168.10.2/32}
+        - ipBlock: {cidr: 192.168.10.3/32}
+        - ipBlock: {cidr: 192.168.10.4/32}
+      ports:
+        - {protocol: TCP, port: 443}
+    - to:
         - podSelector:
             matchLabels:
               app: homelable

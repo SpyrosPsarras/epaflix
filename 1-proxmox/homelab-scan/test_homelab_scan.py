@@ -25,6 +25,33 @@ class MaskText(unittest.TestCase):
         finally:
             scan.run = orig
 
+    def test_bmc(self):
+        import subprocess as sp
+        replies = {"1": (1, ""), "2": (0, "IP Address Source       : Static Address\nIP Address              : 192.0.2.4\nMAC Address             : 02:00:00:00:00:AA\n")}
+        orig_run, orig_exists = sp.run, scan.os.path.exists
+        sp.run = lambda cmd, **kw: sp.CompletedProcess(cmd, *replies.get(cmd[3], (1, "")), "")
+        scan.os.path.exists = lambda p: p == "/dev/ipmi0"
+        try:
+            errors = []
+            self.assertEqual(scan.bmc(errors), {"mac": "02:00:00:00:00:aa", "ip": "192.0.2.4", "channel": "2"})
+            self.assertEqual(errors, [])
+            replies["1"] = (0, "MAC Address             : 00:00:00:00:00:00\n")
+            self.assertEqual(scan.bmc(errors)["channel"], "2")
+            calls = []
+            def timeout_then_ok(cmd, **kw):
+                calls.append(cmd[3])
+                if cmd[3] == "1":
+                    raise sp.TimeoutExpired(cmd, 1)
+                return sp.CompletedProcess(cmd, *replies.get(cmd[3], (1, "")), "")
+            sp.run = timeout_then_ok
+            self.assertEqual(scan.bmc(errors)["channel"], "2")
+            sp.run = lambda cmd, **kw: sp.CompletedProcess(cmd, 1, "", "")
+            self.assertEqual(scan.bmc(errors), {"error": "no MAC"})
+            scan.os.path.exists = lambda p: False
+            self.assertIsNone(scan.bmc(errors))
+        finally:
+            sp.run, scan.os.path.exists = orig_run, orig_exists
+
     def test_mask_key_value(self):
         text = 'DB_PASSWORD=x\nexport TOKEN="y"\n{"apiKey": "z"}\npwhash: q\n'
         out = scan.mask_text(text)

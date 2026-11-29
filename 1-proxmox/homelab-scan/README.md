@@ -10,6 +10,7 @@ On TrueNAS `/usr` is read-only, so it lives at `/root/homelab-scan` and the forc
 
 - OS: `/etc/os-release`, kernel, uptime.
 - Hardware: `dmidecode` (system, CPU, memory), `lsblk -J`, `ip -j addr`.
+- BMC: `ipmitool lan print` on channels 1, 2 and 8 when `/dev/ipmi0` exists, for the iLO or iDRAC MAC and IP.
 - Gateway: `ip -j route show default` and `ip -j neigh` for its MAC, so the sync can place the router on a switch port.
 - Packages: `dpkg-query`; config files whose md5 differs from the record in `/var/lib/dpkg/status`; files under `/etc` that no package owns.
 - Files: `/usr/local`, `/etc/systemd/system`, cron dirs and crontabs, `/etc/fstab`, `/etc/hosts`, sysctl, network config, everything under `/root`, and `/etc/pve` on Proxmox. At most 5000 files per folder.

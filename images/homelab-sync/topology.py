@@ -1,3 +1,4 @@
+import ipaddress
 import re
 
 OIDS = {
@@ -9,6 +10,7 @@ OIDS = {
     "locport": "1.0.8802.1.1.2.1.3.7.1.3",
     "remchassis": "1.0.8802.1.1.2.1.4.1.1.5",
     "remport": "1.0.8802.1.1.2.1.4.1.1.7",
+    "physaddr": "1.3.6.1.2.1.2.2.1.6",
 }
 class SnmpError(Exception):
     pass
@@ -33,6 +35,17 @@ def raw_bytes(value):
     return value.encode()
 
 
+def mac_bytes(value):
+    if re.fullmatch(r"[0-9A-Fa-f]{1,2}(:[0-9A-Fa-f]{1,2}){5}", value):
+        return bytes(int(x, 16) for x in value.split(":"))
+    return raw_bytes(value)
+
+
+def chassis_and_next(chassis):
+    n = int.from_bytes(chassis, "big")
+    return {mac(chassis), mac(((n + 1) % (1 << 48)).to_bytes(6, "big"))}
+
+
 def mac(b):
     return ":".join(f"{x:02x}" for x in b)
 
@@ -49,7 +62,7 @@ def suffix(oid, base):
 
 def facts(raw):
     for key, text in raw.items():
-        if any(v.startswith(("No Such", "No more variables")) for _, v in rows(text)):
+        if key != "physaddr" and any(v.startswith(("No Such", "No more variables")) for _, v in rows(text)):
             raise SnmpError(f"{key}: no such object")
     names = {suffix(o, OIDS["ifname"]): port_id(v) for o, v in rows(raw.get("ifname"))}
     bport = {suffix(o, OIDS["bport"]): v for o, v in rows(raw.get("bport"))}
@@ -75,7 +88,9 @@ def facts(raw):
     if len(chassis) != 6:
         raise SnmpError("no chassis id")
     descr = next((v for _, v in rows(raw.get("descr"))), None)
-    return {"descr": descr, "chassis": mac(chassis), "ports": ports, "reported": reported, "fdb": fdb, "lldp": lldp}
+    own = {mac(b) for _, v in rows(raw.get("physaddr")) if len(b := mac_bytes(v)) == 6 and any(b)} | chassis_and_next(chassis)
+    return {"descr": descr, "chassis": mac(chassis), "ports": ports, "reported": reported, "fdb": fdb, "lldp": lldp,
+            "own": own}
 
 
 def host_macs(scans):
@@ -87,7 +102,34 @@ def host_macs(scans):
             name, addr = nic.get("ifname") or "", (nic.get("address") or "").lower()
             if nic.get("link_type") == "ether" and addr and not VIRTUAL.match(name):
                 out.setdefault(addr, set()).add((f"hw/{alias}", name))
+        bmc = scan.get("bmc") or {}
+        if bmc.get("mac"):
+            out.setdefault(bmc["mac"].lower(), set()).add((f"hw/{alias}", bmc_name(scan)))
     return {m: next(iter(owners)) for m, owners in out.items() if len(owners) == 1}
+
+
+def bmc_name(scan):
+    vendor = ((scan.get("hardware") or {}).get("vendor") or "").lower()
+    return "iLO" if vendor.startswith("hp") else "iDRAC" if vendor.startswith("dell") else "BMC"
+
+
+def bmc_addresses(scans):
+    out = set()
+    for s in scans.values():
+        value = (s.get("bmc") or {}).get("ip")
+        if not isinstance(value, str):
+            continue
+        try:
+            ip = ipaddress.IPv4Address(value)
+        except ValueError:
+            continue
+        if ip.is_private and not (ip.is_loopback or ip.is_unspecified or ip.is_link_local):
+            out.add(str(ip))
+    return sorted(out)
+
+
+def bmc_failed(scans):
+    return {f"hw/{a}" for a, s in scans.items() if s.get("pve") and (s.get("bmc") or {}).get("error")}
 
 
 def gateway(scans):
@@ -101,6 +143,10 @@ def items(scans, switch_facts, targets, known_chassis=None):
     chassis.update({f["chassis"]: name for name, f in sw.items()})
     gw = gateway(scans)
     hosts = host_macs(scans)
+    owned = {}
+    for name, f in sw.items():
+        for m in f.get("own", ()):
+            owned.setdefault(m, set()).add(name)
     links = {name: [] for name in sw}
     uplinks = {name: set() for name in sw}
     pairs = {}
@@ -137,6 +183,8 @@ def items(scans, switch_facts, targets, known_chassis=None):
             links[name].append({"peer": node, "label": f"{nic} ↔ {port}", "type": "ethernet"})
         elif gw and addr == gw[1]:
             links[name].append({"peer": f"router/{gw[0]}", "label": port, "type": "ethernet"})
+        elif len(owned.get(addr, ())) == 1 and (owner := next(iter(owned[addr]))) != name:
+            links[name].append({"peer": f"sw/{owner}", "label": f"mgmt ↔ {port}", "type": "ethernet"})
     out = []
     if gw:
         out.append({"kind": "Network", "name": f"router/{gw[0]}", "tags": ["sync"],

@@ -91,6 +91,9 @@ class FakeIO:
             raise TimeoutError("timed out")
         return fx.network_scans()[alias]
 
+    def wake(self, addresses):
+        self.woken = list(addresses)
+
     def snmp(self, version, host):
         if host in self.snmp_down:
             raise RuntimeError("snmpbulkwalk fdb exit 1")
@@ -303,7 +306,8 @@ class Sync(unittest.TestCase):
         got = nodes(io)
         self.assertEqual((got["sw/core-8024f"]["ip"], got["sw/core-8024f"]["check_method"]), ("192.0.2.6", "ping"))
         self.assertEqual(got["router/192.0.2.1"]["ip"], "192.0.2.1")
-        self.assertEqual(sum(1 for e in io.saves[0]["edges"] if e.get("label")), 4)
+        self.assertEqual(sum(1 for e in io.saves[0]["edges"] if e.get("label")), 6)
+        self.assertEqual(io.woken, ["192.0.2.2"])
 
     def test_switch_down_keeps_node_and_cables(self):
         first = FakeIO(design=False)

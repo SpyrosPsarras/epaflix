@@ -153,6 +153,8 @@ def stored():
 
 
 CORE_CHASSIS = "02:00:00:00:00:a0"
+CORE_MGMT = "02:00:00:00:00:a1"
+TAKAROS_ILO = "02:00:00:00:10:99"
 EDGE_CHASSIS = "02:00:00:00:00:b0"
 TAKAROS_NIC4 = "02:00:00:00:10:04"
 TAKAROS_NIC5 = "02:00:00:00:10:05"
@@ -172,14 +174,15 @@ def _mac_oid(m):
 
 
 def snmp_raw(host):
+    own = [CORE_CHASSIS, CORE_MGMT] if host == "192.0.2.6" else [EDGE_CHASSIS]
     if host == "192.0.2.6":
         ports = ["Te1/0/1", "Te1/0/6", "Te1/0/23", "Te1/0/24"]
         fdb = [(TAKAROS_NIC4, 1), (TAKAROS_NIC5, 2), (ROUTER_MAC, 4), ("02:00:00:00:99:99", 3)]
         lldp = [(3, EDGE_CHASSIS, "g5")]
         chassis, descr = CORE_CHASSIS, "Powerconnect 8024F, 4.2.0.4, VxWorks 6.6"
     else:
-        ports = ["g1", "g5"]
-        fdb = [(ROUTER_MAC, 2), (TAKAROS_NIC4, 2), ("02:00:00:00:77:77", 1)]
+        ports = ["g1", "g5", "g21"]
+        fdb = [(ROUTER_MAC, 2), (TAKAROS_NIC4, 2), ("02:00:00:00:77:77", 1), (TAKAROS_ILO, 1), (CORE_MGMT, 3)]
         lldp = [(2, CORE_CHASSIS, "Te1/0/23")]
         chassis, descr = EDGE_CHASSIS, "GS724Tv3"
     ifname = "\n".join(f".1.3.6.1.2.1.31.1.1.1.1.{i + 1} {p}" for i, p in enumerate(ports))
@@ -192,6 +195,8 @@ def snmp_raw(host):
         "locport": "\n".join(f'.1.0.8802.1.1.2.1.3.7.1.3.{i + 1} "{_hex(p)}"' for i, p in enumerate(ports)),
         "remchassis": "\n".join(f'.1.0.8802.1.1.2.1.4.1.1.5.519363.{lp}.2 "{_mac_hex(c)}"' for lp, c, _ in lldp),
         "remport": "\n".join(f'.1.0.8802.1.1.2.1.4.1.1.7.519363.{lp}.2 "{_hex(rp)}"' for lp, _, rp in lldp),
+        "physaddr": "\n".join(f'.1.3.6.1.2.1.2.2.1.6.{i + 1} "{_mac_hex(m)}"' for i, m in enumerate(own))
+                    + '\n.1.3.6.1.2.1.2.2.1.6.99 ""',
     }
 
 
@@ -208,4 +213,5 @@ def network_scans():
         {"ifname": "tap1061i0", "link_type": "ether", "address": "02:00:00:00:55:55"},
     ]
     s["takaros"]["gateway"] = {"ip": "192.0.2.1", "dev": "vmbr0", "mac": ROUTER_MAC}
+    s["takaros"]["bmc"] = {"mac": TAKAROS_ILO, "ip": "192.0.2.2", "channel": "2"}
     return s

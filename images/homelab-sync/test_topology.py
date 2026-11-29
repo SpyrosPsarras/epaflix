@@ -28,7 +28,8 @@ class Topology(unittest.TestCase):
         macs = tp.host_macs(fx.network_scans())
         self.assertEqual(macs[fx.TAKAROS_NIC4], ("hw/takaros", "nic4"))
         self.assertEqual(macs[fx.TAKAROS_NIC5], ("hw/takaros", "nic5"))
-        self.assertEqual(len(macs), 2)
+        self.assertEqual(macs[fx.TAKAROS_ILO], ("hw/takaros", "iLO"))
+        self.assertEqual(len(macs), 3)
 
     def test_items_and_links(self):
         items = by_name(tp.items(fx.network_scans(), self.facts(), fx.TARGETS))
@@ -38,7 +39,8 @@ class Topology(unittest.TestCase):
         self.assertEqual(sorted((l["peer"], l["label"]) for l in core["links"]),
                          [("hw/takaros", "nic4 ↔ Te1/0/1"), ("hw/takaros", "nic5 ↔ Te1/0/6"), ("router/192.0.2.1", "Te1/0/24")])
         edge = items["sw/edge-gs724t"]
-        self.assertEqual([(l["peer"], l["label"]) for l in edge["links"]], [("sw/core-8024f", "Te1/0/23 ↔ g5")])
+        self.assertEqual([(l["peer"], l["label"]) for l in edge["links"]],
+                         [("hw/takaros", "iLO ↔ g1"), ("sw/core-8024f", "Te1/0/23 ↔ g5"), ("sw/core-8024f", "mgmt ↔ g21")])
         self.assertEqual(items["router/192.0.2.1"]["labels"], {"source": "gateway", "mac": fx.ROUTER_MAC})
 
     def test_failed_switch_has_no_item(self):
@@ -53,7 +55,7 @@ class Topology(unittest.TestCase):
         facts.pop("core-8024f")
         items = by_name(tp.items(fx.network_scans(), facts, fx.TARGETS, {fx.CORE_CHASSIS: "core-8024f"}))
         self.assertEqual([(l["peer"], l["label"]) for l in items["sw/edge-gs724t"]["links"]],
-                         [("sw/core-8024f", "Te1/0/23 ↔ g5")])
+                         [("hw/takaros", "iLO ↔ g1"), ("sw/core-8024f", "Te1/0/23 ↔ g5")])
         self.assertEqual(tp.known_chassis([{"name": "sw/core-8024f", "labels": {"chassis": fx.CORE_CHASSIS}},
                                            {"name": "hw/takaros", "labels": {"chassis": "x"}}]),
                          {fx.CORE_CHASSIS: "core-8024f"})
@@ -68,14 +70,16 @@ class Topology(unittest.TestCase):
         facts = self.facts()
         facts["edge-gs724t"] = tp.facts(r)
         edge = by_name(tp.items(fx.network_scans(), facts, fx.TARGETS))["sw/edge-gs724t"]
-        self.assertEqual([l["peer"] for l in edge["links"]], ["sw/core-8024f"])
+        labels = [(l["peer"], l["label"]) for l in edge["links"]]
+        self.assertIn(("sw/core-8024f", "Te1/0/23 ↔ g5"), labels)
+        self.assertFalse(any("nic4" in lab or lab == "g5" for _, lab in labels))
 
     def test_switch_link_seen_from_one_side(self):
         facts = self.facts()
         facts["edge-gs724t"] = tp.facts(self.raw("192.0.2.5", remchassis="", remport=""))
         items = by_name(tp.items(fx.network_scans(), facts, fx.TARGETS))
-        self.assertEqual([(l["peer"], l["label"]) for l in items["sw/edge-gs724t"]["links"]],
-                         [("sw/core-8024f", "Te1/0/23 ↔ g5")])
+        labels = [(l["peer"], l["label"]) for l in items["sw/edge-gs724t"]["links"]]
+        self.assertEqual([x for x in labels if x[1] == "Te1/0/23 ↔ g5"], [("sw/core-8024f", "Te1/0/23 ↔ g5")])
 
     def test_mac_on_two_access_ports_is_skipped(self):
         r = fx.snmp_raw("192.0.2.5")
@@ -123,6 +127,26 @@ class Topology(unittest.TestCase):
         facts = {"core-8024f": tp.facts(core_raw), "edge-gs724t": edge}
         items = by_name(tp.items(fx.network_scans(), facts, fx.TARGETS))
         self.assertIn(("hw/takaros", "nic5 ↔ port 1"), [(l["peer"], l["label"]) for l in items["sw/edge-gs724t"]["links"]])
+
+    def test_switch_own_macs_and_bmc_name(self):
+        f = tp.facts(fx.snmp_raw("192.0.2.6"))
+        self.assertEqual(f["own"], {fx.CORE_CHASSIS, fx.CORE_MGMT})
+        self.assertEqual(tp.mac_bytes("5c:26:a:9f:6:c5"), bytes.fromhex("5c260a9f06c5"))
+        self.assertEqual(tp.bmc_addresses(fx.network_scans()), ["192.0.2.2"])
+        odd = {"a": {"bmc": {"ip": "8.8.8.8"}}, "b": {"bmc": {"ip": "idrac.example"}}, "c": {"bmc": {"ip": "192.168.10.4"}},
+               "d": {"bmc": {"error": "no MAC"}}, "e": {"bmc": None}, "f": {"bmc": {"ip": "0.0.0.0"}},
+               "g": {"bmc": {"ip": 3232238084}}, "h": {"bmc": {"ip": "169.254.1.1"}}}
+        self.assertEqual(tp.bmc_addresses(odd), ["192.168.10.4"])
+        self.assertEqual(tp.bmc_addresses({"g": {"bmc": {"ip": 3232238084}}}), [])
+        self.assertEqual(tp.bmc_failed({"x": {"pve": {"a": 1}, "bmc": {"error": "no MAC"}}, "y": {"pve": {"a": 1}}}), {"hw/x"})
+
+    def test_unsupported_physaddr_keeps_switch_readable(self):
+        f = tp.facts(self.raw("192.0.2.6", physaddr=".1.3.6.1.2.1.2.2.1.6 No Such Object available on this agent at this OID"))
+        self.assertEqual(f["own"], {fx.CORE_CHASSIS, fx.CORE_MGMT})
+        self.assertEqual(f["fdb"][fx.TAKAROS_NIC4], {"1"})
+        self.assertEqual(tp.bmc_name({"hardware": {"vendor": "Dell Inc."}}), "iDRAC")
+        self.assertEqual(tp.bmc_name({"hardware": {"vendor": "HP"}}), "iLO")
+        self.assertEqual(tp.bmc_name({"hardware": {}}), "BMC")
 
     def test_shared_mac_is_not_a_cable(self):
         scans = fx.network_scans()
