@@ -1,6 +1,7 @@
-# Renovate automerges most updates on green checks. This check holds a Renovate
-# PR whose release notes flag a breaking change. It is not a required check, so
-# the owner can still merge a held PR by hand.
+# Renovate automerges most updates on green checks. This job holds a Renovate
+# PR whose release notes flag a breaking change by setting a pending commit
+# status, so the PR is not green and Renovate waits, without a failed run. It is
+# not a required check, so the owner can still merge a held PR by hand.
 # shortcut: Renovate checks automerge in the same pass as a body-only edit, so
 # notes that gain a breaking heading without a push can merge on the previous
 # green run. No body edit changed the flag in the last 300 Renovate PRs; gate
@@ -14,6 +15,11 @@ on:
 
 permissions:
   contents: read
+  statuses: write
+
+concurrency:
+  group: renovate-hold-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
 
 jobs:
   renovate-breaking-change:
@@ -25,9 +31,13 @@ jobs:
       - name: Hold Renovate automerge when release notes flag a breaking change
         env:
           BODY: ${{ github.event.pull_request.body }}
+          GH_TOKEN: ${{ github.token }}
+          STATUS_URL: repos/${{ github.repository }}/statuses/${{ github.event.pull_request.head.sha }}
         run: |
           if grep -qiE '^#+ .*breaking' <<<"$BODY" || grep -qE 'BREAKING[ _-]CHANGE' <<<"$BODY"; then
-            echo "::error::Release notes flag a breaking change. Renovate will not automerge; review and merge by hand."
-            exit 1
+            state=pending; description='Held: release notes flag a breaking change; review and merge by hand'
+          else
+            state=success; description='Release notes flag no breaking change'
           fi
-          echo "Release notes flag no breaking change."
+          gh api "$STATUS_URL" -f state="$state" -f context=renovate-breaking-change/hold -f description="$description" >/dev/null
+          echo "$description"

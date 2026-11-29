@@ -107,7 +107,9 @@ class VpnTests(unittest.TestCase):
         self.start({'alpha.ovpn': 'HANG\n'})
         (self.root / 'run/t3-vpn/alpha.on').touch()
         self.wait_for(lambda: self.vpn('status').stdout == 'alpha: connecting\n', 'never connecting')
-        pid = int((self.root / 'openvpn.pid').read_text())
+        pid_file = self.root / 'openvpn.pid'
+        self.wait_for(lambda: pid_file.exists() and pid_file.read_text().strip(), 'openvpn never wrote its pid')
+        pid = int(pid_file.read_text())
         self.assertEqual(self.vpn('down', 'alpha').stdout, 'alpha: down\n')
         with self.assertRaises(ProcessLookupError):
             os.kill(pid, 0)
