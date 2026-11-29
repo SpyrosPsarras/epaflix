@@ -137,6 +137,7 @@ class Topology(unittest.TestCase):
                "d": {"bmc": {"error": "no MAC"}}, "e": {"bmc": None}, "f": {"bmc": {"ip": "0.0.0.0"}},
                "g": {"bmc": {"ip": 3232238084}}, "h": {"bmc": {"ip": "169.254.1.1"}}}
         self.assertEqual(tp.bmc_addresses(odd), ["192.168.10.4"])
+        self.assertEqual(tp.bmc_addresses({"g": {"bmc": {"ip": 3232238084}}}), [])
         self.assertEqual(tp.bmc_failed({"x": {"pve": {"a": 1}, "bmc": {"error": "no MAC"}}, "y": {"pve": {"a": 1}}}), {"hw/x"})
 
     def test_unsupported_physaddr_keeps_switch_readable(self):
