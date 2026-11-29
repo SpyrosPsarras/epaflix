@@ -52,6 +52,28 @@ spec:
                     secretKeyRef:
                       name: homelab-sync-secrets
                       key: HOMELAB_LIVE_TOKEN
+                - name: SNMP_TARGETS
+                  value: "dell-8024f=v3@192.168.10.6 epaflix-switch-100=v2c@192.168.10.5"
+                - name: SNMP_V3_USER
+                  valueFrom:
+                    secretKeyRef:
+                      name: homelab-sync-secrets
+                      key: SNMP_DELL_USER
+                - name: SNMP_V3_AUTH
+                  valueFrom:
+                    secretKeyRef:
+                      name: homelab-sync-secrets
+                      key: SNMP_DELL_AUTH
+                - name: SNMP_V3_PRIV
+                  valueFrom:
+                    secretKeyRef:
+                      name: homelab-sync-secrets
+                      key: SNMP_DELL_PRIV
+                - name: SNMP_COMMUNITY
+                  valueFrom:
+                    secretKeyRef:
+                      name: homelab-sync-secrets
+                      key: SNMP_NETGEAR_COMMUNITY
                 - name: REPO_URL
                   value: https://github.com/SpyrosPsarras/epaflix.git
                 - name: SSH_KEY_FILE

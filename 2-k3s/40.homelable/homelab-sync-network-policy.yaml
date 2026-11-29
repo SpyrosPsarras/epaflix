@@ -50,6 +50,11 @@ spec:
       ports:
         - {protocol: TCP, port: 22}
     - to:
+        - ipBlock: {cidr: 192.168.10.5/32}
+        - ipBlock: {cidr: 192.168.10.6/32}
+      ports:
+        - {protocol: UDP, port: 161}
+    - to:
         - podSelector:
             matchLabels:
               app: homelable
