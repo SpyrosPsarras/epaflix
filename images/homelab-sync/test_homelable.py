@@ -165,6 +165,32 @@ class Homelable(unittest.TestCase):
         self.assertEqual((same[0]["custom_color"], same[0]["waypoints"]), ("#f00", [{"x": 1.0, "y": 2.0}]))
         self.assertEqual(len(body["edges"]), 2)
 
+    def test_reconnected_sync_edge_wins(self):
+        canvas = canvas_of(hl.payload(fresh_items(), {}, {}, "d1"))
+        e = next(x for x in canvas["edges"] if x["type"] == "cluster")
+        e["source"] = hl.node_id("hw/takaros")
+        body = hl.payload(fresh_items(), canvas, {}, "d1")
+        same = [x for x in body["edges"] if x["id"] == e["id"]]
+        self.assertEqual(same, [e])
+
+    def test_edge_to_missing_node_dropped(self):
+        canvas = canvas_of(hl.payload(fresh_items(), {}, {}, "d1"))
+        canvas["edges"].append({"id": "dangling", "source": hl.node_id("hw/takaros"), "target": "gone-node"})
+        body = hl.payload(fresh_items(), canvas, {}, "d1")
+        self.assertNotIn("dangling", [x["id"] for x in body["edges"]])
+        ids = {n["id"] for n in body["nodes"]}
+        self.assertTrue(all(x["source"] in ids and x["target"] in ids for x in body["edges"]))
+
+    def test_unmarked_node_keeps_sync_edge_when_source_fails(self):
+        canvas = canvas_of(hl.payload(fresh_items(), {}, {}, "d1"))
+        pve = next(n for n in canvas["nodes"] if n["label"] == "pve/takaros")
+        pve["properties"] = [p for p in pve["properties"] if p["key"] != "managed-by"]
+        items = [i for i in fresh_items() if i.get("labels", {}).get("source") != "takaros"]
+        names = {i["name"].lower() for i in items}
+        items += [i for i in hl.stored_items(canvas)[0] if i["name"].lower() not in names]
+        body = hl.payload(items, canvas, {}, "d1")
+        self.assertIn(hl.edge_id(hl.node_id("hw/takaros"), hl.node_id("pve/takaros")), [x["id"] for x in body["edges"]])
+
     def test_stale_sync_edge_dropped(self):
         canvas = canvas_of(hl.payload(fresh_items(), {}, {}, "d1"))
         items = fresh_items()

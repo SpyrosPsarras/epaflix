@@ -53,12 +53,15 @@ def _edges(nodes_items, stored_edges, ids, kept):
                                                     "type": kind, "source_handle": "bottom", "target_handle": "top"}
     out = []
     for e in stored_edges:
+        if e.get("source") not in ids or e.get("target") not in ids:
+            continue
         if e.get("id") != edge_id(e.get("source"), e.get("target")):
+            desired.pop(e.get("id"), None)
             out.append(e)
         elif e["id"] in desired:
             want = desired.pop(e["id"])
             out.append(dict(e, type=want["type"]))
-        elif e.get("target") in kept and e.get("source") in ids:
+        elif e.get("target") in kept:
             out.append(e)
     return out + list(desired.values())
 
@@ -229,7 +232,7 @@ def payload(items, canvas, ip_map, design_id):
     missing = set(stored) - ids
     if missing:
         raise ValueError(f"{len(missing)} stored nodes would be deleted")
-    kept = {n["id"] for n in nodes if any("node" in it and node_id(it["name"]) == n["id"] for it in nodes_items)}
+    kept = {n["id"] for n in canvas.get("nodes") or []} - {node_id(it["name"]) for it in nodes_items if "node" not in it}
     edges = _edges(nodes_items, canvas.get("edges") or [], ids, kept)
     return {"design_id": design_id, "nodes": nodes + raw, "edges": edges,
             "viewport": canvas.get("viewport") or {}, "custom_style": canvas.get("custom_style")}
