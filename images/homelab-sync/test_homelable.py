@@ -4,6 +4,7 @@ import uuid
 import build
 import fixtures as fx
 import homelable as hl
+import topology as tp
 
 HOSTS = {"takaros": "root@192.168.10.10", "k3s-worker-61": "ubuntu@192.168.10.61",
          "pihole": "root@192.168.10.30", "truenas": "truenas_admin@192.168.10.200"}
@@ -213,6 +214,41 @@ class Homelable(unittest.TestCase):
         next(i for i in items if i["name"] == "k3s/epaflix")["runsOn"] = []
         body = hl.payload(items, canvas, {}, "d1")
         self.assertFalse(any(e["type"] == "cluster" for e in body["edges"]))
+
+    def net_items(self):
+        facts = {n: tp.facts(fx.snmp_raw(h)) for n, (_, h) in fx.TARGETS.items()}
+        return fresh_items() + tp.items(fx.network_scans(), facts, fx.TARGETS)
+
+    def test_switch_and_router_nodes(self):
+        nodes = by_label(hl.payload(self.net_items(), {}, {}, "d1"))
+        self.assertEqual(nodes["sw/core-8024f"]["type"], "switch")
+        self.assertEqual(nodes["router/192.0.2.1"]["type"], "router")
+        self.assertLess(nodes["router/192.0.2.1"]["pos_y"], nodes["sw/core-8024f"]["pos_y"])
+        self.assertLess(nodes["sw/core-8024f"]["pos_y"], nodes["hw/takaros"]["pos_y"])
+        for i in self.net_items():
+            if i["kind"] != "Service":
+                self.assertFalse(set(i["labels"]) - hl.sync_keys(i["name"]), i["name"])
+
+    def test_cable_lines_labelled(self):
+        body = hl.payload(self.net_items(), {}, {}, "d1")
+        lab = {n["id"]: n["label"] for n in body["nodes"]}
+        cables = sorted((lab[e["source"]], lab[e["target"]], e["label"], e["source_handle"], e["target_handle"])
+                        for e in body["edges"] if e.get("label"))
+        self.assertEqual(cables, [
+            ("hw/takaros", "sw/core-8024f", "nic4 ↔ Te1/0/1", "top", "bottom"),
+            ("hw/takaros", "sw/core-8024f", "nic5 ↔ Te1/0/6", "top", "bottom"),
+            ("router/192.0.2.1", "sw/core-8024f", "Te1/0/24", "top", "bottom"),
+            ("sw/core-8024f", "sw/edge-gs724t", "Te1/0/23 ↔ g5", "top", "bottom")])
+        self.assertEqual(len({e["id"] for e in body["edges"]}), len(body["edges"]))
+
+    def test_relabelled_cable_line_kept_as_drawn(self):
+        canvas = canvas_of(hl.payload(self.net_items(), {}, {}, "d1"))
+        e = next(x for x in canvas["edges"] if x.get("label") == "Te1/0/24")
+        e["label"] = "uplink to ISP router"
+        body = hl.payload(self.net_items(), canvas, {}, "d1")
+        same = [x for x in body["edges"] if x["id"] == e["id"]]
+        self.assertEqual(same, [e])
+        self.assertFalse(any(x.get("label") == "Te1/0/24" for x in body["edges"]))
 
     def test_workload_docs(self):
         docs = hl.workload_docs(fresh_items())

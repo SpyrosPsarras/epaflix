@@ -253,6 +253,15 @@ def hardware(errors):
     return out
 
 
+def gateway(errors):
+    route = next((r for r in run_json(["ip", "-j", "route", "show", "default"], errors) or [] if r.get("gateway")), None)
+    if not route:
+        return None
+    neigh = run_json(["ip", "-j", "neigh", "show", route["gateway"], "dev", route.get("dev", "")], errors) or []
+    mac = next((n.get("lladdr") for n in neigh if n.get("lladdr")), None)
+    return {"ip": route["gateway"], "dev": route.get("dev"), "mac": mac}
+
+
 def packages(errors):
     out = run(["dpkg-query", "-W", "-f", "${Package} ${Version}\n"], errors)
     return sorted(out.splitlines()) if out else []
@@ -360,7 +369,7 @@ def scan():
         except OSError as exc:
             errors.append(f"{path}: {type(exc).__name__}")
     return {"schema": SCHEMA, "host": socket.gethostname(), "os": os_info(root),
-            "hardware": hardware(errors), "packages": packages(errors), "files": files,
+            "hardware": hardware(errors), "gateway": gateway(errors), "packages": packages(errors), "files": files,
             "pve": pve_info(errors) if pve else None,
             "truenas": truenas_info(errors) if truenas else None, "errors": errors}
 

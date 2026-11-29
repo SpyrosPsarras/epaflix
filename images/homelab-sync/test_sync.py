@@ -19,6 +19,7 @@ class FakeIO:
     def __init__(self, down_hosts=(), hl_down=False, push_down=False, leaks=(), git_sync_down=False,
                  save_down=False, design=True, k8s_down=False, docs=None):
         self.down_hosts = set(down_hosts)
+        self.snmp_down = set()
         self.hl_down = hl_down
         self.push_down = push_down
         self.leaks = list(leaks)
@@ -88,7 +89,12 @@ class FakeIO:
     def scan(self, alias, target):
         if alias in self.down_hosts:
             raise TimeoutError("timed out")
-        return fx.scans()[alias]
+        return fx.network_scans()[alias]
+
+    def snmp(self, version, host):
+        if host in self.snmp_down:
+            raise RuntimeError("snmpbulkwalk fdb exit 1")
+        return fx.snmp_raw(host)
 
     def gitleaks(self, tree):
         return self.leaks
@@ -105,8 +111,8 @@ class FakeIO:
 HOSTS = {"takaros": "root@192.168.10.10", "truenas": "truenas_admin@192.168.10.200"}
 
 
-def run(io):
-    return sync.run(io, HOSTS, fx.TODAY, io.log.append)
+def run(io, targets=None):
+    return sync.run(io, HOSTS, fx.TODAY, io.log.append, targets)
 
 
 def nodes(io):
@@ -290,6 +296,67 @@ class Sync(unittest.TestCase):
             {"nodes": saved["nodes"], "edges": saved["edges"], "viewport": {}, "custom_style": None}))
         self.assertEqual(run(io), 1)
         self.assertEqual(sorted(e["id"] for e in io.saves[0]["edges"]), sorted(e["id"] for e in cluster + host))
+
+    def test_switches_router_and_cables_saved(self):
+        io = FakeIO(design=False)
+        self.assertEqual(run(io, fx.TARGETS), 0)
+        got = nodes(io)
+        self.assertEqual((got["sw/core-8024f"]["ip"], got["sw/core-8024f"]["check_method"]), ("192.0.2.6", "ping"))
+        self.assertEqual(got["router/192.0.2.1"]["ip"], "192.0.2.1")
+        self.assertEqual(sum(1 for e in io.saves[0]["edges"] if e.get("label")), 4)
+
+    def test_switch_down_keeps_node_and_cables(self):
+        first = FakeIO(design=False)
+        run(first, fx.TARGETS)
+        saved = first.saves[0]
+        io = FakeIO()
+        io.snmp_down = {"192.0.2.6"}
+        io.canvas = lambda design_id: json.loads(json.dumps(
+            {"nodes": saved["nodes"], "edges": saved["edges"], "viewport": {}, "custom_style": None}))
+        self.assertEqual(run(io, fx.TARGETS), 1)
+        self.assertIn("sw/core-8024f", nodes(io))
+        self.assertNotIn("gone-since", {p["key"] for p in nodes(io)["sw/core-8024f"]["properties"]})
+        self.assertEqual(sorted(e["id"] for e in io.saves[0]["edges"]), sorted(e["id"] for e in saved["edges"]))
+        self.assertTrue(any("snmp:core-8024f: failed" in line for line in io.log))
+
+    def test_host_scan_down_keeps_its_cables(self):
+        first = FakeIO(design=False)
+        run(first, fx.TARGETS)
+        saved = first.saves[0]
+        io = FakeIO(down_hosts={"takaros"})
+        io.canvas = lambda design_id: json.loads(json.dumps(
+            {"nodes": saved["nodes"], "edges": saved["edges"], "viewport": {}, "custom_style": None}))
+        self.assertEqual(run(io, fx.TARGETS), 1)
+        self.assertEqual(sorted(e["id"] for e in io.saves[0]["edges"]), sorted(e["id"] for e in saved["edges"]))
+
+    def test_snmp_timeout_does_not_log_secrets(self):
+        import subprocess as sp
+        real = sync.RealIO.__new__(sync.RealIO)
+        real.env = {"SNMP_COMMUNITY": "s3cretcommunity"}
+        orig = sp.run
+        sp.run = lambda cmd, **kw: (_ for _ in ()).throw(sp.TimeoutExpired(cmd, 1))
+        try:
+            log = []
+            out, failed = sync.read_switches(real, {"edge": ("v2c", "192.0.2.5")}, log.append)
+        finally:
+            sp.run = orig
+        self.assertEqual((out, failed), ({}, {"snmp:edge"}))
+        self.assertNotIn("s3cretcommunity", " ".join(log))
+        self.assertIn("timed out", " ".join(log))
+
+    def test_snmp_decode_error_logs_type_only(self):
+        class Boom:
+            def snmp(self, version, host):
+                raise UnicodeDecodeError("utf-8", b"s3cretcommunity\xff", 15, 16, "invalid start byte")
+        log = []
+        out, failed = sync.read_switches(Boom(), {"edge": ("v2c", "192.0.2.5")}, log.append)
+        self.assertEqual(failed, {"snmp:edge"})
+        self.assertEqual(log, ["snmp:edge: failed: UnicodeDecodeError"])
+
+    def test_no_targets_no_network_nodes(self):
+        io = FakeIO(design=False)
+        self.assertEqual(run(io), 0)
+        self.assertFalse(any(n.startswith("sw/") for n in nodes(io)))
 
     def test_k8s_down_keeps_docs(self):
         io = FakeIO(k8s_down=True)

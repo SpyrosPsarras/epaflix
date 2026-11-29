@@ -2,7 +2,7 @@ FROM python:3.15-alpine
 
 LABEL org.opencontainers.image.source=https://github.com/SpyrosPsarras/epaflix
 
-RUN apk add --no-cache openssh-client git \
+RUN apk add --no-cache openssh-client git net-snmp-tools \
     && adduser -D -H -u 1000 -h /tmp homelab
 
 # renovate: datasource=github-releases depName=gitleaks/gitleaks
@@ -19,7 +19,7 @@ RUN set -eu; \
     cd /; rm -rf /tmp/gl
 
 WORKDIR /app
-COPY images/homelab-sync/build.py images/homelab-sync/homelable.py images/homelab-sync/test_homelable.py images/homelab-sync/sync.py images/homelab-sync/fixtures.py images/homelab-sync/test_build.py images/homelab-sync/test_sync.py /app/
+COPY images/homelab-sync/build.py images/homelab-sync/homelable.py images/homelab-sync/test_homelable.py images/homelab-sync/topology.py images/homelab-sync/test_topology.py images/homelab-sync/sync.py images/homelab-sync/fixtures.py images/homelab-sync/test_build.py images/homelab-sync/test_sync.py /app/
 COPY 1-proxmox/homelab-scan/homelab-scan.py /app/homelab_scan.py
 
 USER 1000

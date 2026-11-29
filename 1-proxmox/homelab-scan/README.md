@@ -10,6 +10,7 @@ On TrueNAS `/usr` is read-only, so it lives at `/root/homelab-scan` and the forc
 
 - OS: `/etc/os-release`, kernel, uptime.
 - Hardware: `dmidecode` (system, CPU, memory), `lsblk -J`, `ip -j addr`.
+- Gateway: `ip -j route show default` and `ip -j neigh` for its MAC, so the sync can place the router on a switch port.
 - Packages: `dpkg-query`; config files whose md5 differs from the record in `/var/lib/dpkg/status`; files under `/etc` that no package owns.
 - Files: `/usr/local`, `/etc/systemd/system`, cron dirs and crontabs, `/etc/fstab`, `/etc/hosts`, sysctl, network config, everything under `/root`, and `/etc/pve` on Proxmox. At most 5000 files per folder.
 - Proxmox: `pvs`, `lvs`, `zpool status -P`. The online node whose name sorts first also reads the cluster with `pvesh`: resources, every guest's config and storage.

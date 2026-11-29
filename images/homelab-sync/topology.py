@@ -1,0 +1,174 @@
+import re
+
+OIDS = {
+    "descr": "1.3.6.1.2.1.1.1.0",
+    "chassis": "1.0.8802.1.1.2.1.3.2.0",
+    "ifname": "1.3.6.1.2.1.31.1.1.1.1",
+    "bport": "1.3.6.1.2.1.17.1.4.1.2",
+    "fdb": "1.3.6.1.2.1.17.7.1.2.2.1.2",
+    "locport": "1.0.8802.1.1.2.1.3.7.1.3",
+    "remchassis": "1.0.8802.1.1.2.1.4.1.1.5",
+    "remport": "1.0.8802.1.1.2.1.4.1.1.7",
+}
+class SnmpError(Exception):
+    pass
+
+
+VIRTUAL = re.compile(r"^(lo|vmbr|br-|bond|veth|tap|fwbr|fwpr|fwln|docker|cni|flannel|cali|vxlan|kube|tailscale|wg)")
+
+
+def rows(text):
+    out = []
+    for line in (text or "").splitlines():
+        oid, _, value = line.strip().partition(" ")
+        if oid.startswith("."):
+            out.append((oid[1:], value.strip().strip('"').strip()))
+    return out
+
+
+def raw_bytes(value):
+    parts = value.split()
+    if parts and all(re.fullmatch(r"[0-9A-Fa-f]{2}", p) for p in parts):
+        return bytes(int(p, 16) for p in parts)
+    return value.encode()
+
+
+def mac(b):
+    return ":".join(f"{x:02x}" for x in b)
+
+
+def port_id(value):
+    b = raw_bytes(value)
+    text = b.decode("latin-1")
+    return text if text.isprintable() and text.strip() else mac(b)
+
+
+def suffix(oid, base):
+    return oid[len(base) + 1:]
+
+
+def facts(raw):
+    for key, text in raw.items():
+        if any(v.startswith(("No Such", "No more variables")) for _, v in rows(text)):
+            raise SnmpError(f"{key}: no such object")
+    names = {suffix(o, OIDS["ifname"]): port_id(v) for o, v in rows(raw.get("ifname"))}
+    bport = {suffix(o, OIDS["bport"]): v for o, v in rows(raw.get("bport"))}
+    if not names or not bport:
+        raise SnmpError("no ports")
+    reported = {b: names[i] for b, i in bport.items() if i in names}
+    ports = {b: reported.get(b, f"port {b}") for b in bport}
+    fdb = {}
+    fdb_rows = rows(raw.get("fdb"))
+    for o, v in fdb_rows:
+        octets = suffix(o, OIDS["fdb"]).split(".")[1:]
+        if len(octets) == 6 and v in ports:
+            fdb.setdefault(mac(bytes(int(x) for x in octets)), set()).add(v)
+    if fdb_rows and not fdb:
+        raise SnmpError("address table does not map to bridge ports")
+    remport = {suffix(o, OIDS["remport"]): port_id(v) for o, v in rows(raw.get("remport"))}
+    lldp = []
+    for o, v in rows(raw.get("remchassis")):
+        idx = suffix(o, OIDS["remchassis"])
+        if idx.count(".") == 2:
+            lldp.append((idx.split(".")[1], mac(raw_bytes(v)), remport.get(idx)))
+    chassis = next((raw_bytes(v) for _, v in rows(raw.get("chassis"))), b"")
+    if len(chassis) != 6:
+        raise SnmpError("no chassis id")
+    descr = next((v for _, v in rows(raw.get("descr"))), None)
+    return {"descr": descr, "chassis": mac(chassis), "ports": ports, "reported": reported, "fdb": fdb, "lldp": lldp}
+
+
+def host_macs(scans):
+    out = {}
+    for alias, scan in scans.items():
+        if not scan.get("pve"):
+            continue
+        for nic in (scan.get("hardware") or {}).get("nics") or []:
+            name, addr = nic.get("ifname") or "", (nic.get("address") or "").lower()
+            if nic.get("link_type") == "ether" and addr and not VIRTUAL.match(name):
+                out.setdefault(addr, set()).add((f"hw/{alias}", name))
+    return {m: next(iter(owners)) for m, owners in out.items() if len(owners) == 1}
+
+
+def gateway(scans):
+    return next(((g["ip"], g["mac"].lower()) for _, s in sorted(scans.items())
+                 if (g := s.get("gateway") or {}).get("ip") and g.get("mac")), None)
+
+
+def items(scans, switch_facts, targets, known_chassis=None):
+    sw = {name: f for name, f in switch_facts.items() if f}
+    chassis = {c: n for c, n in (known_chassis or {}).items() if n in targets}
+    chassis.update({f["chassis"]: name for name, f in sw.items()})
+    gw = gateway(scans)
+    hosts = host_macs(scans)
+    links = {name: [] for name in sw}
+    uplinks = {name: set() for name in sw}
+    pairs = {}
+    for name, f in sw.items():
+        for local, rem_chassis, rem_port in f["lldp"]:
+            peer = chassis.get(rem_chassis)
+            if not peer or peer == name:
+                continue
+            uplinks[name].add(local)
+            if peer in sw:
+                match = [bp for bp, port in sw[peer]["reported"].items() if port == rem_port]
+                if len(match) == 1:
+                    uplinks[peer].add(match[0])
+            here = f["ports"].get(local, local)
+            a, b = sorted((name, peer))
+            ports = (here, rem_port) if name == a else (rem_port, here)
+            pairs.setdefault((a, b), {})[name] = ports
+    for (a, b), seen in sorted(pairs.items()):
+        if b in links:
+            pa, pb = seen.get(b) or seen[a]
+            links[b].append({"peer": f"sw/{a}", "label": f"{pa} ↔ {pb}", "type": "ethernet"})
+    sightings = {}
+    for name, f in sw.items():
+        for addr, bports in f["fdb"].items():
+            for bp in bports - uplinks[name]:
+                sightings.setdefault(addr, set()).add((name, bp))
+    for addr, where in sorted(sightings.items()):
+        if len(where) != 1:
+            continue
+        name, bp = next(iter(where))
+        port = sw[name]["ports"].get(bp, bp)
+        if addr in hosts:
+            node, nic = hosts[addr]
+            links[name].append({"peer": node, "label": f"{nic} ↔ {port}", "type": "ethernet"})
+        elif gw and addr == gw[1]:
+            links[name].append({"peer": f"router/{gw[0]}", "label": port, "type": "ethernet"})
+    out = []
+    if gw:
+        out.append({"kind": "Network", "name": f"router/{gw[0]}", "tags": ["sync"],
+                    "labels": {"source": "gateway", "mac": gw[1]}, "runsOn": []})
+    for name in sorted(sw):
+        f = sw[name]
+        labels = {"source": f"snmp:{name}", "chassis": f["chassis"]}
+        if f.get("descr"):
+            labels["model"] = f["descr"]
+        out.append({"kind": "Network", "name": f"sw/{name}", "tags": ["sync"], "labels": labels,
+                    "runsOn": [], "links": sorted(links[name], key=lambda l: (l["peer"], l["label"]))})
+    return out
+
+
+def known_chassis(stored):
+    return {i["labels"]["chassis"]: i["name"].split("/", 1)[1] for i in stored
+            if i.get("name", "").lower().startswith("sw/") and (i.get("labels") or {}).get("chassis")}
+
+
+def ip_map(scans, targets):
+    out = {f"sw/{name}": host for name, (_, host) in targets.items()}
+    gw = gateway(scans)
+    if gw:
+        out[f"router/{gw[0]}"] = gw[0]
+    return out
+
+
+def parse_targets(text):
+    out = {}
+    for entry in (text or "").split():
+        name, _, rest = entry.partition("=")
+        version, _, host = rest.partition("@")
+        if name and version in ("v2c", "v3") and host:
+            out[name] = (version, host)
+    return out

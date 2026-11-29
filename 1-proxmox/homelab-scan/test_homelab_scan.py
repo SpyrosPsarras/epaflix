@@ -11,6 +11,20 @@ spec.loader.exec_module(scan)
 
 
 class MaskText(unittest.TestCase):
+    def test_gateway(self):
+        calls = []
+        replies = {"route": '[{"dst":"default","gateway":"192.0.2.1","dev":"vmbr0"}]',
+                   "neigh": '[{"dst":"192.0.2.1","dev":"vmbr0","lladdr":"02:00:00:00:00:01","state":["REACHABLE"]}]'}
+        orig = scan.run
+        scan.run = lambda cmd, errors: calls.append(cmd) or replies[cmd[2]]
+        try:
+            self.assertEqual(scan.gateway([]), {"ip": "192.0.2.1", "dev": "vmbr0", "mac": "02:00:00:00:00:01"})
+            self.assertEqual(calls[1], ["ip", "-j", "neigh", "show", "192.0.2.1", "dev", "vmbr0"])
+            scan.run = lambda cmd, errors: "[]"
+            self.assertIsNone(scan.gateway([]))
+        finally:
+            scan.run = orig
+
     def test_mask_key_value(self):
         text = 'DB_PASSWORD=x\nexport TOKEN="y"\n{"apiKey": "z"}\npwhash: q\n'
         out = scan.mask_text(text)
