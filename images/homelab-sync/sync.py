@@ -15,6 +15,7 @@ import urllib.request
 
 import build
 import homelable as hl
+import topology
 
 HERE = pathlib.Path(__file__).resolve().parent
 SCANNER = next(p for p in (HERE / "homelab_scan.py", HERE.parent.parent / "1-proxmox/homelab-scan/homelab-scan.py") if p.exists())
@@ -88,6 +89,22 @@ class RealIO:
 
     def update_document(self, doc_id, body):
         self._hl("PATCH", "documents/" + urllib.parse.quote(doc_id), body)
+
+    def snmp(self, version, host):
+        if version == "v3":
+            auth = ["-v3", "-l", "authPriv", "-u", self.env["SNMP_V3_USER"], "-a", "SHA", "-A", self.env["SNMP_V3_AUTH"],
+                    "-x", "DES", "-X", self.env["SNMP_V3_PRIV"]]
+        else:
+            auth = ["-v2c", "-c", self.env["SNMP_COMMUNITY"]]
+        out = {}
+        for key, oid in topology.OIDS.items():
+            tool = "snmpget" if oid.endswith(".0") else "snmpbulkwalk"
+            res = subprocess.run([tool, "-On", "-Oq", "-Ox", "-t", "5", "-r", "2", *auth, host, oid],
+                                 capture_output=True, text=True, timeout=120)
+            if res.returncode != 0:
+                raise RuntimeError(f"{tool} {key} exit {res.returncode}")
+            out[key] = res.stdout
+        return out
 
     def git_sync(self):
         self._hl("POST", "git-sync")
@@ -253,7 +270,20 @@ def write_docs(io, items, node_ids, log):
     return conflicts
 
 
-def run(io, hosts, today, log):
+def read_switches(io, targets, log):
+    out, failed = {}, set()
+    for name, (version, host) in sorted(targets.items()):
+        try:
+            out[name] = topology.facts(io.snmp(version, host))
+            log(f"snmp:{name}: ok, {len(out[name]['fdb'])} addresses, {len(out[name]['lldp'])} neighbours")
+        except Exception as exc:
+            failed.add(f"snmp:{name}")
+            log(f"snmp:{name}: failed: {type(exc).__name__}: {exc}")
+    return out, failed
+
+
+def run(io, hosts, today, log, targets=None):
+    targets = targets or {}
     exit_code = 0
     try:
         design, canvas, stored = read_stored(io)
@@ -311,8 +341,13 @@ def run(io, hosts, today, log):
     except Exception as exc:
         exit_code = 1
         log(f"forgejo: push failed: {type(exc).__name__}: {exc}")
-    items = build.build_items(k8s, scans, repo, failed, indexed)
-    ok_sources = ({"k8s"} | set(hosts)) - failed
+    switch_facts, snmp_failed = read_switches(io, targets, log)
+    failed |= snmp_failed
+    net = topology.items({a: s for a, s in scans.items() if a not in failed}, switch_facts, targets,
+                         topology.known_chassis(stored))
+    items = build.build_items(k8s, scans, repo, failed, indexed) + net
+    ok_sources = ({"k8s"} | set(hosts) | {f"snmp:{n}" for n in targets}
+                  | ({"gateway"} if any(i["labels"].get("source") == "gateway" for i in net) else set())) - failed
     if design:
         try:
             canvas = hl.check_canvas(io.canvas(design["id"]))
@@ -329,7 +364,7 @@ def run(io, hosts, today, log):
             r["notes"] = build.scrub(r["notes"])
     try:
         design_id = design["id"] if design else io.create_design(hl.DESIGN)
-        body = hl.payload(resources, canvas, hl.ips(hosts, scans), design_id)
+        body = hl.payload(resources, canvas, {**hl.ips(hosts, scans), **topology.ip_map(scans, targets)}, design_id)
         io.save(body)
         log(f"homelable: saved {len(body['nodes'])} nodes")
     except Exception as exc:
@@ -359,7 +394,8 @@ def main():
         return 1
     hosts = dict(pair.split("=", 1) for pair in os.environ["HOSTS"].split())
     today = datetime.date.today().isoformat()
-    return run(RealIO(os.environ), hosts, today, lambda line: print(line, flush=True))
+    targets = topology.parse_targets(os.environ.get("SNMP_TARGETS"))
+    return run(RealIO(os.environ), hosts, today, lambda line: print(line, flush=True), targets)
 
 
 if __name__ == "__main__":

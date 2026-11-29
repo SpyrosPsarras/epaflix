@@ -150,3 +150,62 @@ def stored():
         {"kind": "System", "name": "lxc/pihole", "type": "container", "tags": ["sync"],
          "labels": {"source": "takaros", "os": "OldOS", "files": "9 (1 in Git, 0 masked)", "live-config": "homelab-live/pihole/"}},
     ]
+
+
+CORE_CHASSIS = "02:00:00:00:00:a0"
+EDGE_CHASSIS = "02:00:00:00:00:b0"
+TAKAROS_NIC4 = "02:00:00:00:10:04"
+TAKAROS_NIC5 = "02:00:00:00:10:05"
+ROUTER_MAC = "02:00:00:00:00:01"
+
+
+def _hex(text):
+    return " ".join(f"{b:02X}" for b in text.encode()) + " "
+
+
+def _mac_hex(m):
+    return " ".join(x.upper() for x in m.split(":")) + " "
+
+
+def _mac_oid(m):
+    return ".".join(str(int(x, 16)) for x in m.split(":"))
+
+
+def snmp_raw(host):
+    if host == "192.0.2.6":
+        ports = ["Te1/0/1", "Te1/0/6", "Te1/0/23", "Te1/0/24"]
+        fdb = [(TAKAROS_NIC4, 1), (TAKAROS_NIC5, 2), (ROUTER_MAC, 4), ("02:00:00:00:99:99", 3)]
+        lldp = [(3, EDGE_CHASSIS, "g5")]
+        chassis, descr = CORE_CHASSIS, "Powerconnect 8024F, 4.2.0.4, VxWorks 6.6"
+    else:
+        ports = ["g1", "g5"]
+        fdb = [(ROUTER_MAC, 2), (TAKAROS_NIC4, 2), ("02:00:00:00:77:77", 1)]
+        lldp = [(2, CORE_CHASSIS, "Te1/0/23")]
+        chassis, descr = EDGE_CHASSIS, "GS724Tv3"
+    ifname = "\n".join(f".1.3.6.1.2.1.31.1.1.1.1.{i + 1} {p}" for i, p in enumerate(ports))
+    return {
+        "descr": f".1.3.6.1.2.1.1.1.0 {descr}",
+        "chassis": f'.1.0.8802.1.1.2.1.3.2.0 "{_mac_hex(chassis)}"',
+        "ifname": ifname,
+        "bport": "\n".join(f".1.3.6.1.2.1.17.1.4.1.2.{i + 1} {i + 1}" for i in range(len(ports))),
+        "fdb": "\n".join(f".1.3.6.1.2.1.17.7.1.2.2.1.2.1.{_mac_oid(m)} {p}" for m, p in fdb),
+        "locport": "\n".join(f'.1.0.8802.1.1.2.1.3.7.1.3.{i + 1} "{_hex(p)}"' for i, p in enumerate(ports)),
+        "remchassis": "\n".join(f'.1.0.8802.1.1.2.1.4.1.1.5.519363.{lp}.2 "{_mac_hex(c)}"' for lp, c, _ in lldp),
+        "remport": "\n".join(f'.1.0.8802.1.1.2.1.4.1.1.7.519363.{lp}.2 "{_hex(rp)}"' for lp, _, rp in lldp),
+    }
+
+
+TARGETS = {"core-8024f": ("v3", "192.0.2.6"), "edge-gs724t": ("v2c", "192.0.2.5")}
+
+
+def network_scans():
+    s = scans()
+    s["takaros"]["hardware"]["nics"] = [
+        {"ifname": "lo", "link_type": "loopback", "address": "00:00:00:00:00:00"},
+        {"ifname": "nic4", "link_type": "ether", "address": TAKAROS_NIC4, "master": "vmbr0"},
+        {"ifname": "vmbr0", "link_type": "ether", "address": TAKAROS_NIC4},
+        {"ifname": "nic5", "link_type": "ether", "address": TAKAROS_NIC5, "master": "vmbr1"},
+        {"ifname": "tap1061i0", "link_type": "ether", "address": "02:00:00:00:55:55"},
+    ]
+    s["takaros"]["gateway"] = {"ip": "192.0.2.1", "dev": "vmbr0", "mac": ROUTER_MAC}
+    return s

@@ -3,7 +3,7 @@ set -euo pipefail
 IMAGE="${1:-homelab-sync:dev}"
 
 echo "== 1. tools =="
-docker run --rm --entrypoint sh "$IMAGE" -c 'ssh -V && git --version && gitleaks version && ssh -G -o BatchMode=yes localhost >/dev/null'
+docker run --rm --entrypoint sh "$IMAGE" -c 'ssh -V && git --version && snmpbulkwalk -V && gitleaks version && ssh -G -o BatchMode=yes localhost >/dev/null'
 
 echo "== 2. unit tests in the image =="
 docker run --rm --entrypoint python3 -w /tmp "$IMAGE" -m unittest discover -s /app -p 'test_*.py'

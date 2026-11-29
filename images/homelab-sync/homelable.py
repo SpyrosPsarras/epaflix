@@ -16,6 +16,8 @@ SYNC_KEYS = {
     "lxc": COMMON_KEYS | HOST_KEYS | {"vmid", "disks"},
     "app": COMMON_KEYS | {"kind", "namespace", "path", "sync", "health", "indexed"},
     "k3s": COMMON_KEYS | {"nodes"},
+    "sw": COMMON_KEYS | {"model", "chassis"},
+    "router": COMMON_KEYS | {"mac"},
 }
 
 
@@ -24,8 +26,9 @@ def sync_keys(name):
 
 
 LINKS = {"pve": "virtual", "k3s": "cluster"}
-TYPES = {"hw": "server", "pve": "proxmox", "vm": "vm", "lxc": "lxc"}
+TYPES = {"hw": "server", "pve": "proxmox", "vm": "vm", "lxc": "lxc", "sw": "switch", "router": "router"}
 ROWS = ("hw", "pve", "app", "k3s")
+ABOVE = {"sw": -1, "router": -2}
 OWNED = ("label", "type", "ip", "check_method", "check_target", "properties", "notes",
          "parent_id", "container_mode", "cpu_count", "ram_gb")
 STEP_X, ROW_Y, GUEST_X, GUEST_Y, GUEST_COLS = 260, 700, 220, 120, 3
@@ -37,8 +40,16 @@ def node_id(name):
     return str(uuid.uuid5(NS, name.lower()))
 
 
-def edge_id(source, target):
-    return str(uuid.uuid5(NS, f"edge:{source}:{target}"))
+def edge_id(source, target, label=None):
+    return str(uuid.uuid5(NS, f"edge:{source}:{target}" + (f":{label}" if label else "")))
+
+
+def _want(source, target, kind, label=None, up=False):
+    e = {"id": edge_id(source, target, label), "source": source, "target": target, "type": kind,
+         "source_handle": "top" if up else "bottom", "target_handle": "bottom" if up else "top"}
+    if label:
+        e["label"] = label
+    return e
 
 
 def _edges(nodes_items, stored_edges, ids, kept):
@@ -49,13 +60,18 @@ def _edges(nodes_items, stored_edges, ids, kept):
         for host in it.get("runsOn") or [] if kind else []:
             source = node_id(host)
             if source in ids and target in ids:
-                desired[edge_id(source, target)] = {"id": edge_id(source, target), "source": source, "target": target,
-                                                    "type": kind, "source_handle": "bottom", "target_handle": "top"}
+                desired[edge_id(source, target)] = _want(source, target, kind)
+        for link in it.get("links") or []:
+            source = node_id(link["peer"])
+            if source in ids and target in ids:
+                w = _want(source, target, link["type"], link["label"], up=True)
+                desired[w["id"]] = w
     out = []
     for e in stored_edges:
         if e.get("source") not in ids or e.get("target") not in ids:
             continue
-        if e.get("id") != edge_id(e.get("source"), e.get("target")):
+        if e.get("id") not in (edge_id(e.get("source"), e.get("target")),
+                               edge_id(e.get("source"), e.get("target"), e.get("label"))):
             desired.pop(e.get("id"), None)
             out.append(e)
         elif e["id"] in desired:
@@ -154,11 +170,11 @@ def stored_items(canvas):
 
 def _row(name):
     prefix = name.split("/", 1)[0].lower()
-    return ROWS.index(prefix) if prefix in ROWS else len(ROWS)
+    return ABOVE.get(prefix, ROWS.index(prefix) if prefix in ROWS else len(ROWS))
 
 
 def _step(row):
-    return BOX_W + 40 if ROWS[row:row + 1] == ("pve",) else STEP_X
+    return BOX_W + 40 if row == ROWS.index("pve") else STEP_X
 
 
 def _place(name, parent, taken, children):

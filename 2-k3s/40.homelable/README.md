@@ -43,6 +43,12 @@ Sync nodes carry properties `managed-by: homelab-sync` and `index-name`. Their n
 
 The sync draws two kinds of line: each physical host to its Proxmox node (type `virtual`), and each k3s node VM to `k3s/epaflix` (type `cluster`). It redraws them every night and keeps their colour, shape and bends. Lines you draw yourself are kept as they are. Router, switch and cable links are not known to the sync; draw them by hand.
 
+Switches and cables come from SNMP. `SNMP_TARGETS` in `homelab-sync-cronjob.yaml` lists each switch as `name=version@ip`: the Dell PowerConnect 8024F (10G) is read with SNMPv3 user `homelab-sync` (SHA, DES, read-only group `homelab-ro` on view `Default`), the Netgear GS724Tv3 `epaflix-switch-100` (1G) with a random read-only v2c community limited to `192.168.10.0/24`. The factory `public` and `private` communities on the Netgear were deleted on 2026-11-29. Credentials are in `homelab-sync-secrets` (`SNMP_DELL_*`, `SNMP_NETGEAR_COMMUNITY`).
+
+Each night the sync reads every switch's MAC table (Q-BRIDGE-MIB) and LLDP neighbours. A port with another switch behind it (LLDP chassis of a configured switch) is an uplink. On the other ports, a MAC that belongs to a Proxmox host's physical NIC (from the scan's `ip -j addr`) becomes a line `hw/<host>` → `sw/<switch>` labelled `<nic> ↔ <port>`, and the gateway's MAC (the scanner's `gateway` probe) becomes `router/<ip>` → `sw/<switch>`. Switch-to-switch lines come from LLDP. Each switch node keeps its chassis id, so a switch that cannot be read keeps its lines and the others still know which of their ports face it. iLO and iDRAC ports are not drawn: their MACs are not known to the scan. A NIC whose MAC has aged out of every switch's table that night loses its line until it is seen again.
+
+To add a switch: give it read-only SNMP, add it to `SNMP_TARGETS`, its credentials to the CronJob env and its address to the UDP 161 rule in `homelab-sync-network-policy.yaml`.
+
 Hosts and guests with a known address (the `HOSTS` list, or a static `ip=` in the Proxmox guest config) get a ping check. Guests on DHCP get none. Guests sit inside their Proxmox host's box.
 
 Notes came over from RackPeek, which Homelable replaced, on the first run (2026-11-28).
