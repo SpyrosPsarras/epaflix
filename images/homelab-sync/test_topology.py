@@ -94,6 +94,23 @@ class Topology(unittest.TestCase):
         core = by_name(tp.items(fx.network_scans(), facts, fx.TARGETS))["sw/core-8024f"]
         self.assertIn(("hw/takaros", "nic4 ↔ Te1/0/1"), [(l["peer"], l["label"]) for l in core["links"]])
 
+    def test_same_port_name_on_two_bridge_ports_is_ambiguous(self):
+        r = fx.snmp_raw("192.0.2.6")
+        r["ifname"] = r["ifname"].replace("Te1/0/6", "Te1/0/1")
+        r["fdb"] += "\n.1.3.6.1.2.1.17.7.1.2.2.1.2.1.2.0.0.0.16.4 2"
+        facts = self.facts()
+        facts["core-8024f"] = tp.facts(r)
+        core = by_name(tp.items(fx.network_scans(), facts, fx.TARGETS))["sw/core-8024f"]
+        self.assertFalse(any("nic4" in l["label"] for l in core["links"]))
+
+    def test_one_sided_lldp_still_excludes_peer_uplink(self):
+        facts = self.facts()
+        facts["edge-gs724t"] = tp.facts(self.raw("192.0.2.5", remchassis="", remport=""))
+        items = by_name(tp.items(fx.network_scans(), facts, fx.TARGETS))
+        core = [(l["peer"], l["label"]) for l in items["sw/core-8024f"]["links"]]
+        self.assertIn(("hw/takaros", "nic4 ↔ Te1/0/1"), core)
+        self.assertIn(("router/192.0.2.1", "Te1/0/24"), core)
+
     def test_shared_mac_is_not_a_cable(self):
         scans = fx.network_scans()
         scans["takaros"]["hardware"]["nics"].append({"ifname": "nic6", "link_type": "ether", "address": fx.TAKAROS_NIC5})
@@ -103,7 +120,7 @@ class Topology(unittest.TestCase):
         for change in ({"chassis": ".1.0.8802.1.1.2.1.3.2.0 No Such Object available on this agent at this OID"},
                        {"bport": ""}, {"ifname": ""},
                        {"bport": ".1.3.6.1.2.1.17.1.4.1.2.9 9"}):
-            with self.assertRaises(ValueError, msg=change):
+            with self.assertRaises(tp.SnmpError, msg=change):
                 tp.facts(self.raw("192.0.2.6", **change))
         self.assertEqual(tp.facts(self.raw("192.0.2.6", fdb=""))["fdb"], {})
 

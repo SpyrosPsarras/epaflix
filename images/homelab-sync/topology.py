@@ -10,6 +10,10 @@ OIDS = {
     "remchassis": "1.0.8802.1.1.2.1.4.1.1.5",
     "remport": "1.0.8802.1.1.2.1.4.1.1.7",
 }
+class SnmpError(Exception):
+    pass
+
+
 VIRTUAL = re.compile(r"^(lo|vmbr|br-|bond|veth|tap|fwbr|fwpr|fwln|docker|cni|flannel|cali|vxlan|kube|tailscale|wg)")
 
 
@@ -46,11 +50,11 @@ def suffix(oid, base):
 def facts(raw):
     for key, text in raw.items():
         if any(v.startswith(("No Such", "No more variables")) for _, v in rows(text)):
-            raise ValueError(f"{key}: no such object")
+            raise SnmpError(f"{key}: no such object")
     names = {suffix(o, OIDS["ifname"]): port_id(v) for o, v in rows(raw.get("ifname"))}
     bport = {suffix(o, OIDS["bport"]): v for o, v in rows(raw.get("bport"))}
     if not names or not bport:
-        raise ValueError("no ports")
+        raise SnmpError("no ports")
     ports = {b: names.get(i, f"port {b}") for b, i in bport.items()}
     fdb = {}
     fdb_rows = rows(raw.get("fdb"))
@@ -59,7 +63,7 @@ def facts(raw):
         if len(octets) == 6 and v in ports:
             fdb.setdefault(mac(bytes(int(x) for x in octets)), set()).add(v)
     if fdb_rows and not fdb:
-        raise ValueError("address table does not map to bridge ports")
+        raise SnmpError("address table does not map to bridge ports")
     remport = {suffix(o, OIDS["remport"]): port_id(v) for o, v in rows(raw.get("remport"))}
     lldp = []
     for o, v in rows(raw.get("remchassis")):
@@ -68,7 +72,7 @@ def facts(raw):
             lldp.append((idx.split(".")[1], mac(raw_bytes(v)), remport.get(idx)))
     chassis = next((raw_bytes(v) for _, v in rows(raw.get("chassis"))), b"")
     if len(chassis) != 6:
-        raise ValueError("no chassis id")
+        raise SnmpError("no chassis id")
     descr = next((v for _, v in rows(raw.get("descr"))), None)
     return {"descr": descr, "chassis": mac(chassis), "ports": ports, "fdb": fdb, "lldp": lldp}
 
@@ -105,6 +109,10 @@ def items(scans, switch_facts, targets, known_chassis=None):
             if not peer or peer == name:
                 continue
             uplinks[name].add(local)
+            if peer in sw:
+                match = [bp for bp, port in sw[peer]["ports"].items() if port == rem_port]
+                if len(match) == 1:
+                    uplinks[peer].add(match[0])
             here = f["ports"].get(local, local)
             a, b = sorted((name, peer))
             ports = (here, rem_port) if name == a else (rem_port, here)
@@ -117,11 +125,12 @@ def items(scans, switch_facts, targets, known_chassis=None):
     for name, f in sw.items():
         for addr, bports in f["fdb"].items():
             for bp in bports - uplinks[name]:
-                sightings.setdefault(addr, set()).add((name, f["ports"].get(bp, bp)))
+                sightings.setdefault(addr, set()).add((name, bp))
     for addr, where in sorted(sightings.items()):
         if len(where) != 1:
             continue
-        name, port = next(iter(where))
+        name, bp = next(iter(where))
+        port = sw[name]["ports"].get(bp, bp)
         if addr in hosts:
             node, nic = hosts[addr]
             links[name].append({"peer": node, "label": f"{nic} ↔ {port}", "type": "ethernet"})

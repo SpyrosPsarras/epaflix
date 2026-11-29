@@ -344,6 +344,15 @@ class Sync(unittest.TestCase):
         self.assertNotIn("s3cretcommunity", " ".join(log))
         self.assertIn("timed out", " ".join(log))
 
+    def test_snmp_decode_error_logs_type_only(self):
+        class Boom:
+            def snmp(self, version, host):
+                raise UnicodeDecodeError("utf-8", b"s3cretcommunity\xff", 15, 16, "invalid start byte")
+        log = []
+        out, failed = sync.read_switches(Boom(), {"edge": ("v2c", "192.0.2.5")}, log.append)
+        self.assertEqual(failed, {"snmp:edge"})
+        self.assertEqual(log, ["snmp:edge: failed: UnicodeDecodeError"])
+
     def test_no_targets_no_network_nodes(self):
         io = FakeIO(design=False)
         self.assertEqual(run(io), 0)
