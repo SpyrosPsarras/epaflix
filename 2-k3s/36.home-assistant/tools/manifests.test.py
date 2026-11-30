@@ -417,7 +417,8 @@ class ManifestTests(unittest.TestCase):
         chart = next(c for c in documents("kustomization.yaml")[0]["helmCharts"] if c["name"] == "reloader")
         self.assertEqual(chart["releaseName"], "reloader-home-assistant")
         self.assertEqual(chart["namespace"], "home-assistant")
-        self.assertEqual((chart["repo"], chart["version"]), ("https://stakater.github.io/stakater-charts", "2.2.20"))
+        shared = next(c for c in yaml.safe_load((ROOT / "2-k3s/16.reloader/kustomization.yaml").read_text())["helmCharts"] if c["name"] == "reloader")
+        self.assertEqual((chart["repo"], chart["version"]), ("https://stakater.github.io/stakater-charts", shared["version"]))
         self.assertIs(documents(chart["valuesFile"])[0]["reloader"]["watchGlobally"], False)
         policy = resource("network-policy.yaml", "NetworkPolicy", "reloader")
         self.assertEqual(policy["spec"], {
