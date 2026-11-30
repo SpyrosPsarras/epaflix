@@ -41,7 +41,9 @@ SPY, and how each proposal and position moves with them.
 With `persist`, every signal is stored in the Windmill data table `main` (schema `screener`) and followed until it
 closes, even after its ticker leaves the screen; closed signals cannot change (enforced by the database).
 With `intraday` 1 (an input of its own, or the setting; for a manual run while the market is open) today's unfinished bar is kept, so prices,
-setups and your positions show the state at the time of the run; the email says so, and nothing is saved.
+setups and your positions show the state at the time of the run; the email says so, and nothing is saved. It adds key
+levels (pivots, the previous session, 20-day range, moving averages) and 1-3 DTE option spread strikes for QQQ, SPY, your
+positions and today's proposals: information only, without option prices and without a backtest.
 """
 
 import bisect
@@ -3727,6 +3729,125 @@ def intraday_html(info):
             "the close. The evening report stays the reference.</p>")
 
 
+# Intraday levels: key levels and 1-3 DTE debit spread strikes. Only SPY and QQQ have an expiry every session; other
+# tickers get their next Friday weekly expiry. No option prices are loaded and no 1-3 DTE trade is backtested.
+DAILY_EXPIRY = ("SPY", "QQQ")
+LEVEL_DTE = (1, 2, 3)
+
+
+def strike_step(ticker, price):
+    """A typical strike spacing; the chain decides the real one."""
+    if ticker in DAILY_EXPIRY:
+        return 1.0
+    return 0.5 if price < 25 else 1.0 if price < 100 else 2.5 if price < 200 else 5.0
+
+
+def _weekdays_between(start, end):
+    """Weekdays after start up to and including end (holidays are not known here)."""
+    n, day = 0, start
+    while day < end:
+        day += timedelta(days=1)
+        n += day.weekday() < 5
+    return n
+
+
+def option_expiries(ticker, as_of):
+    """(expiry date, sessions to it) for 1, 2 and 3 DTE: every session for DAILY_EXPIRY, else the next Friday on or after
+    each, deduplicated."""
+    out = []
+    for n in LEVEL_DTE:
+        day = add_sessions(as_of, n)
+        if ticker not in DAILY_EXPIRY:
+            day += timedelta(days=(4 - day.weekday()) % 7)
+        if day not in [d for d, _ in out]:
+            out.append((day, _weekdays_between(as_of, day)))
+    return out
+
+
+def key_levels(bars, partial):
+    """Named levels from the last completed session (and today's range so far when `partial`)."""
+    k = len(bars) - 2 if partial else len(bars) - 1
+    h, l, c = bars.high[k], bars.low[k], bars.close[k]
+    p = (h + l + c) / 3
+    done = bars.close[:k + 1]
+    levels = {"pivot": p, "R1": 2 * p - l, "S1": 2 * p - h, "R2": p + (h - l), "S2": p - (h - l),
+              "previous high": h, "previous low": l, "previous close": c,
+              "20-day high": max(bars.high[max(0, k - 19):k + 1]), "20-day low": min(bars.low[max(0, k - 19):k + 1]),
+              "EMA20": ema(done, 20)[-1], "EMA50": ema(done, 50)[-1], "EMA200": ema(done, 200)[-1], "SMA200": sma(done, 200)[-1]}
+    if partial:
+        levels.update({"today's open": bars.open[-1], "today's high": bars.high[-1], "today's low": bars.low[-1]})
+    return {name: v for name, v in levels.items() if v is not None and math.isfinite(v) and v > 0}, k
+
+
+def _round_to(value, step, how=round):
+    return round(how(value / step) * step, 2)
+
+
+def spread_strikes(price, levels, move, step, side):
+    """Buy at the money; sell at the farthest key level inside the expected move on that side, else at the move."""
+    buy = _round_to(price, step)
+    if side == "call":
+        inside = [(v, n) for n, v in levels.items() if price < v <= price + move]
+        value, name = max(inside) if inside else (price + move, "the expected move")
+        sell = max(_round_to(value, step), buy + step)
+    else:
+        inside = [(v, n) for n, v in levels.items() if price - move <= v < price]
+        value, name = min(inside) if inside else (price - move, "the expected move")
+        sell = min(_round_to(value, step), buy - step)
+    return {"buy": buy, "sell": round(sell, 2), "at": name}
+
+
+def intraday_levels(bars, as_of, partial, roles, side=None):
+    """Key levels, the expected move over 1-3 sessions (ATR14 x sqrt(sessions)) and per expiry a call and a put debit
+    spread for one ticker. `side` (call or put) marks the side of a proposal."""
+    if bars is None or len(bars) < 30:
+        return None
+    levels, k = key_levels(bars, partial)
+    price = bars.close[-1]
+    a = atr(bars.high[:k + 1], bars.low[:k + 1], bars.close[:k + 1], 14)[-1]
+    if not a or not math.isfinite(price):
+        return None
+    step = strike_step(bars.ticker, price)
+    supports = sorted(((n, v) for n, v in levels.items() if v < price), key=lambda x: -x[1])[:4]
+    resistances = sorted(((n, v) for n, v in levels.items() if v > price), key=lambda x: x[1])[:4]
+    expiries = []
+    for day, n in option_expiries(bars.ticker, as_of):
+        move = a * math.sqrt(n)
+        expiries.append({"expiry": day.isoformat(), "sessions": n, "move": round(move, 2),
+                         "call_spread": spread_strikes(price, levels, move, step, "call"),
+                         "put_spread": spread_strikes(price, levels, move, step, "put")})
+    return {"ticker": bars.ticker, "roles": roles, "side": side, "price": round(price, 2), "atr14": round(a, 2),
+            "pivot": round(levels["pivot"], 2), "above_pivot": price > levels["pivot"], "strike_step": step,
+            "daily_expiry": bars.ticker in DAILY_EXPIRY,
+            "supports": [{"level": n, "price": round(v, 2)} for n, v in supports],
+            "resistances": [{"level": n, "price": round(v, 2)} for n, v in resistances], "expiries": expiries}
+
+
+def _levels_text(items):
+    return ", ".join(f"{x['level']} {x['price']:g}" for x in items) or "none near"
+
+
+def intraday_levels_html(items):
+    if not items:
+        return ""
+    rows = []
+    for x in items:
+        lines = [f"Supports: {_levels_text(x['supports'])}. Resistances: {_levels_text(x['resistances'])}."]
+        if not x["daily_expiry"]:
+            lines.append("Weekly expiries only (Fridays); a 1-3 DTE expiry exists only if the chain lists one.")
+        for e in x["expiries"]:
+            c, p = e["call_spread"], e["put_spread"]
+            mark = lambda side: " (the proposal's side)" if x["side"] == side else ""
+            lines.append(f"{e['expiry']} ({e['sessions']} DTE, expected move ±{e['move']:g}): call spread buy {c['buy']:g} / sell "
+                         f"{c['sell']:g} ({c['at']}){mark('call')}; put spread buy {p['buy']:g} / sell {p['sell']:g} ({p['at']}){mark('put')}")
+        head = (f"<b>{escape(x['ticker'])}</b> {x['price']:g} ({escape(', '.join(x['roles']))}), "
+                f"{'above' if x['above_pivot'] else 'below'} the pivot {x['pivot']:g}, ATR {x['atr14']:g}")
+        rows.append(f"<li>{head}<ul>" + "".join(f"<li>{escape(t)}</li>" for t in lines) + "</ul></li>")
+    return ("<p><b>Intraday levels and 1-3 DTE spreads</b> (information, not a proposal: no option prices and no backtest of "
+            "1-3 DTE trades; strikes rounded to a typical step, check the chain; expiry dates ignore market holidays):</p><ul>"
+            + "".join(rows) + "</ul>")
+
+
 def main(finviz_url: str = "", tickers: str = "", strategy: str = "all", max_tickers: int = 50, track_days: int = 10,
          validation_days: int = 0, settings: dict | None = None, email: str = "", persist: bool = False,
          intraday: int = 0) -> dict:
@@ -3809,7 +3930,7 @@ def main(finviz_url: str = "", tickers: str = "", strategy: str = "all", max_tic
 
     results = {s: {"qualified": [], "rejected": []} for s in strategies}
     trades, signals, base, without_earnings, screened, tracked = [], [], [], [], 0, []
-    closes_by_ticker = {}
+    closes_by_ticker, bars_by_ticker = {}, {}
     for name in names:
         try:
             bars = completed_bars(fetch_bars(name, count), cutoff)
@@ -3826,6 +3947,7 @@ def main(finviz_url: str = "", tickers: str = "", strategy: str = "all", max_tic
         updates += [stored_update(row, bars, calendar, as_of, hold_adx=cfg["momentum_hold_adx"]) for row in pending_by_ticker.pop(name, [])]
         screened += 1
         closes_by_ticker[name] = dict(_finite(bars))
+        bars_by_ticker[name] = bars
         sector, industry = sectors.get(name), industries.get(name)
         if source == "tickers":
             try:
@@ -3997,6 +4119,28 @@ def main(finviz_url: str = "", tickers: str = "", strategy: str = "all", max_tic
     for name, bars in etf_bars.items():
         closes_by_ticker.setdefault(name, dict(_finite(bars)))
     sizing = assign_positions(candidates, statuses, cfg, persist, closes_by_ticker)
+    levels_today = None
+    if intraday:
+        partial = intraday_info(now, as_of)["partial"]
+        wanted = {}  # ticker: (bars, roles, side)
+        for name in ("QQQ", "SPY"):
+            b = benchmark_bars.get(name) or context_bars.get(name)
+            if b is not None:
+                wanted[name] = [b, ["market"], None]
+        for p in statuses:
+            data = position_data.get(p["ticker"])
+            if data is not None and not isinstance(data, str):
+                wanted.setdefault(p["ticker"], [data[0], [], None])[1].append("your position")
+        for c in candidates:
+            if c["action"] not in TRADE_ACTIONS:
+                continue
+            b = bars_by_ticker.get(c["ticker"]) or etf_bars.get(c["ticker"])
+            if b is None:
+                continue
+            item = wanted.setdefault(c["ticker"], [b, [], None])
+            item[1].append(f"proposal: {c['action'].replace('_', ' ')} {c['strategy']}")
+            item[2] = "put" if c["direction"] == "short" else "call"
+        levels_today = [x for x in (intraday_levels(b, as_of, partial, roles, side) for b, roles, side in wanted.values()) if x]
     swaps = plan_swaps(candidates, statuses, cfg) if persist else []
     backdrop = None
     if cfg["backdrop"]:
@@ -4013,6 +4157,7 @@ def main(finviz_url: str = "", tickers: str = "", strategy: str = "all", max_tic
         "generated_at": now.isoformat(timespec="seconds"),
         "as_of": as_of.isoformat(),
         "intraday": intraday_info(now, as_of) if intraday else None,
+        "intraday_levels": levels_today,
         "universe": {"source": source, "tickers": len(names), "data_errors": len(data_errors)},
         "market": market_info,
         "benchmarks": benchmark_info,
@@ -4099,7 +4244,7 @@ def main(finviz_url: str = "", tickers: str = "", strategy: str = "all", max_tic
             errors["email_format"] = problem
             subject += " (short report)"
         if intraday:
-            html = intraday_html(result["intraday"]) + html
+            html = intraday_html(result["intraday"]) + intraday_levels_html(levels_today) + html
         if "persistence" in errors:
             html = (f"<p><b>Not saved</b>: the database write failed ({escape(errors['persistence'])}); tracked signals were not "
                     "updated. The next run retries them without duplicates.</p>") + html

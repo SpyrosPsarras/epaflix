@@ -2460,6 +2460,58 @@ def test_main_intraday_as_its_own_input(offline, monkeypatch):
     assert inspect.signature(ss.main).parameters["intraday"].default == 0
 
 
+def test_option_expiries_daily_for_spy_and_qqq_weekly_fridays_for_stocks():
+    monday = date(2026, 11, 30)
+    assert ss.option_expiries("QQQ", monday) == [(date(2026, 12, 1), 1), (date(2026, 12, 2), 2), (date(2026, 12, 3), 3)]
+    assert ss.option_expiries("PDD", monday) == [(date(2026, 12, 4), 4)]
+    wednesday = date(2026, 12, 2)  # 1 DTE Thursday and 2 DTE Friday share the Friday expiry, 3 DTE is next week's
+    assert ss.option_expiries("PEP", wednesday) == [(date(2026, 12, 4), 2), (date(2026, 12, 11), 7)]
+    friday = date(2026, 12, 4)
+    assert ss.option_expiries("SPY", friday)[0] == (date(2026, 12, 7), 1)
+
+
+def test_strike_step_and_spread_strikes():
+    assert [ss.strike_step("QQQ", 600), ss.strike_step("X", 20), ss.strike_step("X", 80), ss.strike_step("X", 150),
+            ss.strike_step("X", 400)] == [1.0, 0.5, 1.0, 2.5, 5.0]
+    levels = {"R1": 104.0, "R2": 108.0, "S1": 97.0, "S2": 90.0}
+    assert ss.spread_strikes(100.2, levels, 5.0, 1.0, "call") == {"buy": 100.0, "sell": 104.0, "at": "R1"}
+    assert ss.spread_strikes(100.2, levels, 9.0, 1.0, "call") == {"buy": 100.0, "sell": 108.0, "at": "R2"}
+    assert ss.spread_strikes(100.2, levels, 5.0, 1.0, "put") == {"buy": 100.0, "sell": 97.0, "at": "S1"}
+    assert ss.spread_strikes(100.2, {}, 3.0, 1.0, "put") == {"buy": 100.0, "sell": 97.0, "at": "the expected move"}
+    assert ss.spread_strikes(100.2, {"R1": 100.4}, 3.0, 1.0, "call")["sell"] == 101.0  # never the buy strike
+
+
+def test_key_levels_use_the_last_completed_session_and_todays_range():
+    rows = [(100, 102, 98, 101, 1000)] * 40 + [(101, 106, 99, 104, 1000), (104, 105, 100, 102, 500)]
+    bars = make_bars(rows, "AAA")
+    levels, k = ss.key_levels(bars, partial=True)
+    assert k == len(bars) - 2 and levels["previous high"] == 106 and levels["previous close"] == 104
+    assert levels["pivot"] == pytest.approx((106 + 99 + 104) / 3) and levels["today's high"] == 105
+    assert levels["20-day low"] == 98 and "EMA200" not in levels
+    done, k = ss.key_levels(bars, partial=False)
+    assert k == len(bars) - 1 and done["previous high"] == 105 and "today's open" not in done
+    x = ss.intraday_levels(bars, bars.dates[-1], True, ["your position"], "call")
+    assert x["price"] == 102 and x["pivot"] == round((106 + 99 + 104) / 3, 2) and not x["daily_expiry"]
+    assert all(s["price"] < 102 for s in x["supports"]) and all(r["price"] > 102 for r in x["resistances"])
+    assert x["expiries"] and all(e["call_spread"]["sell"] > e["call_spread"]["buy"] > e["put_spread"]["sell"] for e in x["expiries"])
+    html = ss.intraday_levels_html([x])
+    assert "Intraday levels and 1-3 DTE spreads" in html and "no option prices" in html and "Weekly expiries only" in html
+    assert "(the proposal&#x27;s side)" in html and ss.intraday_levels_html([]) == ""
+    assert ss.intraday_levels(make_bars(rows[:10], "AAA"), bars.dates[-1], True, [], None) is None
+
+
+def test_main_intraday_adds_levels_for_the_market_and_proposals(offline, monkeypatch):
+    _during_last_session(monkeypatch)
+    result = ss.main(tickers="PULL,RALY", track_days=0, intraday=1, email="trader@example.com")
+    by = {x["ticker"]: x for x in result["intraday_levels"]}
+    assert set(by) >= {"QQQ", "SPY"} and by["QQQ"]["roles"] == ["market"] and len(by["QQQ"]["expiries"]) == 3
+    proposed = {c["ticker"] for c in result["candidates"] if c["action"] in ss.TRADE_ACTIONS}
+    assert proposed and proposed <= set(by) and all(by[t]["side"] in ("call", "put") for t in proposed)
+    assert "Intraday levels and 1-3 DTE spreads" in offline["_sent"][-1][2]
+    normal = ss.main(tickers="PULL", track_days=0, email="trader@example.com")
+    assert normal["intraday_levels"] is None and "Intraday levels" not in offline["_sent"][-1][2]
+
+
 def test_intraday_info_outside_a_session():
     friday = date(2026, 11, 27)
     info = ss.intraday_info(datetime(2026, 11, 28, 15, tzinfo=timezone.utc), friday)  # Saturday
