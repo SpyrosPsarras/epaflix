@@ -2782,8 +2782,18 @@ def backdrop_html(b):
 
 
 def settings_with_defaults(settings):
+    if isinstance(settings, str) and settings.strip():
+        try:
+            settings = json.loads(settings)
+        except ValueError:
+            pass  # reported below as not an object
+    if settings in (None, "", {}):
+        settings = {}
+    elif not isinstance(settings, dict):
+        raise ValueError(f"settings must be an object of setting: value, e.g. {{\"intraday\": 1}} or {{}} for the defaults, "
+                         f"not {settings!r}. Settings: {', '.join(DEFAULTS)}")
     cfg = {**DEFAULTS, "benchmarks": list(DEFAULTS["benchmarks"]), "context_etfs": list(DEFAULTS["context_etfs"])}
-    for key, value in (settings or {}).items():
+    for key, value in settings.items():
         if key not in DEFAULTS:
             raise ValueError(f"unknown setting {key!r}. Settings: {', '.join(DEFAULTS)}")
         if key == "benchmarks":
