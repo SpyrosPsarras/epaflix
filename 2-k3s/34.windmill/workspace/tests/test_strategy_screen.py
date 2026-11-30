@@ -1102,6 +1102,14 @@ def test_earnings_flags():
 # ---------------------------------------------------------------- inputs and main
 
 
+def test_settings_must_be_an_object():
+    assert ss.settings_with_defaults(None) == ss.settings_with_defaults({}) == ss.settings_with_defaults("")
+    assert ss.settings_with_defaults('{"intraday": 1}')["intraday"] == 1
+    for bad in (1, 0.5, [1], "intraday", "1", True):
+        with pytest.raises(ValueError, match="settings must be an object"):
+            ss.settings_with_defaults(bad)
+
+
 def test_settings_overrides_and_validation():
     assert ss.settings_with_defaults({"min_rel_volume": 2, "benchmarks": ["QQQ"]})["min_rel_volume"] == 2
     assert ss.settings_with_defaults({"min_bars": 10})["min_bars"] == 253
