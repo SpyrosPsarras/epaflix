@@ -324,7 +324,7 @@ spec:
             - { name: VPN_AGENT_RANKING_PATH, value: "/media/.vpn-picker/ranking.json" }
             - { name: VPN_AGENT_VERDICT_DIR, value: "/vpn-picker-verdicts" }
             - { name: VPN_AGENT_CACHE_PATH, value: "/var/cache/vpn-agent/ranking.json" }
-            - { name: VPN_AGENT_AIR_KEY, value: "Default" }
+            - { name: VPN_AGENT_AIR_KEY, value: "epaflix-qbittorrent" }
             - { name: VPN_AGENT_BAND, value: "5" }
             - { name: VPN_AGENT_PROBE_TARGET, value: "10.128.0.1" }
             - { name: VPN_AGENT_PROBE_COUNT, value: "50" }
