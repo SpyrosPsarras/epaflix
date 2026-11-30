@@ -1004,7 +1004,7 @@ spec:
             component: servarr
           annotations:
             summary: "qBittorrent's VPN tunnel device is gone and no switch is running"
-            description: "vpn_agent_tunnel_device_ok is 0 on {{ $labels.pod }} with vpn_agent_switch_in_progress 0, so this is not the normal teardown inside a switch - the device qBittorrent binds to does not exist. The Bluetit network lock is still armed so nothing leaks, but qBittorrent has no egress at all. Check the airvpn and agent container logs (Grafana → Explore → Loki: {namespace=\"servarr\", container=\"airvpn\"}) - the 2026-08-02 incident was a boot upgrade to a tunnel that never handshook (#627, #689)."
+            description: "vpn_agent_tunnel_device_ok is 0 on {{ $labels.pod }} with vpn_agent_switch_in_progress 0, so this is not the normal teardown inside a switch - the device qBittorrent binds to does not exist. The Bluetit network lock is still armed so nothing leaks, but qBittorrent has no egress at all. Check the airvpn and agent container logs (Grafana → Explore → Loki: {namespace=\"servarr\", container=\"airvpn\"}) - the 2026-08-02 incident was a boot upgrade to a tunnel that never handshook (#627, #689). While this fires, inhibit rules in alertmanager-config-secret hold back the alerts it causes: the qBittorrent pod and Deployment, the qBittorrent check jobs and the SeaDexArr and cleanuparr-policy jobs."
 
         - alert: VpnAgentRankingStale
           expr: vpn_agent_ranking_age_seconds{namespace="servarr"} > 2100
