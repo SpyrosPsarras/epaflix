@@ -35,7 +35,7 @@ data:
         pair.split("=", 1)
         for pair in os.environ.get(
             "CATEGORY_ARR_MAP",
-            "tv-sonarr=sonarr,animes=sonarr,radarr=radarr").split(",")
+            "tv-sonarr=sonarr,animes=sonarr,radarr=radarr,music=lidarr").split(",")
         if "=" in pair
     )
 
@@ -59,7 +59,11 @@ data:
          os.environ.get("SONARR_API_KEY", "")),
         ("radarr", os.environ.get("RADARR_URL", "http://radarr:7878"),
          os.environ.get("RADARR_API_KEY", "")),
+        ("lidarr", os.environ.get("LIDARR_URL", "http://lidarr:8686"),
+         os.environ.get("LIDARR_API_KEY", "")),
     ]
+
+    API_VERSION = {"lidarr": "v1"}
 
     GB = 1024.0 ** 3
 
@@ -116,6 +120,11 @@ data:
         return torrents
 
 
+    def arr_api(name, url, endpoint):
+        return "%s/api/%s/%s" % (url.rstrip("/"), API_VERSION.get(name, "v3"),
+                                 endpoint)
+
+
     def arr_download_ids(name, url, key):
         """Return the set of live downloadIds for one *arr, lowercased.
 
@@ -129,9 +138,10 @@ data:
             "pageSize": 1000,
             "includeUnknownSeriesItems": "true",
             "includeUnknownMovieItems": "true",
+            "includeUnknownArtistItems": "true",
         })
         req = urllib.request.Request(
-            "%s/api/v3/queue?%s" % (url.rstrip("/"), query),
+            "%s?%s" % (arr_api(name, url, "queue"), query),
             headers={"X-Api-Key": key})
         try:
             with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
@@ -391,7 +401,7 @@ data:
                 "sortDirection": "descending",
             })
             req = urllib.request.Request(
-                "%s/api/v3/history?%s" % (url.rstrip("/"), query),
+                "%s?%s" % (arr_api(name, url, "history"), query),
                 headers={"X-Api-Key": key})
             try:
                 with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
@@ -587,6 +597,10 @@ data:
         assert unexplained_active({"A", "B"}, {"A"}) == ["B"]
         assert unexplained_active({"A", "B"}, set()) == ["A", "B"]
         assert unexplained_active({"A"}, {"X", "Y"}) == ["A"]
+        assert arr_api("lidarr", "http://lidarr:8686/", "queue") == \
+            "http://lidarr:8686/api/v1/queue"
+        assert arr_api("sonarr", "http://sonarr:8989", "history") == \
+            "http://sonarr:8989/api/v3/history"
 
         print("selftest OK")
         return 0
@@ -766,7 +780,7 @@ spec:
                 - name: NO_PROGRESS_HOURS
                   value: "24"
                 - name: CATEGORY_ARR_MAP
-                  value: "tv-sonarr=sonarr,animes=sonarr,radarr=radarr"
+                  value: "tv-sonarr=sonarr,animes=sonarr,radarr=radarr,music=lidarr"
                 - name: MAX_HISTORY_LOOKUPS
                   value: "16"
                 - name: QBT_USERNAME
@@ -789,6 +803,11 @@ spec:
                     secretKeyRef:
                       name: unpackerr-secret
                       key: UN_RADARR_0_API_KEY
+                - name: LIDARR_API_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: music-stack
+                      key: lidarr-api-key
               volumeMounts:
                 - name: script
                   mountPath: /script

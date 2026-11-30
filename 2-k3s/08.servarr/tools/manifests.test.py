@@ -340,6 +340,11 @@ class SoularrTests(unittest.TestCase):
         self.assertTrue(any(peer({"app": "soularr"}) in rule["from"] and {"port": 8686, "protocol": "TCP"} in rule["ports"]
                             for rule in rules))
 
+    def test_lidarr_admits_orphan_census(self):
+        rules = resource("lidarr/network-policy.yaml", "NetworkPolicy", "lidarr-ingress")["spec"]["ingress"]
+        self.assertTrue(any(peer({"app": "orphan-census"}) in rule["from"] and {"port": 8686, "protocol": "TCP"} in rule["ports"]
+                            for rule in rules))
+
 
 if __name__ == "__main__":
     unittest.main()
