@@ -2,6 +2,8 @@
 # PR whose release notes flag a breaking change by setting a pending commit
 # status, so the PR is not green and Renovate waits, without a failed run. It is
 # not a required check, so the owner can still merge a held PR by hand.
+# The t3code runtime inputs group is exempt: its CI builds the real image and
+# smoke-tests the CLIs in all three variants before Renovate can merge it.
 # shortcut: Renovate checks automerge in the same pass as a body-only edit, so
 # notes that gain a breaking heading without a push can merge on the previous
 # green run. No body edit changed the flag in the last 300 Renovate PRs; gate
@@ -31,10 +33,13 @@ jobs:
       - name: Hold Renovate automerge when release notes flag a breaking change
         env:
           BODY: ${{ github.event.pull_request.body }}
+          HEAD_REF: ${{ github.head_ref }}
           GH_TOKEN: ${{ github.token }}
           STATUS_URL: repos/${{ github.repository }}/statuses/${{ github.event.pull_request.head.sha }}
         run: |
-          if grep -qiE '^#+ .*breaking' <<<"$BODY" || grep -qE 'BREAKING[ _-]CHANGE' <<<"$BODY"; then
+          if [[ $HEAD_REF == renovate/t3code-runtime-inputs ]]; then
+            state=success; description='Exempt: the T3 runtime smoke tests cover breaking changes'
+          elif grep -qiE '^#+ .*breaking' <<<"$BODY" || grep -qE 'BREAKING[ _-]CHANGE' <<<"$BODY"; then
             state=pending; description='Held: release notes flag a breaking change; review and merge by hand'
           else
             state=success; description='Release notes flag no breaking change'
