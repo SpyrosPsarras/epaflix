@@ -40,7 +40,7 @@ cut or hike odds of the fed funds futures, VIX futures and Nasdaq volatility, oi
 SPY, and how each proposal and position moves with them.
 With `persist`, every signal is stored in the Windmill data table `main` (schema `screener`) and followed until it
 closes, even after its ticker leaves the screen; closed signals cannot change (enforced by the database).
-With the setting `intraday` 1 (for a manual run while the market is open) today's unfinished bar is kept, so prices,
+With `intraday` 1 (an input of its own, or the setting; for a manual run while the market is open) today's unfinished bar is kept, so prices,
 setups and your positions show the state at the time of the run; the email says so, and nothing is saved.
 """
 
@@ -102,6 +102,8 @@ ACTIONS_BY_DIRECTION = {"long": ACTIONS, "short": SHORT_ACTIONS}
 ACTIONS_BY_STRATEGY = {"squeeze": SQUEEZE_ACTIONS}
 ACTION_ORDER = {"long": 0, "short": 0, "bear_put_spread": 0, "watch": 1, "countertrend_watch": 2, "no_trade": 3}
 TRADE_ACTIONS = ("long", "short", "bear_put_spread")
+# Strategies without score items: they qualify on their checks only, so their score is always 0 (shown as n/a).
+UNSCORED = ("run_break", "dead_cat")
 # Bear put debit spread on a SHORT setup: (buy, sell) put strikes as shares of the last close, nearest listed strikes.
 # Short moves are fast, so the spread is short-dated and narrow: at the money / 5% lower, held put_spread_days, take
 # profit at put_spread_take_profit of the width. In the backtest (5 sessions) this lost about 0.12 of the debit per trade
@@ -3107,7 +3109,7 @@ def assign_positions(candidates, positions, cfg, known=True, closes=None):
             row = item["row"]
             row["alternatives"] = [a["ticker"] for a in item["alternatives"]]
             row["recommendation"] += " Alternatives in the same industry: " + ", ".join(
-                f"{a['ticker']} ({a['strategy']}, score {a['score']:g})" if a.get("strategy") else a["ticker"]
+                f"{a['ticker']} ({a['strategy']}, score {score_text(a)})" if a.get("strategy") else a["ticker"]
                 for a in item["alternatives"]) + "."
     return {"position_size": size, "max_open_trades": limit, "open": len(positions) if known else None,
             "to_sell": to_sell if known else None, "held": before if known else None, "proposed": used - before,
@@ -3115,9 +3117,17 @@ def assign_positions(candidates, positions, cfg, known=True, closes=None):
             "note": None if known else "your positions are unknown without persist: every slot counted as free"}
 
 
+def score_text(r):
+    """The score for the reader: n/a for setups without score items (run_break, dead_cat qualify on their checks only)."""
+    if r.get("strategy") in UNSCORED or r.get("score") is None:
+        return "n/a"
+    return f"{r['score']:g}"
+
+
 def candidate_row(strategy, q):
     levels = q["levels"]
     return {"ticker": q["ticker"], "strategy": strategy, "direction": q["direction"], "action": q["action"], "score": q["score"],
+            "scored": strategy not in UNSCORED,
             "priority": STRATEGY_PRIORITY.get(strategy, (9, ""))[0], "recommendation": recommendation({**q, "strategy": strategy}),
             "beta": q["beta"], "holding_days": q["holding_days"], "time_exit": q["time_exit"],
             "entry": levels["entry"], "stop": levels["stop"], "target": levels["target"], "reward_risk": levels["reward_risk"],
@@ -3494,7 +3504,7 @@ def _notes_cell(r):
 
 COMPACT_COLUMNS = [  # header, cell
     ("#", None), ("ticker", lambda r: r["ticker"]), ("setup", lambda r: r["strategy"]),
-    ("action", lambda r: r["action"].replace("_", " ")), ("size", _size_cell), ("score", lambda r: f"{r['score']:g}"),
+    ("action", lambda r: r["action"].replace("_", " ")), ("size", _size_cell), ("score", score_text),
     ("entry", lambda r: f"{r['entry']:g}"), ("stop", lambda r: f"{r['stop']:g}"), ("target", lambda r: f"{r['target']:g}"),
     ("R:R", lambda r: f"{r['reward_risk']:g}"),
     ("hold", lambda r: f"{_spread(r)['sessions'] if _spread(r) else r['holding_days']} sessions"),
@@ -3652,7 +3662,7 @@ def email_html(result):
         size = lambda r: ("-" if not r.get("position") else f"{r['position']['size']:.0%}" if r["position"]["slot"]
                           else f"{r['position']['size']:.0%} if you sell {r['position']['replaces']}" if r["position"]["reason"] == "swap"
                           else r["position"]["reason"])
-        cell = lambda r, k: size(r) if k == "size" else (r.get("etf") and f"ETF: {r['etf']}" or "-") if k == "industry" and not r.get(k) else "; ".join(r[k]) if isinstance(r[k], list) else str(r[k])
+        cell = lambda r, k: size(r) if k == "size" else score_text(r) if k == "score" else (r.get("etf") and f"ETF: {r['etf']}" or "-") if k == "industry" and not r.get(k) else "; ".join(r[k]) if isinstance(r[k], list) else str(r[k])
         head = "".join(f"<th>{k}</th>" for k in keys)
         body = "".join("<tr>" + "".join(f"<td>{escape(cell(r, k))}</td>" for k in keys) + "</tr>" for r in rows)
         parts.append(f"<table border='1' cellpadding='4' cellspacing='0'><tr>{head}</tr>{body}</table>")
@@ -3718,7 +3728,8 @@ def intraday_html(info):
 
 
 def main(finviz_url: str = "", tickers: str = "", strategy: str = "all", max_tickers: int = 50, track_days: int = 10,
-         validation_days: int = 0, settings: dict | None = None, email: str = "", persist: bool = False) -> dict:
+         validation_days: int = 0, settings: dict | None = None, email: str = "", persist: bool = False,
+         intraday: int = 0) -> dict:
     started = time.monotonic()
     now = utc_now()
     if strategy in STRATEGY_GROUPS:
@@ -3737,7 +3748,11 @@ def main(finviz_url: str = "", tickers: str = "", strategy: str = "all", max_tic
         raise ValueError(f"track_days must be 0 to {MAX_TRACK_DAYS}")
     if email.strip() and not EMAIL.match(email.strip()):
         raise ValueError(f"not an email address: {email}")
+    if intraday not in (0, 1) or isinstance(intraday, float):
+        raise ValueError("intraday must be 0 (completed sessions only) or 1 (today's prices so far)")
     cfg = settings_with_defaults(settings)
+    if intraday:
+        cfg["intraday"] = 1
     intraday = bool(cfg["intraday"])
     cutoff = None if intraday else now  # completed_bars keeps today's unfinished bar with None
     longest = cfg["swing_max_days"]

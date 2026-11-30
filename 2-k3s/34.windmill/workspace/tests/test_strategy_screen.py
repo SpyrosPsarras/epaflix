@@ -2449,6 +2449,17 @@ def test_main_intraday_keeps_todays_unfinished_bar_and_marks_the_email(offline, 
     assert html.startswith("<p><b>Intraday snapshot at 10:00 ET</b>: today&#x27;s bar is not complete")
 
 
+def test_main_intraday_as_its_own_input(offline, monkeypatch):
+    last = _during_last_session(monkeypatch)
+    live = ss.main(tickers="PULL", track_days=0, intraday=1, email="trader@example.com")
+    assert live["as_of"] == last.isoformat() and live["settings"]["intraday"] == 1 and live["intraday"]["partial"]
+    assert " intraday 10:00 ET: " in offline["_sent"][-1][1]
+    assert ss.main(tickers="PULL", track_days=0, intraday=0)["intraday"] is None
+    with pytest.raises(ValueError, match="intraday must be 0"):
+        ss.main(tickers="PULL", intraday=2)
+    assert inspect.signature(ss.main).parameters["intraday"].default == 0
+
+
 def test_intraday_info_outside_a_session():
     friday = date(2026, 11, 27)
     info = ss.intraday_info(datetime(2026, 11, 28, 15, tzinfo=timezone.utc), friday)  # Saturday
@@ -2835,6 +2846,27 @@ def test_compact_email_with_positions_and_nothing_proposed():
     assert html.index("GONE bought") < html.index("FULL bought")  # to check first
     assert "Alerts: none" in html and "Extreme move" not in html
     assert "None recorded" not in ss.email_html({**email_result([]), "settings": {"compact_report": 1}})
+
+
+def test_unscored_setups_show_na_instead_of_a_zero_score():
+    assert ss.score_text({"strategy": "dead_cat", "score": 0}) == "n/a"
+    assert ss.score_text({"strategy": "run_break", "score": 0}) == "n/a"
+    assert ss.score_text({"strategy": "pullback", "score": 0}) == "0"
+    assert ss.score_text({"strategy": "breakout", "score": 72.5}) == "72.5"
+    row = {"ticker": "PDD", "strategy": "dead_cat", "action": "bear_put_spread", "score": 0, "entry": 87.62, "stop": 91.97,
+           "target": 78.91, "reward_risk": 2.0, "holding_days": 30, "time_exit": "2027-01-08", "industry": "Retail",
+           "warnings": [], "position": None, "recommendation": "PDD: PROPOSED", "beta": 0.5, "sector": "x",
+           "put_spread": {"legs": [{"buy": 87.62, "sell": 83.24}], "expiry_after": "2026-12-14", "take_profit": 0.5,
+                          "exit_by": "2026-12-07", "sessions": 5}}
+    compact = ss.proposals_html([row])
+    assert "<td>bear put spread</td><td>spread, small</td><td>n/a</td>" in compact
+    long_html = ss.email_html({**email_result(None), "settings": {"compact_report": 0}, "candidates": [row]})
+    assert "<td>bear_put_spread</td><td>-</td><td>n/a</td>" in long_html
+
+
+def test_main_marks_unscored_candidates(offline):
+    result = ss.main(tickers="PULL", track_days=0)
+    assert all(c["scored"] == (c["strategy"] not in ss.UNSCORED) for c in result["candidates"]) and result["candidates"]
 
 
 def test_compact_proposals_spread_row_notes_and_advice_without_backtest():
