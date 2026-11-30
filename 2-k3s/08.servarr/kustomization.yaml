@@ -152,7 +152,7 @@ images:
   - name: ghcr.io/linuxserver/prowlarr
     newTag: 2.6.5@sha256:b3b00047ed20f6ce2b16780145cb6a0acb51c9e28ea6aa6f5dcd33c7034f1797
   - name: ghcr.io/cleanuparr/cleanuparr
-    newTag: 2.11.2@sha256:4093c0eb48c1926ef375e672f05ea804aacbe7d0900d203cc8716880ccf5a1df
+    newTag: 2.11.3@sha256:cdfeff21366be8a1018b90af9e98467f555ace2b738a5a50961546bdf673c1f5
   # TEMP OVERRIDE (collection-members, see images/jellysweep/README.md): return to
   # ghcr.io/jon4hz/jellysweep once a release contains both #440 and the collection-members fix.
   # Watched by upstream-release-watch #2060; Renovate is disabled for the overlay.
