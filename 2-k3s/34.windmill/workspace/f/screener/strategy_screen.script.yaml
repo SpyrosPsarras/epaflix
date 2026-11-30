@@ -14,6 +14,7 @@ schema:
     - settings
     - email
     - persist
+    - intraday
   properties:
     finviz_url:
       type: string
@@ -53,7 +54,7 @@ schema:
       default: 0
     settings:
       type: object
-      description: 'Optional overrides of the thresholds, e.g. {"min_rel_volume": 2}. {"intraday": 1} for a manual run while the market is open: uses today''s prices so far, marks the email intraday and saves nothing. See DEFAULTS in the script'
+      description: 'Optional overrides of the thresholds, e.g. {"min_rel_volume": 2}. See DEFAULTS in the script'
       default: {}
     email:
       type: string
@@ -63,4 +64,11 @@ schema:
       type: boolean
       description: Store every signal in the data table main (schema screener) and follow it until it closes; also report hold or sell for your positions recorded with f/screener/positions
       default: false
+    intraday:
+      type: integer
+      description: '1 for a manual run while the market is open: uses today''s prices so far (Finviz, may be about 15 minutes late), marks the email intraday and saves nothing. 0 uses completed sessions only'
+      enum:
+        - 0
+        - 1
+      default: 0
   required: []
