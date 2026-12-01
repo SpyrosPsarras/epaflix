@@ -95,6 +95,10 @@ data:
           level: >-
             {% set real = states('sensor.egolf_battery') | float(-1) %}
             {{ -1 if real < 0 else [(real | round(0) | int) + 100 - car_charge_limit, 100] | min }}
+          first_push_since_plugged_in: >-
+            {{ is_state('binary_sensor.e_pavli_plug', 'on')
+               and state_attr('input_datetime.egolf_tibber_last_push', 'timestamp') | float(0)
+                   < as_timestamp(states.binary_sensor.e_pavli_plug.last_changed) }}
         sequence:
           - condition: template
             value_template: "{{ 0 <= level <= 100 }}"
@@ -143,6 +147,13 @@ data:
                   notification_id: egolf_tibber_push
                   title: e-Golf battery not sent to Tibber
                   message: "Tibber rejected the battery level ({{ result.status if result is defined else 'no response' }}). Tibber keeps its last battery level."
+            else:
+              - condition: template
+                value_template: "{{ first_push_since_plugged_in }}"
+              - action: notify.mobile_app_pixel_8
+                data:
+                  title: e-Golf battery sent to Tibber
+                  message: "Sent {{ level }}% to Tibber."
 
     automation:
       - id: egolf_push_to_tibber

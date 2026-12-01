@@ -336,6 +336,13 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("input_text.egolf_tibber_last_result", text)
         self.assertIn("persistent_notification.create", text)
         self.assertIn("errors", text)
+        once, phone = script["sequence"][-1]["else"]
+        self.assertEqual(once, {"condition": "template", "value_template": "{{ first_push_since_plugged_in }}"})
+        first = script["variables"]["first_push_since_plugged_in"]
+        self.assertIn("is_state('binary_sensor.e_pavli_plug', 'on')", first)
+        self.assertIn("input_datetime.egolf_tibber_last_push", first)
+        self.assertEqual(phone["action"], "notify.mobile_app_pixel_8")
+        self.assertIn("{{ level }}%", phone["data"]["message"])
 
     def test_egolf_login_never_logged(self):
         patterns = [re.compile(p) for p in self.egolf()["logger"]["filters"]["homeassistant.components.rest_command"]]
