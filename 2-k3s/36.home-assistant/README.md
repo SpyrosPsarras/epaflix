@@ -65,6 +65,8 @@ Design notes: `docs/research/2026-11-29-samsung-bosch-local.md`. The washer (WW9
 - Add each appliance in the UI by IP (**Settings, Devices & services, Add integration, LocalThings**). Give each one a DHCP reservation in the router first; DHCP discovery does not reach the pod, so a moved appliance needs **Reconfigure** with its new address.
 - The first setup contacts `connect-v2.samsungiotcloud.com:443` once to read a public identifier. No account is used.
 - Each appliance answers its first DTLS flight on 5684 from another port, which the pod network drops, but its own port (49155 on both machines, tested 2026-12-01) answers directly. LocalThings tries 49152 to 49160 before 5684, so it reaches them from the pod without host networking.
+- The dryer is at `192.168.10.204` and the washer at `192.168.10.219`, both reserved in the router.
+- Package `laundry.yaml` (ConfigMap, copied to `/config` on every start) holds automation `laundry_finished_on_tv`: when either machine's `progress` sensor turns `finish`, it shows "Washer" or "Dryer", "Cycle finished" on the TV through `notify.samsung_q80ba_65_tv`. LocalThings holds `finish` for a short while after the cycle ends, so a brief disconnect does not lose it; if Home Assistant is down for that whole window, no card shows. A cancelled cycle never reaches `finish`.
 - Keep both appliances registered in SmartThings. Removed from SmartThings, an appliance resets its Wi-Fi the next time it reaches Samsung.
 - Home Assistant installs LocalThings' Python requirement `smartthings-local` from PyPI into the container, not the volume: when LocalThings is first added, and again when a new container loads the existing entries. Without internet at that moment, LocalThings does not load.
 

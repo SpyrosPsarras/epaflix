@@ -295,11 +295,27 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(config["recorder"]["db_max_retries"], 100)
         for key, name in {"automation": "automations.yaml", "script": "scripts.yaml", "scene": "scenes.yaml"}.items():
             self.assertEqual(config[key], ("include", name))
-        self.assertEqual(config["homeassistant"]["packages"], {"egolf": ("include", "egolf.yaml")})
+        self.assertEqual(config["homeassistant"]["packages"], {"egolf": ("include", "egolf.yaml"), "laundry": ("include", "laundry.yaml")})
         self.assertEqual(
             config["homeassistant"]["customize"],
             {"binary_sensor.garage_e_pavli_installation": {"latitude": ("secret", "home_latitude"), "longitude": ("secret", "home_longitude")}},
         )
+
+    def test_laundry_finished_on_tv(self):
+        configmap = resource("home-assistant.yaml", "ConfigMap", "home-assistant-configuration")
+        automation = yaml.safe_load(configmap["data"]["laundry.yaml"])["automation"][0]
+        self.assertEqual(
+            [(t["entity_id"], t["to"], t["variables"]["appliance"]) for t in automation["triggers"]],
+            [
+                ("sensor.samsung_washer_da_wm_tp2_20_common_progress", "finish", "Washer"),
+                ("sensor.samsung_dryer_da_wm_tp2_20_common_progress", "finish", "Dryer"),
+            ],
+        )
+        self.assertEqual(automation["actions"], [{
+            "action": "notify.send_message",
+            "target": {"entity_id": "notify.samsung_q80ba_65_tv"},
+            "data": {"title": "{{ appliance }}", "message": "Cycle finished"},
+        }])
 
     def egolf(self):
         configmap = resource("home-assistant.yaml", "ConfigMap", "home-assistant-configuration")
@@ -454,6 +470,7 @@ class ManifestTests(unittest.TestCase):
             "set -e",
             "cp /defaults/configuration.yaml /config/configuration.yaml",
             "cp /defaults/egolf.yaml /config/egolf.yaml",
+            "cp /defaults/laundry.yaml /config/laundry.yaml",
             "mkdir -p /config/.storage",
             "[ -e /config/.storage/http ] || cp /defaults/http.json /config/.storage/http",
             "[ -e /config/automations.yaml ] || echo '[]' > /config/automations.yaml",
@@ -507,6 +524,7 @@ class ManifestTests(unittest.TestCase):
             (root / "defaults/configuration.yaml").write_text("default_config:\n")
             (root / "defaults/http.json").write_text("{}")
             (root / "defaults/egolf.yaml").write_text("{}\n")
+            (root / "defaults/laundry.yaml").write_text("{}\n")
             shas = {}
             for domain, _, _, asset in self.COMPONENTS:
                 with zipfile.ZipFile(root / "fixtures" / asset, "w") as archive:

@@ -28,6 +28,7 @@ data:
     homeassistant:
       packages:
         egolf: !include egolf.yaml
+        laundry: !include laundry.yaml
       customize:
         binary_sensor.garage_e_pavli_installation:
           latitude: !secret home_latitude
@@ -45,6 +46,29 @@ data:
           payload_on: "1"
           payload_off: "0"
           device_class: connectivity
+  laundry.yaml: |
+    automation:
+      - id: laundry_finished_on_tv
+        alias: Washer or dryer finished, show it on the TV
+        mode: queued
+        triggers:
+          - trigger: state
+            entity_id: sensor.samsung_washer_da_wm_tp2_20_common_progress
+            to: finish
+            variables:
+              appliance: Washer
+          - trigger: state
+            entity_id: sensor.samsung_dryer_da_wm_tp2_20_common_progress
+            to: finish
+            variables:
+              appliance: Dryer
+        actions:
+          - action: notify.send_message
+            target:
+              entity_id: notify.samsung_q80ba_65_tv
+            data:
+              title: "{{ appliance }}"
+              message: Cycle finished
   egolf.yaml: |
     logger:
       filters:
@@ -264,6 +288,7 @@ spec:
               set -e
               cp /defaults/configuration.yaml /config/configuration.yaml
               cp /defaults/egolf.yaml /config/egolf.yaml
+              cp /defaults/laundry.yaml /config/laundry.yaml
               mkdir -p /config/.storage
               [ -e /config/.storage/http ] || cp /defaults/http.json /config/.storage/http
               [ -e /config/automations.yaml ] || echo '[]' > /config/automations.yaml
