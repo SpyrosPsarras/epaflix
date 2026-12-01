@@ -5,7 +5,7 @@ dir=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$dir/../.." && pwd)
 out=$(mktemp -d); trap 'rm -rf "$out"' EXIT
 
-kustomize build --enable-helm "$dir" >"$out/rendered.yaml"
+for attempt in 1 2 3; do kustomize build --enable-helm "$dir" >"$out/rendered.yaml" && break; [[ $attempt == 3 ]] && exit 1; sleep $((attempt * 10)); done
 
 python3 - "$out/rendered.yaml" "$root" <<'PY'
 import os, re, sys, yaml

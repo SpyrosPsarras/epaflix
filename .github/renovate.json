@@ -58,12 +58,13 @@
       "automerge": false
     },
     {
-      "description": "The openclaw-discord image: the OpenClaw base image and its @openclaw/discord and @openclaw/searxng-plugin pins must move together (the plugins declare a peer on the matching openclaw), so one group, reviewed by hand. sync-lock.sh rebuilds the lock with the base image's npm 12.2.2: Renovate left #2290's lock stale, which failed the build's lock check on every rebase.",
+      "description": "The openclaw-discord image: the OpenClaw base image and its @openclaw/discord and @openclaw/searxng-plugin pins must move together (the plugins declare a peer on the matching openclaw), so one group, reviewed by hand. sync-lock.sh rebuilds the lock with the base image's npm: Renovate left #2290's lock stale, and its own npm 12 step refused registry tarballs (EALLOWREMOTE) on #2560 and committed a broken lock, so Renovate's lock update is skipped and only sync-lock.sh writes it.",
       "matchFileNames": [
         "images/openclaw-discord/**"
       ],
       "groupName": "openclaw-discord image",
       "automerge": false,
+      "skipArtifactsUpdate": true,
       "constraints": {"node": "24"},
       "postUpgradeTasks": {
         "installTools": {"node": {}},
