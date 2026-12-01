@@ -216,9 +216,9 @@
       "labels": ["renovate", "needs-checksum"]
     },
     {
-      "description": "Home Assistant custom integrations tibber_pulse_mqtt, zaptec, localthings and samsung_tv_notify: NEVER auto-merge. Renovate cannot compute the sha256 of the release zip, and the home-assistant init container fails closed on a mismatch, so an auto-merged bump would stop Home Assistant at the next sync. A human copies the release asset's sha256 into the matching *_SHA256 env (TIBBER_PULSE_MQTT_SHA256, ZAPTEC_SHA256, LOCALTHINGS_SHA256 or SAMSUNG_TV_NOTIFY_SHA256) on the Renovate branch before merging.",
+      "description": "Home Assistant custom integrations tibber_pulse_mqtt, zaptec, localthings, samsung_tv_notify and homeconnect_ws: NEVER auto-merge. Renovate cannot compute the sha256 of the release zip, and the home-assistant init container fails closed on a mismatch, so an auto-merged bump would stop Home Assistant at the next sync. A human copies the release asset's sha256 into the matching *_SHA256 env (TIBBER_PULSE_MQTT_SHA256, ZAPTEC_SHA256, LOCALTHINGS_SHA256, SAMSUNG_TV_NOTIFY_SHA256 or HOMECONNECT_WS_SHA256) on the Renovate branch before merging.",
       "matchManagers": ["custom.regex"],
-      "matchPackageNames": ["mrhedstrom/ha-tibber-pulse-mqtt", "custom-components/zaptec", "mbillow/localthings", "SpyrosPsarras/samsung-tv-notify"],
+      "matchPackageNames": ["mrhedstrom/ha-tibber-pulse-mqtt", "custom-components/zaptec", "mbillow/localthings", "SpyrosPsarras/samsung-tv-notify", "vemboy200/homeconnect_local_hass"],
       "automerge": false,
       "labels": ["renovate", "needs-checksum"]
     },

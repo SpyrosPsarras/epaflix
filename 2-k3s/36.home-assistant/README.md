@@ -70,6 +70,13 @@ Design notes: `docs/research/2026-11-29-samsung-bosch-local.md`. The washer (WW9
 - Keep both appliances registered in SmartThings. Removed from SmartThings, an appliance resets its Wi-Fi the next time it reaches Samsung.
 - Home Assistant installs LocalThings' Python requirement `smartthings-local` from PyPI into the container, not the volume: when LocalThings is first added, and again when a new container loads the existing entries. Without internet at that moment, LocalThings does not load.
 
+## Bosch dishwasher
+
+The dishwasher (Bosch SMU2HVS20E/40) runs Home Connect's local WebSocket protocol. Custom integration `homeconnect_ws` ([vemboy200/homeconnect_local_hass](https://github.com/vemboy200/homeconnect_local_hass), the maintained fork of chris-mc1's) talks to it on the LAN, installed by the `configuration` init container. Its release tags have no `v`, so `install_component` gets an empty sixth argument (the tag prefix, `v` by default).
+
+- Setup needs the appliance's encryption key once: in the UI choose *Sign in with Home Connect*, sign in with the Home Connect account, and paste back the redirect URL. After that it runs locally; Home Assistant installs its Python requirement `home-disconnect` from PyPI the same way as LocalThings.
+- Keep the Home Connect account and the appliance in it. Deleting either can make the appliance leave the Wi-Fi.
+
 ## TV notifications
 
 Home Assistant shows messages as a card in the top-right corner of the Samsung TV (QE65Q80BATXXC, `192.168.10.228`), over whatever is playing. Research and tests: `docs/research/2026-11-29-tv-local-notifications.md`.

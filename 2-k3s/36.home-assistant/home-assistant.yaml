@@ -298,7 +298,7 @@ spec:
                 target=/config/custom_components/$1
                 grep -q "\"version\": \"$4\"" "$target/manifest.json" 2>/dev/null && return 0
                 zip=/tmp/$3
-                if ! wget -q -T 30 -O "$zip" "https://github.com/$2/releases/download/v$4/$3"; then
+                if ! wget -q -T 30 -O "$zip" "https://github.com/$2/releases/download/${6-v}$4/$3"; then
                   echo "WARNING: could not download $1 $4, starting with the installed copy if any"
                   return 0
                 fi
@@ -313,6 +313,7 @@ spec:
               install_component zaptec custom-components/zaptec zaptec.zip "$ZAPTEC_VERSION" "$ZAPTEC_SHA256"
               install_component localthings mbillow/localthings localthings.zip "$LOCALTHINGS_VERSION" "$LOCALTHINGS_SHA256"
               install_component samsung_tv_notify SpyrosPsarras/samsung-tv-notify samsung_tv_notify.zip "$SAMSUNG_TV_NOTIFY_VERSION" "$SAMSUNG_TV_NOTIFY_SHA256"
+              install_component homeconnect_ws vemboy200/homeconnect_local_hass homeconnect_ws.zip "$HOMECONNECT_WS_VERSION" "$HOMECONNECT_WS_SHA256" ""
           env:
             - name: TIBBER_PULSE_MQTT_VERSION
               # renovate: datasource=github-releases depName=mrhedstrom/ha-tibber-pulse-mqtt
@@ -334,6 +335,11 @@ spec:
               value: "0.1.0"
             - name: SAMSUNG_TV_NOTIFY_SHA256
               value: "7f327f4c8ddba9ed8ad974acec903d4adcada63932fc1725d18020e3302be1d7"
+            - name: HOMECONNECT_WS_VERSION
+              # renovate: datasource=github-releases depName=vemboy200/homeconnect_local_hass
+              value: "1.9.0"
+            - name: HOMECONNECT_WS_SHA256
+              value: "0d126b162a097659eaaf8f916a1cd6c0006962e3516a3ae5703b856b98bbcf6f"
           volumeMounts:
             - name: config
               mountPath: /config
