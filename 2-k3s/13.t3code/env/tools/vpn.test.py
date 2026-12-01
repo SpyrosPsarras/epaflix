@@ -35,6 +35,11 @@ mkdir "$VPN_ROOT/sys/class/net/$dev"
 if grep -q FAIL "$2"; then sleep 1.5; rmdir "$VPN_ROOT/sys/class/net/$dev"; exit 1; fi
 ''',
     'ip': '''#!/bin/bash
+if [[ "$1 $2" == 'route replace' ]]; then
+  [[ $3 == 192.0.2.1 ]] && exit 2
+  echo "$3 $5" >>"$VPN_ROOT/ip.routes"
+  exit
+fi
 [[ "$1 $2 $3" == 'link delete dev' ]] || exit 1
 rmdir "$VPN_ROOT/sys/class/net/$4"
 ''',
@@ -85,7 +90,7 @@ class VpnTests(unittest.TestCase):
         args = (self.root / 'openvpn.args').read_text()
         self.assertIn('--dev vpn-alpha --dev-type tun --pull-filter ignore redirect-gateway', args)
         self.assertEqual(self.vpn('up', 'beta').stdout, 'beta: up\n')
-        self.assertEqual((self.root / 'wg.conf').read_text(), '[Interface]\nAddress = x\n')
+        self.assertEqual((self.root / 'wg.conf').read_text(), '[Interface]\nTable = off\nAddress = x\n')
         self.assertEqual(self.vpn('status').stdout, 'alpha: up\nbeta: up\n')
         self.assertEqual(self.vpn('down', 'alpha').stdout, 'alpha: down\n')
         self.assertEqual(self.vpn('down', 'beta').stdout, 'beta: down\n')
@@ -94,6 +99,38 @@ class VpnTests(unittest.TestCase):
         self.assertEqual(self.vpn('status').stdout, 'alpha: down\nbeta: down\n')
         for site in ('nope', 'Bad_Name', '../beta'):
             self.assertEqual(self.vpn('up', site).returncode, 2)
+
+    def test_tunnels_route_only_their_networks_and_the_requested_addresses(self):
+        self.start({'alpha.ovpn': 'client\n',
+                    'beta.conf': '[Interface]\nTable = auto\n[Peer]\nAllowedIPs = 0.0.0.0/0, ::/0, 10.1.0.0/16\n'})
+        self.assertEqual(self.vpn('up', 'alpha', '20.60.1.4', '20.60.0.0/22').stdout, 'alpha: up\n')
+        self.assertIn('--route 20.60.1.4 255.255.255.255 --route 20.60.0.0 255.255.252.0',
+                      (self.root / 'openvpn.args').read_text())
+        self.assertEqual(self.vpn('up', 'beta', '20.60.1.4').stdout, 'beta: up\n')
+        self.assertEqual((self.root / 'wg.conf').read_text(),
+                         '[Interface]\nTable = off\n[Peer]\nAllowedIPs = 0.0.0.0/0, ::/0, 10.1.0.0/16\n')
+        self.assertEqual((self.root / 'ip.routes').read_text(), '10.1.0.0/16 vpn-beta\n20.60.1.4 vpn-beta\n')
+        result = self.vpn('up', 'beta', '20.60.1.5')
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("'vpn down beta' first", result.stderr)
+        self.assertEqual(self.vpn('up', 'beta').stdout, 'beta: up\n')
+
+    def test_bad_addresses_are_refused(self):
+        self.start({'beta.conf': '[Interface]\n'})
+        for addr in ('0.0.0.0/0', '10.0.0.0/33', 'example.com', '1.2.3', '-v'):
+            self.assertEqual(self.vpn('up', 'beta', addr).returncode, 2, addr)
+        (self.root / 'run/t3-vpn/beta.on').write_text('10.0.0.0/0\n')
+        self.wait_for(lambda: not (self.root / 'run/t3-vpn/beta.on').exists(), 'sidecar kept a bad request')
+        self.assertFalse((self.root / 'wg.conf').exists())
+
+    def test_a_route_that_fails_takes_the_tunnel_down(self):
+        self.start({'beta.conf': '[Interface]\n'})
+        result = self.vpn('up', 'beta', '192.0.2.1')
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('beta: failed', result.stderr)
+        self.assertEqual((self.root / 'wg.down').read_text(), 'vpn-beta\n')
+        self.assertEqual(list((self.root / 'sys/class/net').iterdir()), [])
+        self.assertEqual(self.vpn('status').stdout, 'beta: down\n')
 
     def test_a_tunnel_that_fails_is_reported_and_dropped(self):
         self.start({'alpha.ovpn': 'FAIL\n', 'beta.conf': 'FAIL\n'})

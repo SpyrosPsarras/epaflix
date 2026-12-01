@@ -60,6 +60,8 @@ the owner gives you as text. If `az` is not logged in, run `az login --use-devic
 
 `vpn status` lists the owner's office VPN sites. `vpn up <site>` opens one and `vpn down <site>` closes it.
 Open a tunnel only when a task needs an address behind it, and close it when done; its routes apply to the whole pod.
+Tunnels never take the default route. For a public service that allows only office egress addresses, pass its IPv4
+addresses: `vpn up <site> $(getent ahostsv4 <host> | awk '{print $1}' | sort -u)`. Run `vpn down <site>` before changing them.
 The owner's laptop uses the same profiles, so if `vpn up` fails or stays connecting, tell the owner instead of retrying.
 Only the vpn sidecar holds the configs. Do not look for them.
 
