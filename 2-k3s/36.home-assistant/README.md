@@ -58,6 +58,16 @@ Design: `docs/superpowers/specs/2026-11-15-egolf-soc-to-tibber-design.md`. The g
 
 If Tibber changes its app API, pushes fail, the notification shows it, and Tibber keeps the last level.
 
+## Samsung appliances
+
+Design notes: `docs/research/2026-11-29-samsung-bosch-local.md`. The washer (WW95T534CAE) and dryer (DV95T5240AE) run Samsung's local OCF interface, CoAP over DTLS. Custom integration `localthings` ([mbillow/localthings](https://github.com/mbillow/localthings)) talks to them on the LAN, installed and pinned by the `configuration` init container like the integrations above.
+
+- Add each appliance in the UI by IP (**Settings, Devices & services, Add integration, LocalThings**). Give each one a DHCP reservation in the router first; DHCP discovery does not reach the pod, so a moved appliance needs **Reconfigure** with its new address.
+- The first setup contacts `connect-v2.samsungiotcloud.com:443` once to read a public identifier. No account is used.
+- Each appliance answers its first DTLS flight on 5684 from another port, which the pod network drops, but its own port (49155 on both machines, tested 2026-12-01) answers directly. LocalThings tries 49152 to 49160 before 5684, so it reaches them from the pod without host networking.
+- Keep both appliances registered in SmartThings. Removed from SmartThings, an appliance resets its Wi-Fi the next time it reaches Samsung.
+- Home Assistant installs LocalThings' Python requirement `smartthings-local` from PyPI into the container, not the volume: when LocalThings is first added, and again when a new container loads the existing entries. Without internet at that moment, LocalThings does not load.
+
 ## Database
 
 History goes to database `homeassistant`, owned by role `homeassistant`, in `postgres-cluster` (CNPG `Database` and `DatabaseRole` in `postgres-system`, both with reclaim policy `retain`). The role password is in Secret `homeassistant-db-role` in `postgres-system`.
