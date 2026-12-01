@@ -307,7 +307,7 @@ jobs:
           "
           for d in $dirs; do
             echo "kustomize build $d"
-            kustomize build "$d" >/dev/null
+            for attempt in 1 2 3; do kustomize build "$d" >/dev/null && break; [[ $attempt == 3 ]] && exit 1; sleep $((attempt * 10)); done
           done
           echo "All sops-free overlays build."
 
