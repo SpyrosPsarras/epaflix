@@ -468,6 +468,7 @@ class ManifestTests(unittest.TestCase):
     COMPONENTS = (
         ("tibber_pulse_mqtt", "TIBBER_PULSE_MQTT", "mrhedstrom/ha-tibber-pulse-mqtt", "tibber_pulse_mqtt.zip"),
         ("zaptec", "ZAPTEC", "custom-components/zaptec", "zaptec.zip"),
+        ("localthings", "LOCALTHINGS", "mbillow/localthings", "localthings.zip"),
     )
 
     def test_custom_integration_pin(self):
@@ -561,7 +562,7 @@ class ManifestTests(unittest.TestCase):
         renovate = json.loads((ROOT / ".github/renovate.json").read_text())
         manager = next(m for m in renovate["customManagers"] if any("36\\.home-assistant/home-assistant" in p for p in m["managerFilePatterns"]))
         self.assertEqual(manager["customType"], "regex")
-        for repo in ("mrhedstrom/ha-tibber-pulse-mqtt", "custom-components/zaptec"):
+        for repo in ("mrhedstrom/ha-tibber-pulse-mqtt", "custom-components/zaptec", "mbillow/localthings"):
             rule = next(r for r in renovate["packageRules"] if repo in r.get("matchPackageNames", []))
             self.assertIs(rule["automerge"], False)
             self.assertEqual(rule["labels"], ["renovate", "needs-checksum"])

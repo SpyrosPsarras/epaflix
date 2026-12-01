@@ -286,6 +286,7 @@ spec:
               }
               install_component tibber_pulse_mqtt mrhedstrom/ha-tibber-pulse-mqtt tibber_pulse_mqtt.zip "$TIBBER_PULSE_MQTT_VERSION" "$TIBBER_PULSE_MQTT_SHA256"
               install_component zaptec custom-components/zaptec zaptec.zip "$ZAPTEC_VERSION" "$ZAPTEC_SHA256"
+              install_component localthings mbillow/localthings localthings.zip "$LOCALTHINGS_VERSION" "$LOCALTHINGS_SHA256"
           env:
             - name: TIBBER_PULSE_MQTT_VERSION
               # renovate: datasource=github-releases depName=mrhedstrom/ha-tibber-pulse-mqtt
@@ -297,6 +298,11 @@ spec:
               value: "0.8.8"
             - name: ZAPTEC_SHA256
               value: "965646f226358707954e611cc0b4b0bc9db7ab21189b3b6c650c7e1e5addcb29"
+            - name: LOCALTHINGS_VERSION
+              # renovate: datasource=github-releases depName=mbillow/localthings
+              value: "0.40.0"
+            - name: LOCALTHINGS_SHA256
+              value: "0ce69827a5f003a8ff37118b9716c58064c27176e789cc3bf2f952125351f610"
           volumeMounts:
             - name: config
               mountPath: /config
