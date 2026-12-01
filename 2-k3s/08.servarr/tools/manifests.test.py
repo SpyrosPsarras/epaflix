@@ -251,10 +251,9 @@ class SlskdTests(unittest.TestCase):
             "SERVER_COUNTRIES": "Netherlands,Germany,Sweden", "FIREWALL_VPN_INPUT_PORTS": "46327",
             "FIREWALL_INPUT_PORTS": "5030,9999", "FIREWALL_OUTBOUND_SUBNETS": "10.42.0.0/16",
         }.items(), env_of(gluetun).items())
-        self.assertLessEqual({
-            "SLSKD_VPN": "true", "SLSKD_VPN_GLUETUN_URL": "http://127.0.0.1:8000",
-            "SLSKD_VPN_GLUETUN_TIMEOUT": "10000", "SLSKD_SLSK_LISTEN_PORT": "46327",
-        }.items(), env_of(self.container("slskd")).items())
+        slskd_env = env_of(self.container("slskd"))
+        self.assertEqual(slskd_env["SLSKD_SLSK_LISTEN_PORT"], "46327")
+        self.assertEqual([k for k in slskd_env if k.startswith("SLSKD_VPN")], [])
 
     def test_download_dirs_created_before_slskd(self):
         init = self.pod()["initContainers"]

@@ -5,7 +5,8 @@ slskd connects to Soulseek and Soularr feeds it Lidarr's missing albums. Design:
 ## Network
 
 - slskd leaves only through the gluetun sidecar, which runs AirVPN device `epaflix-slskd` over WireGuard. AirVPN forwards TCP port 46327 to that device, and slskd listens on it.
-- gluetun drops traffic outside the tunnel. slskd's VPN integration polls gluetun's control server on `127.0.0.1:8000` with the API key from Secret `slskd`, and stays off Soulseek while the tunnel is down. One failed poll counts as down, and the 1 s default timeout failed whenever a Soularr search flooded slskd's thread pool, so the timeout is 10 s. gluetun's firewall, not this poll, is what keeps traffic in the tunnel.
+- gluetun's firewall keeps slskd's traffic in the tunnel: its output policy is DROP, and new connections may leave only through loopback, the cluster network, the WireGuard endpoint and `tun0`. Packets of already-open connections are allowed on any interface, so while gluetun tears the tunnel down or restarts it, an open Soulseek connection is not blocked by the firewall. While the tunnel is down, slskd's reconnect attempts are dropped.
+- slskd's own VPN integration (`SLSKD_VPN`) is off. It polled gluetun's control server and left Soulseek after one missed answer. slskd stalls for 8 to 27 s after many Soularr searches, so even the 10 s maximum timeout missed, and slskd dropped Soulseek 30 to 65 times every 6 hours with the tunnel up.
 - `enableServiceLinks` is off because slskd reads every `SLSKD_*` variable as a setting, including the ones the Service would inject.
 - `https://slskd.epaflix.com` uses Traefik forward auth and permits only `authentik Admins`. slskd's own login is off. `slskd-ingress` admits TCP 5030 only from Traefik, Soularr and Prometheus. Kubelet probes come from the node and need no rule.
 
