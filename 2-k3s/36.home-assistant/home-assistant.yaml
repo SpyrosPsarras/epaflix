@@ -287,6 +287,7 @@ spec:
               install_component tibber_pulse_mqtt mrhedstrom/ha-tibber-pulse-mqtt tibber_pulse_mqtt.zip "$TIBBER_PULSE_MQTT_VERSION" "$TIBBER_PULSE_MQTT_SHA256"
               install_component zaptec custom-components/zaptec zaptec.zip "$ZAPTEC_VERSION" "$ZAPTEC_SHA256"
               install_component localthings mbillow/localthings localthings.zip "$LOCALTHINGS_VERSION" "$LOCALTHINGS_SHA256"
+              install_component samsung_tv_notify SpyrosPsarras/samsung-tv-notify samsung_tv_notify.zip "$SAMSUNG_TV_NOTIFY_VERSION" "$SAMSUNG_TV_NOTIFY_SHA256"
           env:
             - name: TIBBER_PULSE_MQTT_VERSION
               # renovate: datasource=github-releases depName=mrhedstrom/ha-tibber-pulse-mqtt
@@ -303,6 +304,11 @@ spec:
               value: "0.40.0"
             - name: LOCALTHINGS_SHA256
               value: "0ce69827a5f003a8ff37118b9716c58064c27176e789cc3bf2f952125351f610"
+            - name: SAMSUNG_TV_NOTIFY_VERSION
+              # renovate: datasource=github-releases depName=SpyrosPsarras/samsung-tv-notify
+              value: "0.1.0"
+            - name: SAMSUNG_TV_NOTIFY_SHA256
+              value: "7f327f4c8ddba9ed8ad974acec903d4adcada63932fc1725d18020e3302be1d7"
           volumeMounts:
             - name: config
               mountPath: /config
