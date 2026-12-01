@@ -219,18 +219,28 @@ restart closes them.
 
 ```sh
 vpn status
-vpn up <site>        # waits up to 60 s for the tunnel
+vpn up <site> [address[/prefix]...]   # waits up to 60 s for the tunnel
 vpn down <site>
 ```
+
+The addresses are extra IPv4 routes through the tunnel, for public services
+whose firewall allows only the office egress addresses. For a storage account:
+`vpn up <site> $(getent ahostsv4 <account>.blob.core.windows.net | awk '{print $1}' | sort -u)`.
+To change them, run `vpn down <site>` first.
 
 - The sidecar runs as root with `NET_ADMIN` and the node's `/dev/net/tun`, the
   same device the tailscale sidecar uses. It is the only container that mounts
   the configs. The `t3` and `sshd` containers can open and close a tunnel
   through the shared `/run/t3-vpn` directory but cannot read its keys.
-- Tunnel routes apply to the whole pod. OpenVPN ignores a pushed default route
-  (`--pull-filter ignore redirect-gateway`, like the laptop's never-default),
-  and WireGuard routes only its `AllowedIPs`. Office DNS is dropped, so office
-  host names do not resolve.
+- Tunnel routes apply to the whole pod. Both tunnel types are never-default.
+  OpenVPN ignores a pushed default route (`--pull-filter ignore
+  redirect-gateway`, like the laptop's never-default). WireGuard runs with
+  `Table = off` and routes its `AllowedIPs` except `/0`. A full-tunnel profile
+  (`AllowedIPs = 0.0.0.0/0`) therefore carries only the requested addresses.
+  wg-quick's full-tunnel mode needs `net.ipv4.conf.all.src_valid_mark`, which
+  the container cannot set, and would also send cluster DNS and the model API
+  through the office. Office DNS is dropped, so office host names do not
+  resolve.
 - NetworkPolicy sees only the encrypted UDP to the VPN server, which the public
   IPv4 rule already allows. Traffic inside a tunnel is not subject to the
   private-range block.
@@ -240,7 +250,8 @@ vpn down <site>
 
 The owner creates the Secret from the laptop. Argo does not manage it. Each
 key's name before the extension is the site name (`a-z`, `0-9`, `-`, at most
-11 characters). `.ovpn` is OpenVPN with inline certificates and no password
+11 characters). `.ovpn` is OpenVPN with inline certificates and an
+unencrypted private key, because the sidecar cannot answer a passphrase
 prompt; `.conf` is WireGuard in wg-quick format.
 
 ```sh
