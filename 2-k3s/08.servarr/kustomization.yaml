@@ -200,7 +200,7 @@ images:
   - name: iampuid0/neutarr
     newTag: 1.11.1@sha256:c3df05a854c93aac640708e002e8fe85193f73da8406c8a230a5484a342a1107
   - name: qbittorrentofficial/qbittorrent-nox
-    newTag: 5.3.0-2@sha256:43b2d352cf76330a7ca34c7320b9b74227d6f31e662e0e123d0457206b09a7ea
+    newTag: 5.3.1-1@sha256:e1f616788e97894585e831da5a104aa09c6d91526fd00d5d931fff047dc3d8bf
   - name: ghcr.io/spyrospsarras/airvpn-bluetit
     digest: sha256:25f71559d43a35785125805a7b2fe05e8dea2e4d2502d9a1072ef5f77dc3b156
   - name: ghcr.io/spyrospsarras/vpn-picker
