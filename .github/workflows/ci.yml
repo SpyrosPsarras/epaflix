@@ -395,6 +395,7 @@ jobs:
           /tmp/screener/bin/python -m pytest -q 2-k3s/34.windmill/workspace/tests
           /tmp/mcp-hub/bin/python 2-k3s/23.mcp-hub/files/mcp_hub.py --selftest
           python3 2-k3s/23.mcp-hub/tools/hub_clients.py --selftest
+          python3 2-k3s/23.mcp-hub/tools/follow-pi-mcp-ext.py --selftest
           # The t3code pod's copy of hub_clients.py (and the other shared inputs) must not drift.
           bash 2-k3s/13.t3code/one/tools/sync-shared.sh --check
           python3 2-k3s/34.windmill/deploy.test.py -v

@@ -44,7 +44,10 @@ the first load of each skill in a session. The T3 runtimes' Pi launcher sets
 `PI_MCP_EXT_INCLUDE=skills`, so the package opens only that server, and
 `PI_MCP_EXT_SKILL_AUTO_APPROVE=skills`, so the runtimes' fork pin
 ([#2507](https://github.com/SpyrosPsarras/epaflix/issues/2507)) loads hub skills
-without the prompt and lists them in the system prompt.
+without the prompt and lists them in the system prompt. Renovate moves that pin
+back to npm by itself once `upstream-release-watch.yml` finds an npm release
+built from both merged PRs with both features in its source, and the desktops
+follow the pin in `main` ([local clients](instances/local-clients.md#pi-skills-package-on-desktops)).
 
 Shared gateway modules live in `files/`. `tools/hub_clients.py` and
 `tools/hub_services.py` have byte copies maintained by

@@ -200,6 +200,34 @@ mixed pod. It requires homelab kubectl and the Bitwarden CLI installed as
    Hub digests and vault items remain. `provision`, `vault` and `check` need
    the staging Secrets, so do not rerun them after cleanup.
 
+## Pi skills package on desktops
+
+Desktop Pi uses the same `@jangmanj/pi-mcp-ext` pin as the T3 runtimes, the
+fork commit or, once Renovate switches back
+([#2507](https://github.com/SpyrosPsarras/epaflix/issues/2507)), the npm
+release. `tools/follow-pi-mcp-ext.py` reads the pin from `main` and installs it
+when Pi has another one. Run it daily on one desktop only, because `~/.pi`
+syncs the result to the other. In `~/.config/environment.d/pi-mcp-ext.conf`
+on every desktop:
+
+```text
+PI_MCP_EXT_INCLUDE=homelab-skills,work-skills
+PI_MCP_EXT_SKILL_AUTO_APPROVE=homelab-skills,work-skills
+```
+
+On the desktop that runs the follower, with the script copied next to the
+other client tools:
+
+```sh
+cp 2-k3s/23.mcp-hub/tools/follow-pi-mcp-ext.py ~/.local/share/mcp-hub-client/
+printf '%s\n' '[Service]' 'Type=oneshot' \
+  'ExecStart=/usr/bin/python3 %h/.local/share/mcp-hub-client/follow-pi-mcp-ext.py' \
+  > ~/.config/systemd/user/pi-mcp-ext-follow.service
+printf '%s\n' '[Timer]' 'OnCalendar=daily' 'RandomizedDelaySec=1h' 'Persistent=true' \
+  '[Install]' 'WantedBy=timers.target' > ~/.config/systemd/user/pi-mcp-ext-follow.timer
+systemctl --user daemon-reload && systemctl --user enable --now pi-mcp-ext-follow.timer
+```
+
 ## Offline checks
 
 Follow [the instance offline checks](README.md#offline-verification). For
