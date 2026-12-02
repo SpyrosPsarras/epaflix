@@ -208,14 +208,14 @@ data:
                 visibility:
                   - condition: state
                     entity: sensor.samsung_washer_da_wm_tp2_20_common_machine_state
-                    state_not: idle
+                    state: active
               - type: tile
                 entity: sensor.samsung_dryer_da_wm_tp2_20_common_progress_percent
                 name: Dryer
                 visibility:
                   - condition: state
                     entity: sensor.samsung_dryer_da_wm_tp2_20_common_machine_state
-                    state_not: idle
+                    state: active
               - type: tile
                 entity: sensor.bosch_dishwasher_remaining_program_time
                 name: Dishwasher left

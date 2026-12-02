@@ -276,7 +276,7 @@ class ManifestTests(unittest.TestCase):
         plain = [path for path in HA.rglob("*") if path.is_file() and not path.name.endswith(".enc.yaml")]
         self.assertTrue(plain)
         for path in plain:
-            self.assertNotRegex(path.read_text(errors="ignore"), r"tibber-pulse-[0-9a-f]{8,}|tibber_[0-9a-f]{12}_", path)
+            self.assertFalse(re.search(r"tibber-pulse-[0-9a-f]{8,}|tibber_[0-9a-f]{12}_", path.read_text(errors="ignore")) is not None, path)
 
     def test_no_host_network_and_recreate(self):
         deployments = [doc for doc in manifests() if doc.get("kind") == "Deployment"]
