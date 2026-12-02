@@ -63,6 +63,7 @@ The script creates Secret `argocd/sops-age` with the key `keys.txt` from the age
   - Agent runtime: in `t3code-homelab` the Secrets `t3-runtime-inputs`, `t3-runtime-grants`, `vaultwarden-agent`, `t3-build-kubeconfig`, `homelab-agent-kubeconfig`. Also `t3code/manager-kubeconfig`, `t3code/manager-agent-kubeconfig`, `t3-build-homelab/builder-token`.
 - The Traefik CRDs. `05.traefik-deployment` sets `includeCRDs: false` and no Application renders them, so they stay at the version step 4 installed.
 - Four `Endpoints` in `traefik-system`: `minio-external`, `pdm-ui`, `pegaprox-ui`, `truenas-ui`. They are in `2-k3s/05.traefik-deployment/ingress/{minio,pdm,pegaprox,truenas}-proxy.yaml`, but Argo CD excludes the kind. Step 4 creates them. Apply later changes by hand.
+- The Sonarr and Radarr connection to Jellyfin, in Settings, Connect, named `Jellyfin`. Host `jellyfin.servarr.svc.cluster.local`, port 8096, the same Jellyfin API key as Secret `servarr/jellyfin-api-key`, Update Library on, map paths from `/media` to `/`. It tells Jellyfin to refresh after an import, upgrade, rename or delete, because Jellyfin reads the media over NFS and does not see files that other hosts write.
 - Tailscale enrollment and its admin console settings. Follow [the Tailscale README](2-k3s/21.tailscale/README.md).
 
 ## Postgres restore
