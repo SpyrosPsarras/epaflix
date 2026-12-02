@@ -188,6 +188,16 @@ data:
               contextlib.redirect_stdout(io.StringIO())):
             rescan()
         req = urlopen.call_args[0][0]
+        with (patch.multiple(sys.modules[__name__], SERIES_DIR="/media/tvshows/Show",
+                            SONARR_SERIES_ID="1", JELLYFIN_API_KEY="k"),
+              patch(__name__ + ".sonarr", side_effect=OSError("sonarr down")),
+              patch("urllib.request.urlopen") as down, contextlib.redirect_stdout(io.StringIO())):
+            try:
+                rescan()
+                raise AssertionError("Sonarr error swallowed")
+            except OSError:
+                pass
+        assert down.call_count == 1
         assert req.full_url == JELLYFIN_URL + "/Library/Media/Updated" and req.get_method() == "POST"
         assert json.loads(req.data) == {"Updates": [{"Path": "/tvshows/Show", "UpdateType": "Modified"}]}
         assert req.get_header("Authorization") == 'MediaBrowser Token="k"'
@@ -266,8 +276,14 @@ data:
 
 
     def rescan():
-        sonarr("command", {"name": "RescanSeries", "seriesId": int(SONARR_SERIES_ID)})
-        print("asked Sonarr to rescan series %s" % SONARR_SERIES_ID)
+        try:
+            sonarr("command", {"name": "RescanSeries", "seriesId": int(SONARR_SERIES_ID)})
+            print("asked Sonarr to rescan series %s" % SONARR_SERIES_ID)
+        finally:
+            refresh_jellyfin()
+
+
+    def refresh_jellyfin():
         path = jellyfin_path(SERIES_DIR)
         req = urllib.request.Request(
             JELLYFIN_URL + "/Library/Media/Updated", method="POST",
