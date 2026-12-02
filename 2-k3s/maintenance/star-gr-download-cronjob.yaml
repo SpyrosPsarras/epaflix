@@ -11,6 +11,10 @@
 # The job asks Sonarr which episode aired on each date and names the file
 # S09E04 style, so Sonarr (standard series type) and Jellyfin both match it.
 #
+# Jellyfin reads the media over NFS and never sees files that other hosts
+# write, so after a download or rename the job also asks Jellyfin to refresh
+# the series folder. Every downloader here must use rescan() from download.py.
+#
 # SEASONAL: when a show's season ends, delete its CronJob. For a later season,
 # update TAG_URL, or SHOW_URL and SEASON for MEGA (and SERIES_DIR if it changes).
 apiVersion: v1
@@ -47,6 +51,8 @@ data:
     SERIES_TITLE = os.environ.get("SERIES_TITLE", "")
     SONARR_URL = os.environ.get("SONARR_URL", "http://sonarr.servarr.svc.cluster.local:8989")
     SONARR_SERIES_ID = os.environ.get("SONARR_SERIES_ID", "")
+    JELLYFIN_URL = os.environ.get("JELLYFIN_URL", "http://jellyfin.servarr.svc.cluster.local:8096")
+    JELLYFIN_API_KEY = os.environ.get("JELLYFIN_API_KEY", "")
     SONARR_API_KEY = os.environ.get("SONARR_API_KEY", "")
     BASE = "https://www.star.gr"
     UA = "Mozilla/5.0"
@@ -169,6 +175,32 @@ data:
                 assert "FAIL: %s: no air date" % link in errors.getvalue()
         finally:
             SERIES_DIR = series_dir
+        assert jellyfin_path("/media/tvshows/Show (2009)") == "/tvshows/Show (2009)"
+        for bad in ("/media", "/tmp/x", "/media/../x"):
+            try:
+                jellyfin_path(bad)
+                raise AssertionError(bad)
+            except ValueError:
+                pass
+        with (patch.multiple(sys.modules[__name__], SERIES_DIR="/media/tvshows/Show",
+                            SONARR_SERIES_ID="1", JELLYFIN_API_KEY="k"),
+              patch(__name__ + ".sonarr"), patch("urllib.request.urlopen") as urlopen,
+              contextlib.redirect_stdout(io.StringIO())):
+            rescan()
+        req = urlopen.call_args[0][0]
+        with (patch.multiple(sys.modules[__name__], SERIES_DIR="/media/tvshows/Show",
+                            SONARR_SERIES_ID="1", JELLYFIN_API_KEY="k"),
+              patch(__name__ + ".sonarr", side_effect=OSError("sonarr down")),
+              patch("urllib.request.urlopen") as down, contextlib.redirect_stdout(io.StringIO())):
+            try:
+                rescan()
+                raise AssertionError("Sonarr error swallowed")
+            except OSError:
+                pass
+        assert down.call_count == 1
+        assert req.full_url == JELLYFIN_URL + "/Library/Media/Updated" and req.get_method() == "POST"
+        assert json.loads(req.data) == {"Updates": [{"Path": "/tvshows/Show", "UpdateType": "Modified"}]}
+        assert req.get_header("Authorization") == 'MediaBrowser Token="k"'
         print("selftest ok")
 
 
@@ -235,14 +267,37 @@ data:
         os.makedirs(SERIES_DIR, exist_ok=True)
 
 
+    def jellyfin_path(series_dir):
+        """Jellyfin mounts at / the library folders this job sees under /media."""
+        rel = os.path.relpath(series_dir, "/media")
+        if rel.split(os.sep)[0] in (".", ".."):
+            raise ValueError("%s is not a folder under /media" % series_dir)
+        return "/" + rel
+
+
     def rescan():
-        sonarr("command", {"name": "RescanSeries", "seriesId": int(SONARR_SERIES_ID)})
-        print("asked Sonarr to rescan series %s" % SONARR_SERIES_ID)
+        try:
+            sonarr("command", {"name": "RescanSeries", "seriesId": int(SONARR_SERIES_ID)})
+            print("asked Sonarr to rescan series %s" % SONARR_SERIES_ID)
+        finally:
+            refresh_jellyfin()
+
+
+    def refresh_jellyfin():
+        path = jellyfin_path(SERIES_DIR)
+        req = urllib.request.Request(
+            JELLYFIN_URL + "/Library/Media/Updated", method="POST",
+            data=json.dumps({"Updates": [{"Path": path, "UpdateType": "Modified"}]}).encode(),
+            headers={"Authorization": 'MediaBrowser Token="%s"' % JELLYFIN_API_KEY,
+                     "Content-Type": "application/json"})
+        urllib.request.urlopen(req, timeout=30).close()
+        print("asked Jellyfin to refresh %s" % path)
 
 
     def main():
-        if not (TAG_URL and SERIES_DIR and SERIES_TITLE and SONARR_SERIES_ID and SONARR_API_KEY):
-            fail("TAG_URL, SERIES_DIR, SERIES_TITLE, SONARR_SERIES_ID, SONARR_API_KEY must be set")
+        if not (TAG_URL and SERIES_DIR and SERIES_TITLE and SONARR_SERIES_ID and SONARR_API_KEY
+                and JELLYFIN_API_KEY):
+            fail("TAG_URL, SERIES_DIR, SERIES_TITLE, SONARR_SERIES_ID, SONARR_API_KEY, JELLYFIN_API_KEY must be set")
             return 2
         prepare_directory()
         links = episode_links(fetch(TAG_URL), TAG_URL)
@@ -384,7 +439,7 @@ data:
                 output, errors = io.StringIO(), io.StringIO()
                 with (patch.multiple(sys.modules[__name__], SHOW_URL=show, SHOW_LABEL="Κάμπινγκ", SEASON="1"),
                       patch.multiple(shared, SERIES_DIR=directory, SERIES_TITLE="Test",
-                                     SONARR_SERIES_ID="1", SONARR_API_KEY="test"),
+                                     SONARR_SERIES_ID="1", SONARR_API_KEY="test", JELLYFIN_API_KEY="test"),
                       patch.object(shared, "prepare_directory"), patch.object(shared, "fetch", fetch),
                       patch.object(shared, "sonarr", return_value=[ep, {"seasonNumber": 1, "episodeNumber": 2, "hasFile": True}]),
                       contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors)):
@@ -398,8 +453,8 @@ data:
 
     def main():
         if not (SHOW_URL and SHOW_LABEL and SEASON and shared.SERIES_DIR and shared.SERIES_TITLE
-                and shared.SONARR_SERIES_ID and shared.SONARR_API_KEY):
-            shared.fail("SHOW_URL, SHOW_LABEL, SEASON, SERIES_DIR, SERIES_TITLE, SONARR_SERIES_ID, SONARR_API_KEY must be set")
+                and shared.SONARR_SERIES_ID and shared.SONARR_API_KEY and shared.JELLYFIN_API_KEY):
+            shared.fail("SHOW_URL, SHOW_LABEL, SEASON, SERIES_DIR, SERIES_TITLE, SONARR_SERIES_ID, SONARR_API_KEY, JELLYFIN_API_KEY must be set")
             return 2
         season = int(SEASON)
         if season < 1:
@@ -615,6 +670,11 @@ spec:
                     secretKeyRef:
                       name: unpackerr-secret
                       key: UN_SONARR_0_API_KEY
+                - name: JELLYFIN_API_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: jellyfin-api-key
+                      key: apiKey
               volumeMounts:
                 - name: script
                   mountPath: /script
@@ -683,6 +743,11 @@ spec:
                     secretKeyRef:
                       name: unpackerr-secret
                       key: UN_SONARR_0_API_KEY
+                - name: JELLYFIN_API_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: jellyfin-api-key
+                      key: apiKey
               volumeMounts:
                 - name: script
                   mountPath: /script
@@ -751,6 +816,11 @@ spec:
                     secretKeyRef:
                       name: unpackerr-secret
                       key: UN_SONARR_0_API_KEY
+                - name: JELLYFIN_API_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: jellyfin-api-key
+                      key: apiKey
               volumeMounts:
                 - name: script
                   mountPath: /script

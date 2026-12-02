@@ -132,10 +132,14 @@ class FlowTests(unittest.TestCase):
             self.assertNotIn("replace", self.route(hdr=3, ratio=output))
         self.assertNotIn("replace", self.route(hdr=3, known_duration=2))
         for library_output, service in ((1, "radarr"), (2, "sonarr")):
-            notify = self.route(hdr=3, movie=library_output)[-1]
-            self.assertEqual(self.nodes[notify]["pluginName"], "notifyRadarrOrSonarr")
-            self.assertEqual(self.inputs(notify)["arr"], service)
-            self.assertEqual(self.inputs(notify)["arr_host"], f"http://127.0.0.1:18268/{service}")
+            for found in (1, 2):
+                *_, notify, jellyfin = self.route(hdr=3, movie=library_output, **{service: found})
+                self.assertEqual(self.nodes[notify]["pluginName"], "notifyRadarrOrSonarr")
+                self.assertEqual(self.inputs(notify)["arr"], service)
+                self.assertEqual(self.inputs(notify)["arr_host"], f"http://127.0.0.1:18268/{service}")
+                self.assertEqual(self.nodes[jellyfin]["pluginName"], "webRequest")
+                self.assertEqual(self.inputs(jellyfin)["requestUrl"], "http://127.0.0.1:18268/jellyfin")
+                self.assertEqual(self.inputs(jellyfin)["requestBody"], '{"path": "{{{args.originalLibraryFile._id}}}"}')
 
 
 class SeedTests(unittest.TestCase):
@@ -306,6 +310,41 @@ class NotifyProxyTests(unittest.TestCase):
                 self.assertEqual(calls, [("GET", "/api/v3/parse?title=scratch", "test-value"), ("POST", "/api/v3/command", "test-value")])
             finally:
                 for instance in (arr, server):
+                    instance.shutdown()
+                for worker in workers:
+                    worker.join()
+
+
+    def test_jellyfin_gets_only_library_paths(self):
+        proxy = runpy.run_path(str(HERE / "notify-proxy.py"))
+        calls = []
+
+        class Jellyfin(BaseHTTPRequestHandler):
+            def do_POST(self):
+                calls.append((self.path, self.headers["Authorization"], json.loads(self.rfile.read(int(self.headers["Content-Length"])))))
+                self.send_response(204)
+                self.end_headers()
+
+            def log_message(self, *args):
+                pass
+
+        with ThreadingHTTPServer(("127.0.0.1", 0), Jellyfin) as jellyfin, ThreadingHTTPServer(("127.0.0.1", 0), proxy["Handler"]) as server:
+            proxy["Handler"].jellyfin.__globals__["JELLYFIN"] = ("127.0.0.1", jellyfin.server_port)
+            workers = [threading.Thread(target=instance.serve_forever) for instance in (jellyfin, server)]
+            for worker in workers:
+                worker.start()
+            base = f"http://127.0.0.1:{server.server_port}/jellyfin"
+            try:
+                with patch.dict(os.environ, JELLYFIN_API_KEY="test-value"):
+                    with urlopen(Request(base, data=json.dumps({"path": "/media/movies/A (2026)/A.mkv"}).encode()), timeout=2) as response:
+                        self.assertEqual(response.status, 204)
+                    for path in ("/media/music/x.flac", "/media/movies/../x", "/media/movies/", "/tvshows/x.mkv", 7):
+                        with self.assertRaises(HTTPError):
+                            urlopen(Request(base, data=json.dumps({"path": path}).encode()), timeout=2)
+                self.assertEqual(calls, [("/Library/Media/Updated", 'MediaBrowser Token="test-value"',
+                                          {"Updates": [{"Path": "/movies/A (2026)/A.mkv", "UpdateType": "Modified"}]})])
+            finally:
+                for instance in (jellyfin, server):
                     instance.shutdown()
                 for worker in workers:
                     worker.join()

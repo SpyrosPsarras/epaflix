@@ -66,6 +66,12 @@ spec:
       ports:
         - {protocol: TCP, port: 8989}
     - to:
+        - podSelector:
+            matchLabels:
+              app: jellyfin
+      ports:
+        - {protocol: TCP, port: 8096}
+    - to:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: kube-system
