@@ -38,6 +38,15 @@ data:
     script: !include scripts.yaml
     scene: !include scenes.yaml
 
+    lovelace:
+      dashboards:
+        dashboard-home:
+          mode: yaml
+          filename: dashboard.yaml
+          title: House
+          icon: mdi:home-lightning-bolt
+          show_in_sidebar: true
+
     mqtt:
       binary_sensor:
         - name: Tibber bridge
@@ -46,6 +55,209 @@ data:
           payload_on: "1"
           payload_off: "0"
           device_class: connectivity
+  dashboard.yaml: |
+    title: House
+    views:
+      - title: Now
+        path: now
+        type: sections
+        max_columns: 3
+        sections:
+          - type: grid
+            cards:
+              - type: heading
+                heading: Alerts
+                icon: mdi:alert
+                visibility:
+                  - condition: or
+                    conditions:
+                      - condition: state
+                        entity: binary_sensor.tibber_bridge
+                        state_not: "on"
+                      - condition: state
+                        entity: binary_sensor.samsung_washer_da_wm_tp2_20_common_detergent_low
+                        state: "on"
+                      - condition: state
+                        entity: binary_sensor.samsung_washer_da_wm_tp2_20_common_softener_low
+                        state: "on"
+                      - condition: state
+                        entity: sensor.bosch_dishwasher_salt
+                        state_not: full
+                      - condition: state
+                        entity: sensor.bosch_dishwasher_rinse_aid
+                        state_not: full
+                      - condition: numeric_state
+                        entity: sensor.egolf_12v
+                        below: 12
+              - type: tile
+                entity: binary_sensor.tibber_bridge
+                name: Tibber Pulse forwarding
+                visibility:
+                  - condition: state
+                    entity: binary_sensor.tibber_bridge
+                    state_not: "on"
+              - type: tile
+                entity: binary_sensor.samsung_washer_da_wm_tp2_20_common_detergent_low
+                name: Washer detergent low
+                visibility:
+                  - condition: state
+                    entity: binary_sensor.samsung_washer_da_wm_tp2_20_common_detergent_low
+                    state: "on"
+              - type: tile
+                entity: binary_sensor.samsung_washer_da_wm_tp2_20_common_softener_low
+                name: Washer softener low
+                visibility:
+                  - condition: state
+                    entity: binary_sensor.samsung_washer_da_wm_tp2_20_common_softener_low
+                    state: "on"
+              - type: tile
+                entity: sensor.bosch_dishwasher_salt
+                name: Dishwasher salt
+                visibility:
+                  - condition: state
+                    entity: sensor.bosch_dishwasher_salt
+                    state_not: full
+              - type: tile
+                entity: sensor.bosch_dishwasher_rinse_aid
+                name: Dishwasher rinse aid
+                visibility:
+                  - condition: state
+                    entity: sensor.bosch_dishwasher_rinse_aid
+                    state_not: full
+              - type: tile
+                entity: sensor.egolf_12v
+                name: e-Golf 12 V battery
+                visibility:
+                  - condition: numeric_state
+                    entity: sensor.egolf_12v
+                    below: 12
+          - type: grid
+            cards:
+              - type: heading
+                heading: Power
+                icon: mdi:flash
+              - type: tile
+                entity: sensor.meter_power
+                name: Power now
+              - type: tile
+                entity: sensor.meter_cloud_accumulated_consumption
+                name: Energy today
+              - type: tile
+                entity: sensor.garage_probe_temperature
+                name: Outdoor
+              - type: tile
+                entity: weather.home
+                name: Weather
+          - type: grid
+            cards:
+              - type: heading
+                heading: e-Golf
+                icon: mdi:car-electric
+              - type: tile
+                entity: sensor.egolf_battery
+                name: Battery
+              - type: tile
+                entity: sensor.garage_e_pavli_charger_mode
+                name: Charger
+              - type: tile
+                entity: sensor.garage_e_pavli_charge_power
+                name: Charging power
+                visibility:
+                  - condition: numeric_state
+                    entity: sensor.garage_e_pavli_charge_power
+                    above: 0
+              - type: tile
+                entity: sensor.garage_e_pavli_session_total_charge
+                name: This session
+                visibility:
+                  - condition: state
+                    entity: binary_sensor.e_pavli_plug
+                    state: "on"
+              - type: tile
+                entity: input_text.egolf_tibber_last_result
+                name: Last push to Tibber
+          - type: grid
+            cards:
+              - type: heading
+                heading: Climate
+                icon: mdi:thermostat
+              - type: tile
+                entity: climate.samsung_ac
+                name: Living room AC
+                features:
+                  - type: climate-hvac-modes
+                    hvac_modes: ["off", heat, cool, heat_cool]
+                  - type: target-temperature
+              - type: tile
+                entity: sensor.living_room_heater_temperature
+                name: Living room
+              - type: tile
+                entity: binary_sensor.living_room_heater_heating
+                name: Living room heater
+              - type: tile
+                entity: sensor.garage_temperature
+                name: Garage
+          - type: grid
+            cards:
+              - type: heading
+                heading: Appliances
+                icon: mdi:washing-machine
+              - type: tile
+                entity: sensor.samsung_washer_da_wm_tp2_20_common_progress_percent
+                name: Washer
+                visibility:
+                  - condition: state
+                    entity: sensor.samsung_washer_da_wm_tp2_20_common_machine_state
+                    state: active
+              - type: tile
+                entity: sensor.samsung_dryer_da_wm_tp2_20_common_progress_percent
+                name: Dryer
+                visibility:
+                  - condition: state
+                    entity: sensor.samsung_dryer_da_wm_tp2_20_common_machine_state
+                    state: active
+              - type: tile
+                entity: sensor.bosch_dishwasher_remaining_program_time
+                name: Dishwasher left
+                visibility:
+                  - condition: state
+                    entity: sensor.bosch_dishwasher_operation_state
+                    state: [delayedstart, run, pause, actionrequired]
+              - type: tile
+                entity: vacuum.roborock_s7_maxv
+                name: Vacuum
+                features:
+                  - type: vacuum-commands
+                    commands: [start_pause, stop, return_home]
+      - title: Energy
+        path: energy
+        type: sections
+        max_columns: 2
+        sections:
+          - type: grid
+            cards:
+              - type: heading
+                heading: Power, last 2 days
+              - type: statistics-graph
+                entities: [sensor.meter_power]
+                stat_types: [mean, max]
+                period: hour
+                days_to_show: 2
+                chart_type: line
+                grid_options:
+                  columns: full
+          - type: grid
+            cards:
+              - type: heading
+                heading: Energy per day
+              - type: statistics-graph
+                entities: [sensor.meter_cloud_accumulated_consumption]
+                stat_types: [change]
+                period: day
+                days_to_show: 30
+                chart_type: bar
+                grid_options:
+                  columns: full
   laundry.yaml: |
     automation:
       - id: laundry_finished_on_tv
@@ -289,6 +501,7 @@ spec:
               cp /defaults/configuration.yaml /config/configuration.yaml
               cp /defaults/egolf.yaml /config/egolf.yaml
               cp /defaults/laundry.yaml /config/laundry.yaml
+              cp /defaults/dashboard.yaml /config/dashboard.yaml
               mkdir -p /config/.storage
               [ -e /config/.storage/http ] || cp /defaults/http.json /config/.storage/http
               [ -e /config/automations.yaml ] || echo '[]' > /config/automations.yaml
