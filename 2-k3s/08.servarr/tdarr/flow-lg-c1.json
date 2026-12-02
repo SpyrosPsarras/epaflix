@@ -319,6 +319,23 @@
         "arr_host": "http://127.0.0.1:18268/sonarr",
         "unmonitor_after_refresh": "false"
       }
+    },
+    {
+      "id": "jellyfin",
+      "name": "Notify Jellyfin",
+      "sourceRepo": "Community",
+      "pluginName": "webRequest",
+      "version": "1.0.0",
+      "position": {
+        "x": 150,
+        "y": 1800
+      },
+      "inputsDB": {
+        "method": "post",
+        "requestUrl": "http://127.0.0.1:18268/jellyfin",
+        "requestHeaders": "{\"Content-Type\": \"application/json\"}",
+        "requestBody": "{\"path\": \"{{{args.originalLibraryFile._id}}}\"}"
+      }
     }
   ],
   "flowEdges": [
@@ -606,6 +623,42 @@
       "source": "movie",
       "sourceHandle": "2",
       "target": "sonarr",
+      "targetHandle": null,
+      "animated": true,
+      "type": "smoothstep"
+    },
+    {
+      "id": "radarr-1-jellyfin",
+      "source": "radarr",
+      "sourceHandle": "1",
+      "target": "jellyfin",
+      "targetHandle": null,
+      "animated": true,
+      "type": "smoothstep"
+    },
+    {
+      "id": "radarr-2-jellyfin",
+      "source": "radarr",
+      "sourceHandle": "2",
+      "target": "jellyfin",
+      "targetHandle": null,
+      "animated": true,
+      "type": "smoothstep"
+    },
+    {
+      "id": "sonarr-1-jellyfin",
+      "source": "sonarr",
+      "sourceHandle": "1",
+      "target": "jellyfin",
+      "targetHandle": null,
+      "animated": true,
+      "type": "smoothstep"
+    },
+    {
+      "id": "sonarr-2-jellyfin",
+      "source": "sonarr",
+      "sourceHandle": "2",
+      "target": "jellyfin",
       "targetHandle": null,
       "animated": true,
       "type": "smoothstep"

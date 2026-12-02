@@ -260,6 +260,11 @@ spec:
                 secretKeyRef:
                   name: unpackerr-secret
                   key: UN_SONARR_0_API_KEY
+            - name: JELLYFIN_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: jellyfin-api-key
+                  key: apiKey
           resources:
             requests:
               cpu: 10m
