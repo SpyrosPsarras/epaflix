@@ -7,7 +7,7 @@ set -eu
 DB=/etc/pihole/gravity.db
 GROUP=appliances-offline
 RULE_COMMENT="$GROUP: refuse every lookup"
-IPS="'192.168.10.204', '192.168.10.219', '192.168.10.210'"
+IPS="'192.168.10.204', '192.168.10.219', '192.168.10.210', '192.168.10.221'"
 
 case "${1:-on}" in
 on)
@@ -28,7 +28,8 @@ INSERT INTO domainlist_by_group (domainlist_id, group_id)
 INSERT OR IGNORE INTO client (ip, comment) VALUES
   ('192.168.10.204', 'samsung-dryer'),
   ('192.168.10.219', 'samsung-washer'),
-  ('192.168.10.210', 'bosch-dishwasher');
+  ('192.168.10.210', 'bosch-dishwasher'),
+  ('192.168.10.221', 'samsung-ac');
 -- only the appliance group, so no allowlist entry of another group can let a lookup through
 DELETE FROM client_by_group WHERE client_id IN (SELECT id FROM client WHERE ip IN ($IPS));
 INSERT INTO client_by_group (client_id, group_id)
@@ -36,8 +37,8 @@ INSERT INTO client_by_group (client_id, group_id)
 -- the catch-all rule is linked exactly once, to the appliance group, which is not Default
 INSERT INTO guard SELECT COUNT(*) = 1 AND MIN(b.group_id) = (SELECT id FROM "group" WHERE name = '$GROUP') AND MIN(b.group_id) <> 0
   FROM domainlist_by_group b JOIN domainlist d ON d.id = b.domainlist_id WHERE d.type = 3 AND d.domain = '.*';
--- the appliance group holds exactly the three appliances
-INSERT INTO guard SELECT COUNT(*) = 3 AND SUM(c.ip IN ($IPS)) = 3
+-- the appliance group holds exactly the four appliances
+INSERT INTO guard SELECT COUNT(*) = 4 AND SUM(c.ip IN ($IPS)) = 4
   FROM client_by_group b JOIN client c ON c.id = b.client_id WHERE b.group_id = (SELECT id FROM "group" WHERE name = '$GROUP');
 -- no allowlist entry or allow list in the appliance group, since Pi-hole lets those win over the deny rule
 INSERT INTO guard SELECT COUNT(*) = 0 FROM domainlist_by_group b JOIN domainlist d ON d.id = b.domainlist_id
