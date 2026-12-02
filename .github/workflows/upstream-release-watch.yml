@@ -7,7 +7,9 @@ on:
   workflow_dispatch: {}
 
 permissions:
-  contents: read
+  # write: the pi-mcp-ext-skill-prs probe publishes its verdict on branch bots/release-watch,
+  # the only branches outside main that ruleset owner-only lets this token write.
+  contents: write
   issues: write
 
 jobs:
@@ -79,14 +81,14 @@ jobs:
               The T3 runtimes pin @jangmanj/pi-mcp-ext to fork commit 926ae3d (branch t3-runtime-pin of
               SpyrosPsarras/pi-mcp-ext), which merges our upstream PR 3 (PI_MCP_EXT_SKILL_AUTO_APPROVE) and
               PR 4 (skills in the system prompt, /mcp-skill commands).
-              If upstream shipped both, make one PR that sets @jangmanj/pi-mcp-ext in
-              2-k3s/13.t3code/env/tools/package.json to the released version, runs
-              bash 2-k3s/13.t3code/env/tools/sync-lock.sh and bash 2-k3s/13.t3code/env/tools/sync-runtime-image.sh,
-              deletes the "Temporary (#2507)" rule in .github/renovate.json, keeps
-              PI_MCP_EXT_SKILL_AUTO_APPROVE=skills in 2-k3s/13.t3code/env/files/isolated-pi.sh unless the release
-              README renamed it, drops the fork sentences from 2-k3s/13.t3code/env/README.md and
-              2-k3s/23.mcp-hub/README.md, and deletes this row and the pi-mcp-ext-skill-prs probe. After it merges,
-              delete the t3-runtime-pin branch on the fork and close #2507.
+              If upstream shipped both, nothing is needed: this probe checked the release's source and published
+              it in pi-mcp-ext-skill-prs.json on branch bots/release-watch. Once the release is 3 days old,
+              Renovate's pi-mcp-ext-skill-prs custom manager moves the pin to it in the t3code runtime inputs
+              group PR and auto-merges it, desktops follow main through follow-pi-mcp-ext.py, and this probe
+              goes quiet. If the source lacks the features, nothing switches and you decide by hand.
+              Optional cleanup afterwards: delete the "Temporary (#2507)" entries in .github/renovate.json, the fork
+              sentences in 2-k3s/13.t3code/env/README.md and 2-k3s/23.mcp-hub/README.md, this row and the probe,
+              and the fork's t3-runtime-pin branch, then close #2507.
               If upstream declined a PR or the deadline passed, the fork stays: make one PR that rewords the
               renovate rule and both READMEs from temporary to permanent and deletes this row and the probe, then
               close #2507. From then on, rebase t3-runtime-pin onto new upstream releases by hand.
@@ -268,6 +270,16 @@ jobs:
 
           if [ "$PROBE" = "pi-mcp-ext-skill-prs" ]; then
             PACKAGE="@jangmanj/pi-mcp-ext"
+            if ! PIN=$(gh api "repos/$GH_REPO/contents/2-k3s/13.t3code/env/tools/package.json" --jq .content | base64 -d | jq -r --arg p "$PACKAGE" '.dependencies[$p] // ""'); then
+              echo "signal=error" >> "$GITHUB_OUTPUT"
+              echo "detail=could not read the $PACKAGE pin from $GH_REPO" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            if [[ "$PIN" != github:* ]]; then
+              echo "signal=unchanged" >> "$GITHUB_OUTPUT"
+              echo "observed=the T3 runtimes already run $PACKAGE $PIN from npm." >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
             DEADLINE="2027-01-28"
             MERGED=""
             DECLINED=""
@@ -310,9 +322,48 @@ jobs:
               done
             fi
 
-            TODAY=$(date -u +%F)
+            # Renovate's pi-mcp-ext-skill-prs datasource reads this verdict and moves the pin only to a
+            # release whose own tarball has both features.
+            FEATURES_MISSING=false
             if [ "$SHIPPED" = true ]; then
-              HEADLINE="Upstream shipped both skills PRs in \`$PACKAGE@$LATEST\` (published from \`${GIT_HEAD:0:7}\`). Switch the T3 runtimes back to the npm release."
+              TARBALL=$(jq -r --arg v "$LATEST" '.versions[$v].dist.tarball // ""' <<< "$META")
+              if ! SOURCE=$(curl -fsSL "$TARBALL" | tar -xzO --wildcards 'package/src/*'); then
+                echo "signal=error" >> "$GITHUB_OUTPUT"
+                echo "detail=could not read the source of $PACKAGE@$LATEST from $TARBALL" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+              # PR 3: the auto-approve setting. PR 4: the /mcp-skill: commands and the system prompt section.
+              # Comment lines do not count.
+              CODE=$(grep -v -E '^[[:space:]]*(//|/\*|\*)' <<< "$SOURCE" || true)
+              if grep -q 'PI_MCP_EXT_SKILL_AUTO_APPROVE' <<< "$CODE" && grep -q 'mcp-skill:' <<< "$CODE" &&
+                  grep -q -E 'sections\.mcp_skills[[:space:]]*=[^=]' <<< "$CODE"; then
+                VERDICT=$(jq -cn --arg v "$LATEST" --arg t "$(jq -r --arg v "$LATEST" '.time[$v]' <<< "$META")" \
+                  '{releases: [{version: "0.2.2"}, {version: $v, releaseTimestamp: $t}]}')
+                VERDICT_URL="repos/$GH_REPO/contents/pi-mcp-ext-skill-prs.json"
+                if ! OLD=$(gh api "$VERDICT_URL?ref=bots/release-watch"); then
+                  echo "signal=error" >> "$GITHUB_OUTPUT"
+                  echo "detail=could not read pi-mcp-ext-skill-prs.json on branch bots/release-watch" >> "$GITHUB_OUTPUT"
+                  exit 0
+                fi
+                if [ "$(jq -r .content <<< "$OLD" | base64 -d | jq -c .)" != "$VERDICT" ] &&
+                    ! gh api -X PUT "$VERDICT_URL" -f branch=bots/release-watch -f sha="$(jq -r .sha <<< "$OLD")" \
+                      -f message="release-watch: $PACKAGE@$LATEST ships both skills PRs" \
+                      -f content="$(printf '%s\n' "$VERDICT" | base64 -w0)" > /dev/null; then
+                  echo "signal=error" >> "$GITHUB_OUTPUT"
+                  echo "detail=could not publish the verdict for $PACKAGE@$LATEST on branch bots/release-watch" >> "$GITHUB_OUTPUT"
+                  exit 0
+                fi
+              else
+                SHIPPED=false
+                FEATURES_MISSING=true
+              fi
+            fi
+
+            TODAY=$(date -u +%F)
+            if [ "$FEATURES_MISSING" = true ]; then
+              HEADLINE="Upstream merged both skills PRs and \`$PACKAGE@$LATEST\` contains them, but its source lacks PI_MCP_EXT_SKILL_AUTO_APPROVE, the mcp-skill: commands or the mcp_skills system prompt section, so Renovate does not switch. Check whether upstream renamed them and decide by hand."
+            elif [ "$SHIPPED" = true ]; then
+              HEADLINE="Upstream shipped both skills PRs in \`$PACKAGE@$LATEST\` (published from \`${GIT_HEAD:0:7}\`). Renovate switches the T3 runtimes back to it on its own."
             elif [ -n "$DECLINED" ]; then
               HEADLINE="Upstream closed$DECLINED without merging. Keep the fork for good."
             elif [[ ! "$TODAY" < "$DEADLINE" ]]; then

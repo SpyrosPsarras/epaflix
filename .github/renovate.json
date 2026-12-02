@@ -98,10 +98,10 @@
       "allowedVersions": "<=2026.8.0"
     },
     {
-      "description": "Temporary (#2507): @jangmanj/pi-mcp-ext is pinned to a fork commit that merges our two upstream skills PRs, so Renovate must not move it. upstream-release-watch.yml reopens #2507 when upstream ships them, declines one, or 2027-01-28 passes. Delete this rule when switching back to the npm release.",
+      "description": "Temporary (#2507): @jangmanj/pi-mcp-ext is pinned to a fork commit that merges our two upstream skills PRs, so the npm manager must not move it. It sees the github: spec as package SpyrosPsarras/pi-mcp-ext, so this rule stops matching once the pi-mcp-ext-skill-prs custom manager switches the pin back to an npm release, and ordinary updates resume.",
       "matchManagers": ["npm"],
       "matchFileNames": ["2-k3s/13.t3code/env/tools/package.json"],
-      "matchDepNames": ["@jangmanj/pi-mcp-ext"],
+      "matchPackageNames": ["SpyrosPsarras/pi-mcp-ext"],
       "enabled": false
     },
     {
@@ -316,6 +316,21 @@
       "matchPackageNames": ["nvidia/cuda"],
       "matchFileNames": ["images/llama-prism/Dockerfile"],
       "allowedVersions": "<13"
+    },
+    {
+      "description": "Temporary (#2507): the switch from the pi-mcp-ext fork pin back to npm joins the minor runtime inputs branch and auto-merges even as a major, because the pi-mcp-ext-skill-prs verdict offers a release only after checking its source. Afterwards the custom manager sees the npm form and stays off; the npm manager handles later updates under the usual rules.",
+      "matchManagers": ["custom.regex"],
+      "matchDepNames": ["@jangmanj/pi-mcp-ext"],
+      "matchDepTypes": ["pi-mcp-ext-fork"],
+      "separateMajorMinor": false,
+      "automerge": true
+    },
+    {
+      "description": "Temporary (#2507): the pi-mcp-ext-skill-prs custom manager also matches the npm form so Renovate can confirm its own switch, but only the npm manager may update that.",
+      "matchManagers": ["custom.regex"],
+      "matchDepNames": ["@jangmanj/pi-mcp-ext"],
+      "matchDepTypes": ["pi-mcp-ext-npm"],
+      "enabled": false
     }
   ],
   "customManagers": [
@@ -457,9 +472,25 @@
       "depNameTemplate": "PrismML-Eng/llama.cpp",
       "datasourceTemplate": "github-releases",
       "versioningTemplate": "regex:^prism-b(?<patch>\\d+)-[0-9a-f]+$"
+    },
+    {
+      "description": "Temporary (#2507): switch @jangmanj/pi-mcp-ext from the fork pin back to npm once upstream ships both skills PRs. The pi-mcp-ext-skill-prs datasource offers a release only after upstream-release-watch.yml checked it, and the file's other rules rebuild the lock and image tags and group the change with the runtime inputs. The pattern also matches the npm form, because Renovate re-extracts the file to confirm a replacement.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^2-k3s/13\\.t3code/env/tools/package\\.json$/"],
+      "matchStrings": ["\"(?<depName>@jangmanj/pi-mcp-ext)\": \"(?:github:SpyrosPsarras/pi-mcp-ext#[0-9a-f]{40}|(?<currentValue>\\d+\\.\\d+\\.\\d+))\""],
+      "currentValueTemplate": "{{#if currentValue}}{{{currentValue}}}{{else}}0.2.2{{/if}}",
+      "depTypeTemplate": "{{#if currentValue}}pi-mcp-ext-npm{{else}}pi-mcp-ext-fork{{/if}}",
+      "datasourceTemplate": "custom.pi-mcp-ext-skill-prs",
+      "versioningTemplate": "npm",
+      "autoReplaceStringTemplate": "\"{{{depName}}}\": \"{{{newValue}}}\""
     }
   ],
   "customDatasources": {
+    "pi-mcp-ext-skill-prs": {
+      "description": "Temporary (#2507): the verdict upstream-release-watch.yml publishes on branch bots/release-watch. It lists only the fork's 0.2.2 base until the npm latest release was built from both merged skills PRs and its own source has both features; then it adds that release, so the pin moves only to it.",
+      "defaultRegistryUrlTemplate": "https://raw.githubusercontent.com/SpyrosPsarras/epaflix/bots/release-watch/pi-mcp-ext-skill-prs.json",
+      "format": "json"
+    },
     "airvpn-suite-x86_64": {
       "description": "AirVPN/AirVPN-Suite publishes no git tags or GitLab releases (#487, re-verified live: both endpoints return an empty list) - the only signal of a new version is a new tarball filename under binary/ on master. Lists that directory via the GitLab repository-tree API and extracts versions from the x86_64, non-legacy tarball name (AirVPN-Suite-x86_64-<version>.tar.gz). The directory also holds -legacy and aarch64/armv7l/hummingbird-macos-* variants and .sha512 sidecar files for each - the regex anchors on the exact x86_64 non-legacy filename shape so none of those can produce a bogus version. per_page=100 is GitLab's hard cap and the tree endpoint has no order_by/sort/filter parameter (checked against the GitLab API docs), so neither raising per_page nor sorting server-side is possible. #495 worried this directory grows ~8 entries per release and will eventually overflow page 1 - live diffing the 2.0.0 and 2.1.0 trees shows that premise is wrong: each release replaces the prior version's files in place (both trees hold exactly 20 entries), and the count only grows when AirVPN adds a wholly new platform variant, which has happened twice in the project's history (2023: +8 for hummingbird-macos, later: +2 for armv7l). Real headroom today is 20/100. transformTemplates below still fails loud via $error() if the response ever reaches the per_page cap, so a future truncation risk shows up as a 'Package lookup failures' WARN (same channel already covering the newtarr and odysseus lookup failures) instead of silently reporting no update - see #495.",
       "defaultRegistryUrlTemplate": "https://gitlab.com/api/v4/projects/AirVPN%2FAirVPN-Suite/repository/tree?path=binary&ref=master&per_page=100",
