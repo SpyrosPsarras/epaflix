@@ -94,6 +94,12 @@ Home Assistant shows messages as a card in the top-right corner of the Samsung T
 - In Home Assistant: custom integration `samsung_tv_notify`, installed by the `configuration` init container from release `v0.1.0` of that fork, which is upstream commit `18c351a` unchanged. Add it in the UI with the TV's IP while the TV is on; it gives `notify.<tv>`. It starts the TV app through the TV's REST API (port 8001) during setup, from its *Start notification service* button, and before a notification when port 8099 doesn't answer and *Start the service automatically* is on. Polling does not start it.
 - Starting the TV app sends the app in front to the background once. The app survives standby, so this happens only after a real restart or power cut, and then on the first notification unless the button was pressed first.
 
+## Dashboard
+
+Dashboard `dashboard-home` (sidebar "House") comes from `dashboard.yaml` in the ConfigMap, copied to `/config` on every start, so change it in Git; the UI cannot edit it. It uses only built-in cards. View `now` shows alerts only when something needs attention, power, the e-Golf and charger, climate, and the washer, dryer and dishwasher only while they run. View `energy` graphs power and daily energy.
+
+The Tibber entity IDs contained the street address and the Pulse device ID, so they were renamed in the UI to `sensor.meter_*` (local Pulse) and `sensor.meter_cloud_*` (Tibber cloud). Keep both out of Git; `test_no_device_id_in_plain_files` checks the Pulse ID.
+
 ## Database
 
 History goes to database `homeassistant`, owned by role `homeassistant`, in `postgres-cluster` (CNPG `Database` and `DatabaseRole` in `postgres-system`, both with reclaim policy `retain`). The role password is in Secret `homeassistant-db-role` in `postgres-system`.

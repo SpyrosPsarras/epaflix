@@ -276,7 +276,7 @@ class ManifestTests(unittest.TestCase):
         plain = [path for path in HA.rglob("*") if path.is_file() and not path.name.endswith(".enc.yaml")]
         self.assertTrue(plain)
         for path in plain:
-            self.assertNotRegex(path.read_text(errors="ignore"), r"tibber-pulse-[0-9a-f]{8,}", path)
+            self.assertNotRegex(path.read_text(errors="ignore"), r"tibber-pulse-[0-9a-f]{8,}|tibber_[0-9a-f]{12}_", path)
 
     def test_no_host_network_and_recreate(self):
         deployments = [doc for doc in manifests() if doc.get("kind") == "Deployment"]
@@ -300,6 +300,19 @@ class ManifestTests(unittest.TestCase):
             config["homeassistant"]["customize"],
             {"binary_sensor.garage_e_pavli_installation": {"latitude": ("secret", "home_latitude"), "longitude": ("secret", "home_longitude")}},
         )
+
+    def test_dashboard(self):
+        configmap = resource("home-assistant.yaml", "ConfigMap", "home-assistant-configuration")
+        config = yaml.load(configmap["data"]["configuration.yaml"], Loader=HomeAssistantLoader)
+        self.assertEqual(config["lovelace"], {"dashboards": {"dashboard-home": {
+            "mode": "yaml", "filename": "dashboard.yaml", "title": "House", "icon": "mdi:home-lightning-bolt", "show_in_sidebar": True,
+        }}})
+        dashboard = yaml.safe_load(configmap["data"]["dashboard.yaml"])
+        self.assertEqual([view["path"] for view in dashboard["views"]], ["now", "energy"])
+        cards = [card for view in dashboard["views"] for section in view["sections"] for card in section["cards"]]
+        for card in cards:
+            self.assertIn(card["type"], {"heading", "tile", "statistics-graph"})
+        self.assertIn("sensor.meter_power", [card.get("entity") for card in cards])
 
     def test_laundry_finished_on_tv(self):
         configmap = resource("home-assistant.yaml", "ConfigMap", "home-assistant-configuration")
@@ -471,6 +484,7 @@ class ManifestTests(unittest.TestCase):
             "cp /defaults/configuration.yaml /config/configuration.yaml",
             "cp /defaults/egolf.yaml /config/egolf.yaml",
             "cp /defaults/laundry.yaml /config/laundry.yaml",
+            "cp /defaults/dashboard.yaml /config/dashboard.yaml",
             "mkdir -p /config/.storage",
             "[ -e /config/.storage/http ] || cp /defaults/http.json /config/.storage/http",
             "[ -e /config/automations.yaml ] || echo '[]' > /config/automations.yaml",
@@ -532,6 +546,7 @@ class ManifestTests(unittest.TestCase):
             (root / "defaults/http.json").write_text("{}")
             (root / "defaults/egolf.yaml").write_text("{}\n")
             (root / "defaults/laundry.yaml").write_text("{}\n")
+            (root / "defaults/dashboard.yaml").write_text("{}\n")
             shas = {}
             for domain, _, _, asset in self.COMPONENTS:
                 inner = self.SOURCE_ARCHIVES.get(domain, "").format(v="9.9.9")
