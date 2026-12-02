@@ -77,6 +77,15 @@ The dishwasher (Bosch SMU2HVS20E/40) runs Home Connect's local WebSocket protoco
 - Setup needs the appliance's encryption key once: in the UI choose *Sign in with Home Connect*, sign in with the Home Connect account, and paste back the redirect URL. After that it runs locally; Home Assistant installs its Python requirement `home-disconnect` from PyPI the same way as LocalThings.
 - Keep the Home Connect account and the appliance in it. Deleting either can make the appliance leave the Wi-Fi.
 
+## Air conditioner
+
+The Samsung air conditioner (`192.168.10.221`) has an old Wi-Fi module that speaks Samsung's DRC-1.00 protocol over TLS on TCP 2878. Custom integration `samsung_ac_drc` gives `climate.samsung_ac`. It comes from release `v0.1.8` of [SpyrosPsarras/samsung_ac_drc](https://github.com/SpyrosPsarras/samsung_ac_drc), which is [Vitasiti/samsung_ac_drc](https://github.com/Vitasiti/samsung_ac_drc) 0.1.7 plus one fix: the client closes its connection after every command. On this unit the module acknowledges a command at once but only carries it out once the connection closes, so with upstream's long-lived connection, power and temperature changes never reached the unit (tested 2026-12-02).
+
+- The fork has no release zip, so `install_component` takes GitHub's source archive of the tag: a seventh argument names the folder inside the archive, and the download URL becomes `archive/refs/tags/<tag>.zip`. The bundled `ac14k_m` client certificate comes with the archive.
+- Setup needs a token: the setup flow waits while someone switches the AC off and on within 40 seconds. The token is stored in the config entry.
+- Changing the mode while it runs (for example auto to cool) makes the unit stop and start again; temperature changes do not.
+- The module accepts one client at a time.
+
 ## TV notifications
 
 Home Assistant shows messages as a card in the top-right corner of the Samsung TV (QE65Q80BATXXC, `192.168.10.228`), over whatever is playing. Research and tests: `docs/research/2026-11-29-tv-local-notifications.md`.

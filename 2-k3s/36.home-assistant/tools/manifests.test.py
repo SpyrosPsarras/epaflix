@@ -488,8 +488,10 @@ class ManifestTests(unittest.TestCase):
         ("localthings", "LOCALTHINGS", "mbillow/localthings", "localthings.zip"),
         ("samsung_tv_notify", "SAMSUNG_TV_NOTIFY", "SpyrosPsarras/samsung-tv-notify", "samsung_tv_notify.zip"),
         ("homeconnect_ws", "HOMECONNECT_WS", "vemboy200/homeconnect_local_hass", "homeconnect_ws.zip"),
+        ("samsung_ac_drc", "SAMSUNG_AC_DRC", "SpyrosPsarras/samsung_ac_drc", "samsung_ac_drc.zip"),
     )
     UNPREFIXED_TAGS = {"homeconnect_ws"}
+    SOURCE_ARCHIVES = {"samsung_ac_drc": "samsung_ac_drc-{v}/custom_components/samsung_ac_drc"}
 
     def test_custom_integration_pin(self):
         init = self.pod["initContainers"][0]
@@ -504,6 +506,8 @@ class ManifestTests(unittest.TestCase):
                 self.assertEqual(lines[name + 1].strip(), f"# renovate: datasource=github-releases depName={repo}")
                 self.assertEqual(lines[name + 2].strip(), f'value: "{env[f"{prefix}_VERSION"]}"')
                 tag = ' ""' if domain in self.UNPREFIXED_TAGS else ""
+                if domain in self.SOURCE_ARCHIVES:
+                    tag = ' v "' + self.SOURCE_ARCHIVES[domain].format(v=f"${prefix}_VERSION") + '"'
                 self.assertIn(f'install_component {domain} {repo} {asset} "${prefix}_VERSION" "${prefix}_SHA256"{tag}\n', script)
         self.assertIn("https://github.com/$2/releases/download/${6-v}$4/$3", script)
         self.assertNotRegex(script, r"sha256sum -c[^\n]*\|\|")
@@ -530,9 +534,11 @@ class ManifestTests(unittest.TestCase):
             (root / "defaults/laundry.yaml").write_text("{}\n")
             shas = {}
             for domain, _, _, asset in self.COMPONENTS:
+                inner = self.SOURCE_ARCHIVES.get(domain, "").format(v="9.9.9")
+                inner = inner + "/" if inner else ""
                 with zipfile.ZipFile(root / "fixtures" / asset, "w") as archive:
-                    archive.writestr("manifest.json", '{\n  "domain": "%s",\n  "version": "9.9.9"\n}\n' % domain)
-                    archive.writestr("__init__.py", "")
+                    archive.writestr(inner + "manifest.json", '{\n  "domain": "%s",\n  "version": "9.9.9"\n}\n' % domain)
+                    archive.writestr(inner + "__init__.py", "")
                 shas[domain] = hashlib.sha256((root / "fixtures" / asset).read_bytes()).hexdigest()
             targets = {domain: root / "config/custom_components" / domain for domain, *_ in self.COMPONENTS}
 
@@ -557,7 +563,8 @@ class ManifestTests(unittest.TestCase):
             urls = (root / "wget-args").read_text()
             for domain, _, repo, asset in self.COMPONENTS:
                 tag = "9.9.9" if domain in self.UNPREFIXED_TAGS else "v9.9.9"
-                self.assertIn(f"https://github.com/{repo}/releases/download/{tag}/{asset}", urls)
+                url = f"https://github.com/{repo}/archive/refs/tags/{tag}.zip" if domain in self.SOURCE_ARCHIVES else f"https://github.com/{repo}/releases/download/{tag}/{asset}"
+                self.assertIn(url, urls)
             for target in targets.values():
                 self.assertIn('"version": "9.9.9"', (target / "manifest.json").read_text())
                 self.assertTrue((target / "__init__.py").exists())
@@ -588,7 +595,7 @@ class ManifestTests(unittest.TestCase):
         renovate = json.loads((ROOT / ".github/renovate.json").read_text())
         manager = next(m for m in renovate["customManagers"] if any("36\\.home-assistant/home-assistant" in p for p in m["managerFilePatterns"]))
         self.assertEqual(manager["customType"], "regex")
-        for repo in ("mrhedstrom/ha-tibber-pulse-mqtt", "custom-components/zaptec", "mbillow/localthings", "SpyrosPsarras/samsung-tv-notify", "vemboy200/homeconnect_local_hass"):
+        for repo in ("mrhedstrom/ha-tibber-pulse-mqtt", "custom-components/zaptec", "mbillow/localthings", "SpyrosPsarras/samsung-tv-notify", "vemboy200/homeconnect_local_hass", "SpyrosPsarras/samsung_ac_drc"):
             rule = next(r for r in renovate["packageRules"] if repo in r.get("matchPackageNames", []))
             self.assertIs(rule["automerge"], False)
             self.assertEqual(rule["labels"], ["renovate", "needs-checksum"])
