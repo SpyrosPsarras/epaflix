@@ -298,22 +298,27 @@ spec:
                 target=/config/custom_components/$1
                 grep -q "\"version\": \"$4\"" "$target/manifest.json" 2>/dev/null && return 0
                 zip=/tmp/$3
-                if ! wget -q -T 30 -O "$zip" "https://github.com/$2/releases/download/${6-v}$4/$3"; then
+                url="https://github.com/$2/releases/download/${6-v}$4/$3"
+                [ -z "${7-}" ] || url="https://github.com/$2/archive/refs/tags/${6-v}$4.zip"
+                if ! wget -q -T 30 -O "$zip" "$url"; then
                   echo "WARNING: could not download $1 $4, starting with the installed copy if any"
                   return 0
                 fi
                 echo "$5  $zip" | sha256sum -c -
                 rm -rf "/config/.$1.new"
                 unzip -q "$zip" -d "/config/.$1.new"
+                test -f "/config/.$1.new${7:+/$7}/manifest.json"
                 mkdir -p /config/custom_components
                 rm -rf "$target"
-                mv "/config/.$1.new" "$target"
+                mv "/config/.$1.new${7:+/$7}" "$target"
+                rm -rf "/config/.$1.new"
               }
               install_component tibber_pulse_mqtt mrhedstrom/ha-tibber-pulse-mqtt tibber_pulse_mqtt.zip "$TIBBER_PULSE_MQTT_VERSION" "$TIBBER_PULSE_MQTT_SHA256"
               install_component zaptec custom-components/zaptec zaptec.zip "$ZAPTEC_VERSION" "$ZAPTEC_SHA256"
               install_component localthings mbillow/localthings localthings.zip "$LOCALTHINGS_VERSION" "$LOCALTHINGS_SHA256"
               install_component samsung_tv_notify SpyrosPsarras/samsung-tv-notify samsung_tv_notify.zip "$SAMSUNG_TV_NOTIFY_VERSION" "$SAMSUNG_TV_NOTIFY_SHA256"
               install_component homeconnect_ws vemboy200/homeconnect_local_hass homeconnect_ws.zip "$HOMECONNECT_WS_VERSION" "$HOMECONNECT_WS_SHA256" ""
+              install_component samsung_ac_drc SpyrosPsarras/samsung_ac_drc samsung_ac_drc.zip "$SAMSUNG_AC_DRC_VERSION" "$SAMSUNG_AC_DRC_SHA256" v "samsung_ac_drc-$SAMSUNG_AC_DRC_VERSION/custom_components/samsung_ac_drc"
           env:
             - name: TIBBER_PULSE_MQTT_VERSION
               # renovate: datasource=github-releases depName=mrhedstrom/ha-tibber-pulse-mqtt
@@ -340,6 +345,11 @@ spec:
               value: "1.9.0"
             - name: HOMECONNECT_WS_SHA256
               value: "0d126b162a097659eaaf8f916a1cd6c0006962e3516a3ae5703b856b98bbcf6f"
+            - name: SAMSUNG_AC_DRC_VERSION
+              # renovate: datasource=github-releases depName=SpyrosPsarras/samsung_ac_drc
+              value: "0.1.8"
+            - name: SAMSUNG_AC_DRC_SHA256
+              value: "ba5ce7f5627cdc077a438840c3e78e70a5bf8f1af6c85e6f6bad4c64d2910d1b"
           volumeMounts:
             - name: config
               mountPath: /config
