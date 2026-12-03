@@ -152,8 +152,13 @@ container. This design keeps automatic key loading out of UID-1000 memory; it
 does not stop a deliberate command from reading vault items through that API.
 Treat pod command execution as trusted, as documented above.
 
-The homelab-only script projection includes the generated SSH config from
-`1-proxmox/ssh/homelab.conf`. `sync-shared.sh` keeps the copy current.
+The `t3` and `sshd` containers mount the generated SSH config from
+`1-proxmox/ssh/homelab.conf` at `/run/t3-ssh-inventory/homelab-ssh.conf`.
+`sync-shared.sh` keeps the copy current. It has its own volume and a
+fixed-name ConfigMap, `t3code-homelab-ssh-inventory`, so the kubelet
+refreshes it in the running pod, usually within two minutes, even while a
+pruned hashed ConfigMap blocks the `scripts` volume. An inventory change needs
+no pod replacement once the pod runs a revision with this volume.
 Inventory hosts select this agent and the existing `accept-new` host-key
 policy through the generated final-match identity include. `github.com`
 selects the same agent with GitHub's published host keys pinned and

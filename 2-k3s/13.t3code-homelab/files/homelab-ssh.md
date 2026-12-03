@@ -28,7 +28,7 @@ merged SHA and Argo resource selectors. Never sync an unmerged working tree.
 
 Run `ssh homepc true`, `ssh laptop true` or `ssh k3s-master-51 true` before
 working on a host. Use the same aliases with scp and rsync. Other configured
-aliases are in `/scripts/homelab-ssh.conf`, generated from the homelab DNS
+aliases are in `/run/t3-ssh-inventory/homelab-ssh.conf`, generated from the homelab DNS
 records. Do not ask for an address, user, password or private key.
 
 OpenSSH selects `/run/t3-vault/ssh-agent.sock` through `IdentityAgent` for

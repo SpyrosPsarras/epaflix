@@ -17,9 +17,13 @@ configMapGenerator:
       - 'machine-info=PRETTY_HOSTNAME="homelab"'
   - name: t3code-homelab-ssh
     files:
-      - files/homelab-ssh.conf
       - files/homelab-ssh.md
       - files/ssh-config.sh
+  - name: t3code-homelab-ssh-inventory
+    files:
+      - files/homelab-ssh.conf
+    options:
+      disableNameSuffixHash: true
 
 patches:
   - target:

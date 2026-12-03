@@ -248,7 +248,7 @@ class AgentTests(unittest.TestCase):
         executable = Path(binaries.name) / 'getent'
         executable.write_text('#!/bin/sh\nprintf "fixture:x:1000:1000::%s:/bin/bash\\n" "$LOGIN_HOME"\n')
         executable.chmod(0o700)
-        script = (overlay / 'files/ssh-config.sh').read_text().replace('/scripts/', str(scripts) + '/')
+        script = (overlay / 'files/ssh-config.sh').read_text().replace('/run/t3-ssh-inventory/', str(scripts) + '/')
         env = {**os.environ, 'HOME': str(self.root), 'LOGIN_HOME': str(login),
                'PATH': binaries.name + ':' + os.environ['PATH']}
         subprocess.run(['bash', '-c', script], env=env, check=True, capture_output=True)
@@ -324,7 +324,7 @@ class AgentTests(unittest.TestCase):
                 self.assertNotIn('homelab-ssh.conf', scripts)
                 self.assertNotIn('ssh-config.sh', scripts)
                 continue
-            self.assertIn('homelab-ssh.conf', scripts)
+            self.assertEqual(volumes['ssh-inventory']['configMap']['name'], 't3code-homelab-ssh-inventory')
             self.assertIn('ssh-config.sh', scripts)
             self.assertIn('ssh-agent-ready.sh', scripts)
             self.assertIn('SSH_AUTH_SOCK', scripts['homelab-ssh.md'])
@@ -334,6 +334,7 @@ class AgentTests(unittest.TestCase):
             for name in ('t3', 'sshd'):
                 mounts = {mount['name']: mount for mount in containers[name]['volumeMounts']}
                 self.assertTrue(mounts['vault-scope']['readOnly'])
+                self.assertEqual(mounts['ssh-inventory']['mountPath'], '/run/t3-ssh-inventory')
             for probe in ('startupProbe', 'readinessProbe'):
                 self.assertEqual(containers['vault'][probe]['exec']['command'],
                                  ['test', '-f', '/run/t3-vault/scope.json'])
