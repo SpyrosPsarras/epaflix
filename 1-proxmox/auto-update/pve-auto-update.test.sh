@@ -26,21 +26,28 @@ res_ok='[
 nodes_ok=$'k3s-master-51   <none>   True\nk3s-master-52   <none>   True\nk3s-worker-64   <none>   True\nk3s-worker-66   <none>   True'
 
 reset() {
-    rm -rf "$work/state" "$work/calls" "$work/mail"; mkdir -p "$work/state"; : >"$work/calls"
+    rm -rf "$work/state" "$work/calls" "$work/mail" "$work/silences"; mkdir -p "$work/state"; : >"$work/calls"
     STATE=$work/state NODE=shypowder NOW=$(day 20000)
     STATUS=$status_ok RES=$res_ok TASKS='[]' NODES_OUT=$nodes_ok
     SIM_OUT=$'Inst pve-manager [9.2.25] (9.3.1 Proxmox:trixie)\nConf pve-manager'
     APT_RC=0 DRAIN_FAIL='' SILENCE_RC=0 NOT_READY_UNTIL=0 TRUENAS_UP_AFTER=0
-    ONBOOT_STOPPED='' REBOOT_RC=0 UNCORDON_FAIL='' TASKS_RC=0 SIM_RC=0 SIM_BIG=0 APT_SECS=0
-    CONFIG_FAIL='' BACKUP_AFTER_APT=0
+    ONBOOT_STOPPED='' REBOOT_RC=0 UNCORDON_FAIL='' TASKS_FAIL_NODE='' SIM_RC=0 SIM_BIG=0 APT_SECS=0
+    CONFIG_FAIL='' CONFIG_BAD='' BACKUP_AFTER_APT=0
 }
 
 pvesh_json() {
     case $1 in
         /cluster/status) echo "$STATUS" ;;
         /cluster/resources) echo "$RES" ;;
-        /cluster/tasks) (( TASKS_RC == 0 )) && echo "$TASKS"; return "$TASKS_RC" ;;
-        /nodes/*/config) [[ -n $CONFIG_FAIL && $1 == *"/$CONFIG_FAIL/"* ]] && return 1; echo '{"onboot":1}' ;;
+        /nodes/*/tasks)
+            [[ $TASKS_FAIL_NODE == "${1#/nodes/}" || $TASKS_FAIL_NODE == "${1%/tasks}" || $1 == "/nodes/$TASKS_FAIL_NODE/tasks" ]] && return 1
+            python3 -c 'import json,sys
+print(json.dumps([t for t in json.loads(sys.argv[1]) if t["node"] == sys.argv[2] and "endtime" not in t]))' "$TASKS" "$(cut -d/ -f3 <<<"$1")" ;;
+        /cluster/tasks) return 9 ;;
+        /nodes/*/config)
+            [[ -n $CONFIG_FAIL && $1 == *"/$CONFIG_FAIL/"* ]] && return 1
+            [[ -n $CONFIG_BAD && $1 == *"/$CONFIG_BAD/"* ]] && { echo 'not json'; return 0; }
+            echo '{"onboot":1}' ;;
         *) return 9 ;;
     esac
 }
@@ -56,7 +63,8 @@ guest_exec() {
         *' uncordon '*) [[ -z $UNCORDON_FAIL || " $* " != *" $UNCORDON_FAIL "* ]] ;;
         *'silence add'*)
             [[ " $* " == *" -q "* ]] && return 1
-            (( SILENCE_RC == 0 )) && echo 0f00d-silence; return "$SILENCE_RC" ;;
+            (( SILENCE_RC == 0 )) || return "$SILENCE_RC"
+            echo x >>"$work/silences"; echo "silence-$(wc -l <"$work/silences")" ;;
         *) return 0 ;;
     esac
 }
@@ -140,7 +148,7 @@ reset; DRAIN_FAIL=k3s-worker-66
 run_main run && fail "drain_partial: must exit non-zero"
 called 'uncordon k3s-worker-64' || fail "drain_partial: k3s-worker-64 must be uncordoned"
 called 'uncordon k3s-worker-66' || fail "drain_partial: k3s-worker-66 must be uncordoned"
-called 'silence expire 0f00d-silence' || fail "drain_partial: the silence must expire"
+called 'silence expire silence-1' || fail "drain_partial: the silence must expire"
 [[ -f $STATE/failed ]] || fail "drain_partial: must write the failed marker"
 called 'notify failed' || fail "drain_partial: must report"
 called 'apt_run upgrade' && fail "drain_partial: must not upgrade"
@@ -160,7 +168,9 @@ run_main run || fail "happy_path: must exit 0: $(cat "$work/out")"
 grep -Eq 'guest_exec (patroklos 1052|takaros 1051) k3s kubectl' "$work/calls" || fail "happy_path: kubectl must run on a master on another node"
 called 'guest_exec shypowder' && fail "happy_path: kubectl must not run on this node"
 called "silence add alertname=~.+ alertname!=Watchdog --duration=75m --author=pve-auto-update --comment=shypowder nightly update" || fail "happy_path: wrong silence"
-[[ $(cat "$STATE/silence-shypowder") == 0f00d-silence ]] || fail "happy_path: silence ID not saved"
+[[ $(cat "$STATE/silence-shypowder") == silence-2 ]] || fail "happy_path: the renewed silence ID must be saved"
+called 'silence expire silence-1' || fail "happy_path: the first silence must be replaced before the reboot"
+[[ -d $STATE/lock ]] || fail "happy_path: the lock must be held through the reboot"
 called 'drain k3s-worker-64 --ignore-daemonsets --delete-emptydir-data --pod-selector=drain.epaflix.com/skip!=true --grace-period=60 --timeout=5m' \
     || fail "happy_path: drain flags"
 called 'drain k3s-worker-66' || fail "happy_path: k3s-worker-66 must be drained"
@@ -184,11 +194,17 @@ run_main run || fail "reboot_time: must exit 0"
     || fail "reboot_time: pending must hold the time of the reboot, not of the start"
 called "do_reboot $(( $(day 20003) + 480 ))" || fail "reboot_time: reboot must follow the upgrade"
 
-reset; touch "$STATE/pending-takaros"
-run_main run; called 'notify skipped' || fail "other_pending: an unfinished update must block a new one"
-called 'apt_run' && fail "other_pending: must not run apt"
+reset; mkdir "$STATE/lock"
+run_main run; called 'notify skipped' || fail "locked: a held lock must block a new run"
+called 'apt_run' && fail "locked: must not run apt"
+[[ -d $STATE/lock ]] || fail "locked: must not release a lock it does not hold"
 
-reset; TASKS_RC=1
+reset; NODES_OUT=${nodes_ok/k3s-master-52   <none>   True/k3s-master-52   true   True}
+run_main run; [[ -d $STATE/lock ]] && fail "skip_releases_lock: a skip must release the lock"
+reset; SIM_OUT='0 upgraded'
+run_main run; [[ -d $STATE/lock ]] && fail "nothing_releases_lock: nothing to do must release the lock"
+
+reset; TASKS_FAIL_NODE=patroklos
 run_main run; called 'notify skipped' || fail "tasks_unreadable: must report a skip"
 called 'apt_run' && fail "tasks_unreadable: must not run apt"
 
@@ -205,7 +221,7 @@ called 'silence expire' || fail "reboot_fails: the silence must expire"
 
 reset; mkdir "$STATE/silence-shypowder"
 run_main run && fail "silence_write_fails: must exit non-zero"
-called 'silence expire 0f00d-silence' || fail "silence_write_fails: must expire the silence by its ID"
+called 'silence expire silence-1' || fail "silence_write_fails: must expire the silence by its ID"
 called ' drain ' && fail "silence_write_fails: must not drain"
 
 reset; SIM_RC=100
@@ -227,7 +243,7 @@ reset; touch "$STATE/failed"; NODE=takaros
 run_main run --now; called 'apt_run' && fail "now_flag: --now must still respect the failed marker"
 
 # ---- after-boot ----
-pending() { echo "$1 k3s-worker-64 k3s-worker-66" >"$STATE/pending-$NODE"; echo 0f00d-silence >"$STATE/silence-$NODE"; }
+pending() { echo "$1 k3s-worker-64 k3s-worker-66" >"$STATE/pending-$NODE"; echo 0f00d-silence >"$STATE/silence-$NODE"; mkdir -p "$STATE/lock"; }
 
 reset
 run_main after-boot || fail "no_pending: must exit 0"
@@ -238,6 +254,7 @@ run_main after-boot || fail "happy_boot: must exit 0: $(cat "$work/out")"
 called 'uncordon k3s-worker-64' || fail "happy_boot: must uncordon k3s-worker-64"
 called 'uncordon k3s-worker-66' || fail "happy_boot: must uncordon k3s-worker-66"
 [[ -f $STATE/pending-shypowder ]] && fail "happy_boot: must remove the pending marker"
+[[ -d $STATE/lock ]] && fail "happy_boot: must release the lock"
 [[ -f $STATE/failed ]] && fail "happy_boot: must not fail"
 called 'notify' && fail "happy_boot: success must be quiet"
 called 'silence expire' && fail "happy_boot: the silence runs out on its own"
@@ -261,10 +278,23 @@ run_main after-boot && fail "uncordon_partial: must exit non-zero"
 called 'uncordon k3s-worker-66' || fail "uncordon_partial: must still uncordon k3s-worker-66"
 grep -q k3s-worker-64 "$work/mail" || fail "uncordon_partial: the report must name the cordoned node"
 [[ -f $STATE/pending-shypowder ]] || fail "uncordon_partial: must keep the pending marker while a node is cordoned"
+[[ -d $STATE/lock ]] || fail "uncordon_partial: must keep the lock while a node is cordoned"
+grep -q 'pending-shypowder' "$work/mail" || fail "uncordon_partial: the report must say which markers to remove"
+
+reset; pending "$NOW"; NOT_READY_UNTIL=$(( NOW + 1801 )); mkdir "$STATE/failed"
+run_main after-boot
+[[ -f $STATE/pending-shypowder ]] || fail "failed_unwritable: without a failed marker the pending marker must stay"
+[[ -d $STATE/lock ]] || fail "failed_unwritable: without a failed marker the lock must stay"
+
+reset; pending "$NOW"; RES='not json'
+run_main after-boot && fail "resources_unparsable: unreadable guest status must fail"
 
 reset; pending "$NOW"; ONBOOT_STOPPED=nick; guests_after_boot; CONFIG_FAIL=1041
 run_main after-boot && fail "config_unreadable: an unreadable guest config must fail"
 grep -q nick "$work/mail" || fail "config_unreadable: the report must name the guest"
+
+reset; pending "$NOW"; ONBOOT_STOPPED=nick; guests_after_boot; CONFIG_BAD=1041
+run_main after-boot && fail "config_unparsable: an unparsable guest config must fail"
 
 reset; pending "$NOW"; ONBOOT_STOPPED=tmpl; guests_after_boot
 run_main after-boot || fail "template_stopped: a stopped template is not a down guest"

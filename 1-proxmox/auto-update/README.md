@@ -5,11 +5,11 @@ Every night at 04:30 one Proxmox node installs all updates and reboots. The orde
 `pve-auto-update.timer` starts `pve-auto-update run` on every node. Only today's node does anything:
 
 1. It skips, and mails root, when an earlier run failed, the cluster is not quorate or a node is offline, no k3s master runs on another node, or a k3s node is not Ready or is cordoned.
-2. It waits while a vzdump backup runs, and skips if one still runs at 06:00. Backups run at 21:00 and 22:00, so this should not happen.
+2. It reads each node's active vzdump tasks, waits while a backup runs, and skips if one still runs at 06:00 or a node's task list cannot be read. Backups run at 21:00 and 22:00, so this should not happen.
 3. With nothing to upgrade it stops quietly.
 4. It adds a 75-minute Alertmanager silence for every alert except `Watchdog`, so the reboot does not ping Discord.
 5. It drains this node's k3s VMs with kured's settings. kubectl runs inside a k3s master VM on another node through the QEMU guest agent, so the node needs no kubeconfig.
-6. It runs `apt-get dist-upgrade`, keeping existing config files, and reboots.
+6. It runs `apt-get dist-upgrade`, keeping existing config files. It waits up to 90 minutes for any backup that started meanwhile, renews the silence and reboots.
 
 After the reboot `pve-auto-update-boot.service` runs `pve-auto-update after-boot`. On patroklos it first waits for TrueNAS iSCSI (`192.168.10.200:3260`) and fails if that takes more than 600 s, the k3s iSCSI timeout. It then waits up to 30 minutes for the node's k3s nodes to be Ready, uncordons them, and checks that every `onboot` guest is running.
 
@@ -37,11 +37,11 @@ journalctl -u pve-auto-update -u pve-auto-update-boot --since -2d
 ls /etc/pve/auto-update/
 ```
 
-`pending-<node>` exists between the reboot and the end of the boot check. `silence-<node>` holds the silence ID.
+`lock` is the cluster-wide update slot. A run takes it with `mkdir` before any change and gives it back when it skips, finds nothing to do, or the boot check ends. `pending-<node>` holds the reboot time and the node's k3s VMs. `silence-<node>` holds the silence ID; the run replaces the silence right before the reboot so it covers the whole outage.
 
 ## After a failure
 
-Read the mail or the journal, fix the cause, check that the node's k3s nodes are uncordoned, then `rm /etc/pve/auto-update/failed`.
+Read the mail or the journal and fix the cause. If the mail lists nodes that are still cordoned, or says it could not write `failed`, uncordon those nodes with `kubectl uncordon <node>` and remove `/etc/pve/auto-update/pending-<node>` and `rmdir /etc/pve/auto-update/lock`. Then `rm /etc/pve/auto-update/failed`.
 
 ## Run by hand
 
