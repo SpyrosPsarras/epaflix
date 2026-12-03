@@ -1900,7 +1900,7 @@ def test_main_proposes_an_index_debit_spread_on_a_dead_cat_rejection(offline):
     assert spread["ticker"] == "QQQ" and spread["legs"][0] == {"buy": 169.0, "sell": 160.55} and spread["type"] == "bear put debit spread"
     assert market["actions"]["dead_cat"] == "bear_put_spread"
     html = offline["_sent"][0][2]
-    assert "<b>Index debit spread</b>: QQQ buy the 169.0 put, sell the 160.55 put" in html
+    assert "QQQ: BEAR PUT SPREAD (index)" in html and "<td style='padding:0 14px 0 0;font-size:15px'><b>169</b></td><td style='padding:0 14px 0 0;font-size:15px'><b>160.55</b></td>" in html
 
 
 def test_dead_cat_setting_limits():
@@ -1924,7 +1924,7 @@ def test_main_proposes_tight_longs_on_a_bounce_inside_a_decline(offline):
     assert pull["action"] == "long" and pull["tight_long"] and pull["holding_days"] == 10
     row = next(c for c in result["candidates"] if c["strategy"] == "pullback")
     assert "tight long on a bounce inside a decline" in row["recommendation"] and "(10 sessions)" in row["recommendation"]
-    assert "<b>Index tight long</b>: QQQ buy at the next open" in offline["_sent"][0][2]
+    assert "QQQ: TIGHT LONG (index)" in offline["_sent"][0][2] and "next open" in offline["_sent"][0][2]
 
 
 def cooling_rows():
@@ -2421,8 +2421,9 @@ def test_main_follows_my_positions(offline, db, monkeypatch):
     pull = [c for c in result["candidates"] if c["ticker"] == "PULL" and c["action"] == "long"]
     assert all(c["position"]["reason"] == "already open" for c in pull)
     to, subject, html = offline["_sent"][-1]
-    assert "positions 3/10" in subject and "<b>My positions: 3 of 10 open</b>" in html
-    assert "NOPE bought" in html and "CHECK, no price data today" in html and "SQZ bought" in html
+    assert "positions 3/10" in subject and "My positions <span style='color:#666666;font-size:12px'>3 of 10 open" in html
+    assert "<td style='padding:4px 8px;border-top:1px solid #dddddd;font-size:13px'>NOPE</td>" in html
+    assert "<b>CHECK</b></td>" in html and "no price data today" in html and ">SQZ</td>" in html
 
 
 def _during_last_session(monkeypatch):
@@ -2626,8 +2627,10 @@ def test_etf_breakout_needs_accelerating_rotation(offline):
     assert {"ticker": "USO", "reason": "chart data is for another ticker"} in result["etf_setups"]["missing"]
     assert all(e["ticker"] != "USO" for e in result["data_errors"])
     assert "<td>ETF: Biotech</td>" in ss.email_html({**result, "settings": {**result["settings"], "compact_report": 0}})
-    assert "<td>XBI</td><td>breakout</td><td>long</td>" in ss.email_html(result) and "<li>XBI Biotech: " in ss.email_html(result)
-    assert "<td>ETF: Biotech</td>" in ss.email_html(result)
+    html = ss.email_html(result)
+    assert "XBI: LONG" in html and "breakout setup · ETF: Biotech" in html and ">XBI (Biotech)</td>" in html
+    xbi = next(r for r in result["etf_setups"]["rotation"] if r["ticker"] == "XBI")
+    assert set(xbi["levels"]) == {"close", "high_20", "low_20", "ema50", "ema200", "above_ema50", "above_ema200"}
     strict = ss.main(tickers="PULL", settings={"etf_min_acceleration": 0.5})
     assert all(c["ticker"] != "XBI" for c in strict["candidates"])
     off = ss.main(tickers="PULL", settings={"etf_setups": 0})
@@ -2734,7 +2737,7 @@ def test_rerun_after_an_email_failure_adds_no_duplicate_signals(offline, db, mon
     assert db.conn.execute(keys).fetchall() == before
     brk = {p["ticker"]: p for p in again["positions"]["items"]}["BRK"]
     assert brk["data_status"] == "pending" and brk["return"] is None
-    assert "BRK bought" in sent[-1][2] and "HOLD, N/A (N/A), close N/A" in sent[-1][2]
+    assert ">BRK</td>" in sent[-1][2] and "<b>HOLD</b></td>" in sent[-1][2] and ">N/A (N/A)</td>" in sent[-1][2]
 
 
 def test_database_write_error_still_emails_with_a_warning(offline, db, monkeypatch):
@@ -2807,7 +2810,8 @@ def test_recovery_watch_rejection_then_return_or_continuation():
     assert rejected["status"] == "rejected" and rejected["high"] == 249.5 and rejected["drawdown"] < -0.15
     r = rejected["rejection"]
     assert r["line"] == "EMA200" and r["low"] == 157.0 and r["high"] == round(max(x[1] for x in rows[-3:]), 2)
-    assert rejected["proposal"] is None and "CONTINUATION below 157" in ss.recovery_html(rejected)
+    assert rejected["proposal"] is None and "below 157 (the bounce low) the decline continues" in ss.recovery_html(rejected)
+    assert "Recovery watch QQQ: WATCHING" in ss.recovery_html(rejected)
 
     up = make_bars(rows + [(200.0, 212.0, 199.0, 210.0, 2_000_000)], "QQQ")
     back = ss.recovery_watch(up, up.dates[-1], CFG)
@@ -2817,8 +2821,9 @@ def test_recovery_watch_rejection_then_return_or_continuation():
     assert p["expiry_after"] == (up.dates[-1] + timedelta(days=182)).isoformat()
     assert p["exit_by"] == (up.dates[-1] + timedelta(days=152)).isoformat()
     html = ss.recovery_html(back)
-    assert "Recovery watch: QQQ RETURN" in html and "PROPOSED: bull call debit spread on QQQ, buy the 210 call, sell the 241.5" in html
-    assert "1%-2% of the budget, at most 3 open" in html and "Backtest since 1999" in html
+    assert "Recovery watch QQQ: LONG" in html and "bull call spread" in html
+    assert "<td style='padding:0 14px 0 0;font-size:15px'><b>210</b></td><td style='padding:0 14px 0 0;font-size:15px'><b>241.5</b></td>" in html and "<td style='padding:0 14px 0 0;font-size:15px'><b>1%-2%</b></td><td style='padding:0 14px 0 0;font-size:15px'><b>3</b></td>" in html
+    assert "Backtest since 1999" in html and "Backtest" not in ss.recovery_html(back, stats=False)
 
     later = make_bars(rows + [(200.0, 212.0, 199.0, 210.0, 2_000_000), (210.0, 211.0, 207.0, 209.0, 1_000_000)], "QQQ")
     seen = ss.recovery_watch(later, later.dates[-1], CFG)
@@ -2828,11 +2833,12 @@ def test_recovery_watch_rejection_then_return_or_continuation():
     down = make_bars(rows + [(180.0, 181.0, 150.0, 151.0, 2_000_000)], "QQQ")
     cont = ss.recovery_watch(down, down.dates[-1], CFG)
     assert cont["status"] == "continuation" and cont["today"] and cont["proposal"] is None
-    assert "CONTINUATION on" in ss.recovery_html(cont) and "Alert only" in ss.recovery_html(cont)
+    assert "Recovery watch QQQ: NO TRADE" in ss.recovery_html(cont) and "the decline goes on. No trade" in ss.recovery_html(cont)
 
     flat = make_bars(rows + [(186.0, 187.0, 185.0, 186.0, 1_000_000)] * 41, "QQQ")
     assert ss.recovery_watch(flat, flat.dates[-1], CFG)["status"] == "armed"  # the window ended: waiting for the next rejection
-    assert "Waiting for a bounce rejected" in ss.recovery_html(ss.recovery_watch(flat, flat.dates[-1], CFG))
+    assert "Recovery watch QQQ: WAITING" in ss.recovery_html(ss.recovery_watch(flat, flat.dates[-1], CFG))
+    assert "ARMED" not in ss.recovery_html(ss.recovery_watch(flat, flat.dates[-1], CFG))
 
 
 def test_recovery_watch_only_in_a_deep_decline():
@@ -2845,8 +2851,8 @@ def test_recovery_watch_only_in_a_deep_decline():
         ss.settings_with_defaults({"recovery_drawdown": 1})
     x = ss.recovery_watch(bars, bars.dates[-1], CFG)
     result = {**email_result([]), "settings": {"compact_report": 1}, "recovery_watch": x}
-    assert "Recovery watch: QQQ REJECTED" in ss.email_html(result)
-    assert "Recovery watch: QQQ REJECTED" in ss.email_html({**result, "settings": {"compact_report": 0}})
+    assert "Recovery watch QQQ: WATCHING" in ss.email_html(result)
+    assert "Recovery watch QQQ: WATCHING" in ss.email_html({**result, "settings": {"compact_report": 0}})
 
 
 def test_macro_alerts_only_past_their_levels():
@@ -2872,18 +2878,23 @@ def test_compact_email_is_the_default(offline):
     result = ss.main(tickers="PULL,RALY", email="trader@example.com")
     html = offline["_sent"][-1][2]
     assert result["settings"]["compact_report"] == 1 and "PROPOSED LONG" not in html
-    assert "<b>Proposed</b>: 1 of 2 setups, best first.</p><p><b>Top pick PULL</b>: pullback in an uptrend" in html
-    assert ("<tr><td>1</td><td>PULL</td><td>pullback</td><td>long</td><td>10%</td><td>83</td><td>237.81</td><td>170.25</td>"
-            "<td>245.5</td><td>0.11</td><td>30 sessions</td><td>2026-04-13</td><td>buy next open</td>") in html
-    assert "<tr><td>2</td><td>RALY</td><td>rally_rejection</td>" in html and "<td>watch</td>" in html
+    assert "Proposals <span style='color:#666666;font-size:12px'>1 of 2 setups, best first" in html
+    assert "1. PULL: LONG · top pick</b> <span style='color:#555555;font-size:13px'>pullback setup · Software · score 83" in html
+    assert ">Entry</td>" in html and "".join(f"<td style='padding:0 14px 0 0;font-size:15px'><b>{v}</b></td>" for v in ("237.81", "170.25", "245.5", "0.11", "30 sessions",
+                                                                         "2026-04-13", "10%")) in html
+    assert "<b>Why:</b> pullback in an uptrend" in html and "the stop or the target" in html
+    assert "<b>Watch only</b>" in html and f"<td style='padding:4px 8px;border-top:1px solid #dddddd;font-size:13px'>RALY</td><td style='padding:4px 8px;border-top:1px solid #dddddd;font-size:13px'>rally rejected</td><td style='padding:4px 8px;border-top:1px solid #dddddd;font-size:13px'>against the bullish market</td>" in html
     assert "backtest" not in html.split("Extreme move")[0]
     assert result["extreme_move"]["change"] == 0.045 and "Extreme move: QQQ +4.5% today" in html
     assert result["recovery_watch"] is None and "Recovery watch" not in html
-    assert "<b>Alerts</b>" in html and "VIX futures 24.0: +34% in 5 sessions. In 2020-2026" in html and "in 5 sessions" in html
+    assert "Alerts <span style='color:#666666;font-size:12px'>only moves larger than usual" in html and "VIX futures 24.0: +34% in 5 sessions. In 2020-2026" in html and "in 5 sessions" in html
     assert "Rotation, fastest accelerating ETFs" in html or not [r for r in result["etf_setups"]["rotation"] if r["acceleration"] > 0]
     assert "Market backdrop" not in html and "Correlation of daily returns" not in html
     long_html = ss.email_html({**result, "settings": {**result["settings"], "compact_report": 0}})
     assert "<table" in long_html and "Market backdrop" in long_html
+
+
+TD_ = "<td style='padding:4px 8px;border-top:1px solid #dddddd;font-size:13px'>"
 
 
 def test_compact_email_with_positions_and_nothing_proposed():
@@ -2893,10 +2904,14 @@ def test_compact_email_with_positions_and_nothing_proposed():
                               "time_exit": "2026-04-13", "industry": None, "warnings": ["earnings in 5 days"]}],
               "backdrop": {"alerts": []}}
     html = ss.email_html(result)
-    assert "<b>Proposed</b>: none today (1 setups, all watch only).</p><table" in html and "Top pick" not in html
-    assert "<td>watch</td><td>-</td><td>earnings in 5 days</td></tr>" in html
-    assert html.index("GONE bought") < html.index("FULL bought")  # to check first
-    assert "Alerts: none" in html and "Extreme move" not in html
+    assert "none today, 1 setups to watch only" in html and "top pick" not in html
+    assert ">143.7</td>" + TD_ + "earnings in 5 days</td></tr>" in html
+    assert html.index(TD_ + "GONE</td>") < html.index(TD_ + "FULL</td>")  # to check first
+    assert TD_ + "FULL</td>" + "<td style='padding:4px 8px;border-top:1px solid #dddddd;font-size:13px;background:#e8f5e9;" \
+        "color:#1b5e20'><b>HOLD</b></td>" in html
+    assert TD_ + "+3.0% (+0.75R)</td>" + TD_ + "96</td>" + TD_ + "108</td>" + TD_ + "24 of 30</td>" + TD_ + \
+        "closed below its EMA50 (101.00)</td>" in html
+    assert "Alerts <span style='color:#666666;font-size:12px'>none today" in html and "Extreme move" not in html
     assert "None recorded" not in ss.email_html({**email_result([]), "settings": {"compact_report": 1}})
 
 
@@ -2911,7 +2926,7 @@ def test_unscored_setups_show_na_instead_of_a_zero_score():
            "put_spread": {"legs": [{"buy": 87.62, "sell": 83.24}], "expiry_after": "2026-12-14", "take_profit": 0.5,
                           "exit_by": "2026-12-07", "sessions": 5}}
     compact = ss.proposals_html([row])
-    assert "<td>bear put spread</td><td>spread, small</td><td>n/a</td>" in compact
+    assert "1. PDD: BEAR PUT SPREAD · top pick" in compact and "dead cat bounce setup · Retail · score n/a" in compact
     long_html = ss.email_html({**email_result(None), "settings": {"compact_report": 0}, "candidates": [row]})
     assert "<td>bear_put_spread</td><td>-</td><td>n/a</td>" in long_html
 
@@ -2935,13 +2950,66 @@ def test_compact_proposals_spread_row_notes_and_advice_without_backtest():
              "alternatives": ["V"], "position": {"size": 0.1, "slot": 1, "reason": None,
                                                   "overlap": [{"ticker": "AXP", "correlation": 0.83}]}, "recommendation": "MA"}]
     html = ss.proposals_html(rows)
-    assert ("<b>Top pick AVGO</b>: rally rejected at resistance in a downtrend in a correction; caps the loss; market deep in "
-            "the decline.</p>") in html
-    assert ("<td>bear put spread</td><td>spread, small</td><td>61</td><td>301.08</td><td>320.5</td><td>270</td><td>1.6</td>"
-            "<td>5 sessions</td><td>2026-12-01</td><td>buy 301.08 put, sell 286.03 put, expiry after 2026-12-08, take profit "
-            "50% of width</td><td>Semiconductors</td><td>-</td>") in html
-    assert "<td>same exposure as AXP (0.83); alternatives V</td>" in html
+    assert ("<b>Why:</b> rally rejected at resistance in a downtrend in a correction; caps the loss; market deep in the "
+            "decline</div>") in html
+    assert "".join(f"<td style='padding:0 14px 0 0;font-size:15px'><b>{v}</b></td>" for v in ("301.08", "286.03", "2026-12-08", "50% of width", "2026-12-01", "5 sessions",
+                                               "small")) in html
+    assert "Stock 301.08: the idea fails above 320.5, the move aims at 270" in html
+    assert html.index("1. AVGO: BEAR PUT SPREAD · top pick") < html.index("2. MA: LONG</b>")
+    assert html.count("border-left:6px solid #b71c1c") == 1 and html.count("border-left:6px solid #1b5e20") == 1
+    assert "<b>Note:</b> same exposure as AXP (0.83); alternatives V" in html
     advice = ("SWITCH today from bounce to falling. Decline, still falling: SHORT setups as bear put debit spreads only. In the "
               "backtest the short-dated spreads lost about 0.06-0.13 of the debit per trade here (48% won). Keep each spread small.")
     assert ss._without_backtest(advice) == ("SWITCH today from bounce to falling. Decline, still falling: SHORT setups as bear put "
                                             "debit spreads only. Keep each spread small.")
+
+
+def rot(ticker, name, rs5, rs10, rs20, rs63, **levels):
+    return {"ticker": ticker, "name": name, "rs5": rs5, "rs10": rs10, "rs20": rs20, "rs63": rs63,
+            "acceleration": round(rs10 - rs63 * 10 / 63, 4), "levels": levels or None}
+
+
+def test_rotation_block_explains_levels_and_the_kind_of_flow():
+    up = {"close": 100.0, "high_20": 104.0, "low_20": 95.0, "ema50": 99.0, "ema200": 97.0, "above_ema50": True,
+          "above_ema200": True}
+    rotation = [rot("XBI", "Biotech", 0.02, 0.12, 0.08, 0.03, **up), rot("IBB", "Biotech", 0.01, 0.08, 0.07, 0.09, **up),
+                rot("ARKK", "Innovation", -0.01, 0.05, -0.05, -0.07, **{**up, "above_ema50": False}),
+                rot("CIBR", "Cybersecurity", 0.05, 0.10, 0.07, 0.12, **up), rot("XLE", "Energy", 0.0, -0.01, 0.0, 0.05)]
+    assert [r["ticker"] for r in ss.rotation_top(rotation)] == ["XBI", "ARKK", "CIBR"]  # one per theme
+    assert ss.rotation_reading(rotation[0]).startswith("leader speeding up")
+    assert ss.rotation_reading(rotation[2]) == ("turning: behind SPY over 3 months, ahead over the last 2 weeks (new money "
+                                                "coming in); cooled this week")
+    assert ss.rotation_reading(rotation[4]) == "still behind SPY, but losing less than before"
+    html = ss.rotation_html(rotation)
+    assert "<b>Reading:</b> Money is moving into growth and speculative areas" in html
+    row = "".join(TD_ + v + "</td>" for v in ("XBI (Biotech)", "+2.0% / +12.0% / +8.0% / +3.0%", "+11.5%", "100", "104", "95",
+                                             "above EMA50 and EMA200"))
+    assert row in html and TD_ + "below EMA200, above EMA50" not in html and "above EMA200, below EMA50" in html
+    assert "Breaks out above: the 20-day high" in html and "closed above" not in html
+    assert TD_ + "104 (closed above)</td>" in ss.rotation_html([{**rotation[0], "levels": {**up, "close": 105.0}}])
+    mixed = [rot("XLP", "Consumer staples", 0.01, 0.03, 0.04, 0.05), rot("XLE", "Energy", 0.0, 0.04, 0.0, 0.01),
+             rot("SMH", "Semiconductors", 0.0, 0.02, 0.0, 0.0)]
+    html = ss.rotation_html(mixed)
+    assert "Mixed: no single kind of sector leads" in html and TD_ + "N/A</td>" in html
+    assert "Money is moving to defensive" in ss.rotation_html([mixed[0], rot("GLD", "Gold", 0.0, 0.03, 0.0, 0.0)])
+    assert ss.rotation_html([rotation[4]]) == "" and ss.rotation_html(None) == ""
+    bars = make_bars(uptrend(260, 100, 0.2))
+    lv = ss.etf_levels(bars)
+    assert lv["high_20"] == round(max(bars.high[-21:-1]), 2) and lv["low_20"] == round(min(bars.low[-20:]), 2)
+    assert lv["above_ema50"] and lv["above_ema200"] and lv["close"] == round(bars.close[-1], 2)
+
+
+def test_readable_market_line_and_watch_reasons():
+    html = ss.market_html({"regime": "neutral", "long_setups": "watch", "phase": {"phase": "bounce", "decline": "correction"},
+                           "benchmark": {"ticker": "QQQ", "close": 666.26, "vs_sma200": -0.027, "change_20d": -0.028}})
+    assert ("Market NEUTRAL</b> · phase: bounce in a correction · QQQ 666.26 (-2.7% vs its 200-day average, -2.8% in 20 days) "
+            "· new long trades: no, watch only") in html
+    row = lambda rec, strategy="pullback": {"recommendation": rec, "strategy": strategy}
+    assert ss._watch_reason(row("ABT: WATCH ONLY, market neutral pullback (second choice). Why: x.")) == "market neutral"
+    assert ss._watch_reason(row("R: WATCH ONLY, against the bullish market rally_rejection (x). Why: y", "rally_rejection")) == \
+        "against the bullish market"
+    assert ss._watch_reason(row("R: WATCH ONLY rally_rejection (x). Why: y", "rally_rejection")) == "not in favour in this market"
+    assert ss._sessions_left(full_status(momentum_hold=True)) == "trend hold"
+    assert ss._sessions_left(full_status(advice="sell")) == "-" and ss._sessions_left(full_status(holding_days=None)) == "-"
+    assert ss._position_note(full_status(flags=[])) == "-"
+    assert ss._position_note(full_status(momentum_hold=True, flags=[])).startswith("momentum hold: the trend is up")
