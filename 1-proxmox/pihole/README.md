@@ -1,8 +1,16 @@
-`dnsmasq.d/` tracks the live `/etc/dnsmasq.d/` on CT 1030 (pihole.epaflix.com): copy the files there and run `systemctl restart pihole-FTL` to apply (about two seconds without LAN DNS).
+Git holds every Pi-hole's host files:
+
+- `dnsmasq.d/` for `/etc/dnsmasq.d/`, the LAN records;
+- `unbound.conf.d/` for `/etc/unbound/unbound.conf.d/`, the Unbound setup and the `no-aaaa-leak.conf` local-zones;
+- `pihole-config.txt` for the `pihole.toml` settings that must be the same everywhere.
+
+Apply them after a merge with `bash 1-proxmox/pihole/push.sh`. It copies the files to each Pi-hole, applies the settings with `pihole-FTL --config`, restarts Unbound and `pihole-FTL`, and checks that `takaros.epaflix.lan` resolves. It goes one Pi-hole at a time, replicas first, and stops at the first one that fails, so the others keep answering. Name SSH aliases to push to only some, for example `push.sh pihole-takaros`. `bash 1-proxmox/pihole/push.test.sh` checks it offline.
+
+Change those settings only here, never in the Pi-hole UI. Change blocklists, groups, allow and deny rules and clients only in the UI of the primary, `https://192.168.10.32/admin`. Upgrade Pi-hole by hand on all four the same day, replicas first.
 
 `pihole reloaddns` only flushes the cache: dnsmasq reads `address=` lines at startup, not on reload. `pihole restartdns` on v6.4.2 fails silently (`utils.sh: FTL_PID_FILE: readonly variable`). Check that it took with `ps -o lstart= -C pihole-FTL` and `dig +short @127.0.0.1 <name>`.
 
-`unbound-no-aaaa-leak.conf` lists the `local-zone` lines of the live `/etc/unbound/unbound.conf.d/no-aaaa-leak.conf`. The live file also carries the rationale comments; add lines there rather than copying this file over it. Apply with `unbound-checkconf /etc/unbound/unbound.conf && unbound-control reload`. Add the local-zone together with the dnsmasq line: a static zone without the dnsmasq `address=` answers NXDOMAIN for A as well.
+Add a name's `local-zone` in `unbound.conf.d/no-aaaa-leak.conf` together with its dnsmasq line: a static zone without the dnsmasq `address=` answers NXDOMAIN for A as well.
 
 Keep LAN records in `dnsmasq.d/`, not in the Pi-hole API (`dns.hosts`, `misc.dnsmasq_lines` in `/etc/pihole/pihole.toml`): API entries are not in git, and a `dns.hosts` record silently overrides a tracked `address=` line.
 

@@ -1,0 +1,7 @@
+# Pi-hole settings that must match on every Pi-hole. push.sh runs
+# `pihole-FTL --config <key> <value>` for each line. Change them here, never in the UI.
+dns.upstreams ["127.0.0.1#5335"]
+dns.domain.name lan
+dns.listeningMode LOCAL
+dns.rateLimit.count 1000
+dns.rateLimit.interval 60
