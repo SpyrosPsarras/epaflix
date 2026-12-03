@@ -7,7 +7,7 @@ import homelable as hl
 import topology as tp
 
 HOSTS = {"takaros": "root@192.168.10.10", "k3s-worker-61": "ubuntu@192.168.10.61",
-         "pihole": "root@192.168.10.30", "truenas": "truenas_admin@192.168.10.200"}
+         "pihole": "root@192.168.10.32", "truenas": "truenas_admin@192.168.10.200"}
 
 
 def fresh_items():
@@ -41,7 +41,7 @@ class Homelable(unittest.TestCase):
         got = hl.ips(HOSTS, scans)
         self.assertEqual(got["hw/takaros"], "192.168.10.10")
         self.assertEqual(got["vm/k3s-worker-61"], "192.168.10.61")
-        self.assertEqual(got["lxc/pihole"], "192.168.10.30")
+        self.assertEqual(got["lxc/pihole"], "192.168.10.32")
         self.assertEqual(got["vm/truenas"], "192.168.10.200")
         self.assertEqual(got["lxc/static"], "192.168.10.77")
         self.assertEqual(got["vm/cloud"], "192.168.10.79")

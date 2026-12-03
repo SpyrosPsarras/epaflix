@@ -1665,3 +1665,15 @@ spec:
           annotations:
             summary: "Mosquitto 192.168.10.117:1883 is not answering"
             description: "The blackbox TCP probe has not reached Mosquitto for 5 minutes. Home Assistant gets no local Tibber Pulse data, and Tibber gets no Pulse data through the bridge, so the Tibber app and the e-Golf smart charging lose it too. Check kubectl -n home-assistant logs deploy/mosquitto. To hand the Pulse back to Tibber, follow the rollback in 2-k3s/36.home-assistant/README.md."
+
+    - name: pihole
+      rules:
+        - alert: PiholeDnsProbeFailed
+          expr: probe_success{job="pihole-dns-probe"} == 0
+          for: 15m
+          labels:
+            severity: '{{ if eq $labels.instance "192.168.10.30" }}critical{{ else }}warning{{ end }}'
+            component: dns
+          annotations:
+            summary: "Pi-hole {{ $labels.instance }} fails DNS probe {{ $labels.target }}"
+            description: "The blackbox DNS probe {{ $labels.target }} against {{ $labels.instance }} has failed for 15 minutes. If this is 192.168.10.30, LAN DNS is down: check keepalived on the four Pi-hole CTs (ip -4 addr show eth0, journalctl -u keepalived). Otherwise one Pi-hole is out and the rest carry DNS: check pihole-FTL and unbound on that CT and /usr/local/sbin/pihole-check-dns. Runbook: 1-proxmox/pihole/README.md."

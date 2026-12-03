@@ -3478,3 +3478,47 @@ tests:
         exp_samples:
           - labels: '{}'
             value: 1
+
+  # A replica Pi-hole that stops answering is a warning after 15m, longer
+  # than a Proxmox node reboot in the nightly update rotation.
+  - interval: 1m
+    input_series:
+      - series: 'probe_success{job="pihole-dns-probe",target="pihole-33-lan",instance="192.168.10.33"}'
+        values: "0x20"
+      - series: 'probe_success{job="pihole-dns-probe",target="pihole-32-lan",instance="192.168.10.32"}'
+        values: "1x20"
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: PiholeDnsProbeFailed
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: PiholeDnsProbeFailed
+        exp_alerts:
+          - exp_labels:
+              job: pihole-dns-probe
+              target: pihole-33-lan
+              instance: 192.168.10.33
+              severity: warning
+              component: dns
+            exp_annotations:
+              summary: "Pi-hole 192.168.10.33 fails DNS probe pihole-33-lan"
+              description: "The blackbox DNS probe pihole-33-lan against 192.168.10.33 has failed for 15 minutes. If this is 192.168.10.30, LAN DNS is down: check keepalived on the four Pi-hole CTs (ip -4 addr show eth0, journalctl -u keepalived). Otherwise one Pi-hole is out and the rest carry DNS: check pihole-FTL and unbound on that CT and /usr/local/sbin/pihole-check-dns. Runbook: 1-proxmox/pihole/README.md."
+
+  # The shared address failing is critical.
+  - interval: 1m
+    input_series:
+      - series: 'probe_success{job="pihole-dns-probe",target="pihole-30-public",instance="192.168.10.30"}'
+        values: "0x20"
+    alert_rule_test:
+      - eval_time: 16m
+        alertname: PiholeDnsProbeFailed
+        exp_alerts:
+          - exp_labels:
+              job: pihole-dns-probe
+              target: pihole-30-public
+              instance: 192.168.10.30
+              severity: critical
+              component: dns
+            exp_annotations:
+              summary: "Pi-hole 192.168.10.30 fails DNS probe pihole-30-public"
+              description: "The blackbox DNS probe pihole-30-public against 192.168.10.30 has failed for 15 minutes. If this is 192.168.10.30, LAN DNS is down: check keepalived on the four Pi-hole CTs (ip -4 addr show eth0, journalctl -u keepalived). Otherwise one Pi-hole is out and the rest carry DNS: check pihole-FTL and unbound on that CT and /usr/local/sbin/pihole-check-dns. Runbook: 1-proxmox/pihole/README.md."
