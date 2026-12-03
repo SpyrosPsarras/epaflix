@@ -12,7 +12,7 @@ for home in "$login" "$HOME"; do
   mkdir -p "$home/.ssh"
   chmod 0700 "$home/.ssh"
   cat >"$home/.ssh/config" <<EOF
-Include /scripts/homelab-ssh.conf
+Include /run/t3-ssh-inventory/homelab-ssh.conf
 
 Host github.com
   HostName github.com

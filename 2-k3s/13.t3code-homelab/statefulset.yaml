@@ -156,6 +156,9 @@ spec:
             - name: scripts
               mountPath: /scripts
               readOnly: true
+            - name: ssh-inventory
+              mountPath: /run/t3-ssh-inventory
+              readOnly: true
             - name: t3-build-kubeconfig
               mountPath: /run/t3-build
               readOnly: true
@@ -216,6 +219,9 @@ spec:
               readOnly: true
             - name: scripts
               mountPath: /scripts
+              readOnly: true
+            - name: ssh-inventory
+              mountPath: /run/t3-ssh-inventory
               readOnly: true
             - name: t3-build-kubeconfig
               mountPath: /run/t3-build
@@ -375,6 +381,9 @@ spec:
                   name: t3code-scripts
               - configMap:
                   name: t3code-homelab-ssh
+        - name: ssh-inventory
+          configMap:
+            name: t3code-homelab-ssh-inventory
         # Optional: the pod starts before the owner runs 29.t3-build/tools/build-kubeconfig.py.
         - name: t3-build-kubeconfig
           secret:
