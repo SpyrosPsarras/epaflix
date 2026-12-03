@@ -928,12 +928,14 @@ spec:
               FAIL lines in the Job log:
               aaaa/<name> means the name's dnsmasq `address=` target is a LAN IP, no guard
               covers it any more (the Unbound local-zone in
-              /etc/unbound/unbound.conf.d/no-aaaa-leak.conf on the Pi-hole LXC 1030 was
+              /etc/unbound/unbound.conf.d/no-aaaa-leak.conf on a Pi-hole was
               removed, or its exact DNS-only Cloudflare record was deleted), and the
               proxied wildcard's synthesized AAAA now answers LAN AAAA queries for it.
               guard/<name> is the same no-guard case, caught before the AAAA probes run.
               records/read means the SSH reach failed and NOTHING was verified — an
-              unverifiable tripwire is not a clean one (#725 shape). ipv6/* means a host
+              unverifiable tripwire is not a clean one (#725 shape). drift/<ip> means that
+              Pi-hole's records or local-zones differ from the first one; run
+              1-proxmox/pihole/push.sh. ipv6/* means a host
               grew a global v6 address or route, the #882 trigger: while that is true,
               every unguarded name is leaking live, not latent. The guard policy and the
               fix recipe live in 1-proxmox/pihole/aaaa-tripwire.sh and
@@ -1663,3 +1665,15 @@ spec:
           annotations:
             summary: "Mosquitto 192.168.10.117:1883 is not answering"
             description: "The blackbox TCP probe has not reached Mosquitto for 5 minutes. Home Assistant gets no local Tibber Pulse data, and Tibber gets no Pulse data through the bridge, so the Tibber app and the e-Golf smart charging lose it too. Check kubectl -n home-assistant logs deploy/mosquitto. To hand the Pulse back to Tibber, follow the rollback in 2-k3s/36.home-assistant/README.md."
+
+    - name: pihole
+      rules:
+        - alert: PiholeDnsProbeFailed
+          expr: probe_success{job="pihole-dns-probe"} == 0
+          for: 15m
+          labels:
+            severity: '{{ if eq $labels.instance "192.168.10.30" }}critical{{ else }}warning{{ end }}'
+            component: dns
+          annotations:
+            summary: "Pi-hole {{ $labels.instance }} fails DNS probe {{ $labels.target }}"
+            description: "The blackbox DNS probe {{ $labels.target }} against {{ $labels.instance }} has failed for 15 minutes. If this is 192.168.10.30, LAN DNS is down: check keepalived on the four Pi-hole CTs (ip -4 addr show eth0, journalctl -u keepalived). Otherwise one Pi-hole is out and the rest carry DNS: check pihole-FTL and unbound on that CT and /usr/local/sbin/pihole-check-dns. Runbook: 1-proxmox/pihole/README.md."

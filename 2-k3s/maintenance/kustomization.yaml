@@ -26,6 +26,7 @@ resources:
   - ntfy-canary-check-cronjob.yaml
   - star-gr-download-cronjob.yaml
   - seadexarr-cronjob.yaml
+  - nebula-sync-cronjob.yaml
 
 configMapGenerator:
   - name: aaaa-tripwire-script

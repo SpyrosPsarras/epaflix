@@ -40,6 +40,33 @@ config:
       tcp:
         preferred_ip_protocol: ip4
         ip_protocol_fallback: false
+    # Pi-hole answers a LAN record from dnsmasq.d.
+    dns_lan:
+      prober: dns
+      timeout: 5s
+      dns:
+        query_name: takaros.epaflix.lan
+        query_type: A
+        transport_protocol: udp
+        preferred_ip_protocol: ip4
+        ip_protocol_fallback: false
+        valid_rcodes: [NOERROR]
+        validate_answer_rrs:
+          fail_if_none_matches_regexp: ['.*\t192\.168\.10\.10$']
+    # Pi-hole resolves a public name through Unbound.
+    dns_public:
+      prober: dns
+      timeout: 5s
+      dns:
+        query_name: cloudflare.com
+        query_type: A
+        transport_protocol: udp
+        preferred_ip_protocol: ip4
+        ip_protocol_fallback: false
+        valid_rcodes: [NOERROR]
+        validate_answer_rrs:
+          fail_if_none_matches_regexp: ['.*\tIN\tA\t.*']
+          fail_if_matches_regexp: ['.*\tIN\tA\t0\.0\.0\.0$']
 
 serviceMonitor:
   enabled: true
@@ -76,6 +103,11 @@ serviceMonitor:
         action: replace
         targetLabel: job
         replacement: immich-probe
+      - sourceLabels: [__param_target]
+        regex: '192\.168\.10\.(30|32|33|34|35)'
+        action: replace
+        targetLabel: job
+        replacement: pihole-dns-probe
   targets:
     - name: takaros
       url: https://192.168.10.10:8006
@@ -124,3 +156,33 @@ serviceMonitor:
     - name: vaultwarden
       url: https://vaultwarden.epaflix.com/alive
       module: http_2xx_verified
+    - name: pihole-30-lan
+      url: 192.168.10.30
+      module: dns_lan
+    - name: pihole-30-public
+      url: 192.168.10.30
+      module: dns_public
+    - name: pihole-32-lan
+      url: 192.168.10.32
+      module: dns_lan
+    - name: pihole-32-public
+      url: 192.168.10.32
+      module: dns_public
+    - name: pihole-33-lan
+      url: 192.168.10.33
+      module: dns_lan
+    - name: pihole-33-public
+      url: 192.168.10.33
+      module: dns_public
+    - name: pihole-34-lan
+      url: 192.168.10.34
+      module: dns_lan
+    - name: pihole-34-public
+      url: 192.168.10.34
+      module: dns_public
+    - name: pihole-35-lan
+      url: 192.168.10.35
+      module: dns_lan
+    - name: pihole-35-public
+      url: 192.168.10.35
+      module: dns_public
