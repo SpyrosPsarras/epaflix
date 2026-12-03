@@ -3356,31 +3356,44 @@ def recovery_watch(bars, as_of, cfg):
     return out
 
 
-def recovery_html(x):
+RECOVERY_LABELS = {  # status: (label, in plain words)
+    "armed": ("WAITING", "no trade yet"),
+    "rejected": ("WATCHING", "the bounce was rejected at the 200-day line"),
+    "return": ("LONG", "bull call spread"),
+    "continuation": ("NO TRADE", "the decline continues"),
+}
+
+
+def recovery_html(x, stats=True):
+    """The recovery watch for the reader; `stats` adds the backtest line (the long email)."""
     lines_ = ", ".join(f"{k} {x[k]:g}" for k in ("EMA200", "SMA200") if x.get(k) is not None)
-    head = (f"<p><b>Recovery watch: {escape(x['ticker'])} {x['status'].upper()}</b> ({x['close']:g}, {x['drawdown']:+.1%} from "
-            f"the 252-day high {x['high']:g} of {x['high_date']})</p>")
-    r, items = x.get("rejection"), []
+    label, words = RECOVERY_LABELS[x["status"]]
+    color = {"armed": GREY, "rejected": AMBER, "return": GREEN, "continuation": RED}[x["status"]]
+    where = (f"{x['ticker']} {x['close']:g} is {-x['drawdown']:.1%} below its 1-year high {x['high']:g} "
+             f"({x['high_date']})")
+    r, items, cells = x.get("rejection"), [where], []
     if x["status"] == "armed":
-        items.append(f"Waiting for a bounce rejected at the 200-day line ({lines_}); then a close above the rejection's 3-day "
-                     f"high and both lines is RETURN, a close below the bounce low CONTINUATION.")
+        items.append(f"Next step: a bounce rejected at the 200-day line ({lines_}). After it, a close above the rejection's "
+                     f"3-day high and both lines is the LONG signal; a close below the bounce low means the decline continues")
     else:
-        items.append(f"Dead cat rejected at the {r['line']} {r['level']:g} on {r['date']}: RETURN above {r['high']:g} and the "
-                     f"200-day lines ({lines_}), CONTINUATION below {r['low']:g} (the bounce low), watched until {r['until']}.")
+        items.append(f"Rejected at the {r['line']} {r['level']:g} on {r['date']}. LONG signal on a close above {r['high']:g} and "
+                     f"both lines ({lines_}); below {r['low']:g} (the bounce low) the decline continues. Watched until "
+                     f"{r['until']}")
     if x["status"] == "return":
-        if x["proposal"]:
-            p = x["proposal"]
-            items.append(f"PROPOSED: bull call debit spread on {x['ticker']}, buy the {p['buy']:g} call, sell the {p['sell']:g} "
-                         f"call, expiry after {p['expiry_after']}, take profit at {p['take_profit']:.0%} of the width, else close "
-                         f"by {p['exit_by']}; {p['size'][0]:.0%}-{p['size'][1]:.0%} of the budget, at most {p['max_open']} open; "
-                         f"the most you can lose is the debit.")
+        p = x["proposal"]
+        if p:
+            cells = [("Buy call", f"{p['buy']:g}"), ("Sell call", f"{p['sell']:g}"), ("Expiry after", p["expiry_after"]),
+                     ("Take profit", f"{p['take_profit']:.0%} of width"), ("Close by", p["exit_by"]),
+                     ("Size", f"{p['size'][0]:.0%}-{p['size'][1]:.0%}"), ("Max open", p["max_open"])]
+            items.append("Plan: bull call debit spread; the most you can lose is the debit")
         else:
-            items.append(f"RETURN on {x['outcome_date']}: the proposal was for that day; no new entry later.")
-        items.append(x["stats"] + ".")
+            items.append(f"The LONG signal was on {x['outcome_date']}; no new entry later")
+        if stats:
+            items.append(x["stats"])
     elif x["status"] == "continuation":
-        items.append(f"CONTINUATION on {x['outcome_date']}: the decline goes on. Alert only: put spreads after this break "
-                     f"lost in the backtest.")
-    return head + "<ul>" + "".join(f"<li>{escape(t)}</li>" for t in items) + "</ul>"
+        items.append(f"Closed below the bounce low on {x['outcome_date']}: the decline goes on. No trade"
+                     + (" (put spreads after this break lost in the backtest)" if stats else ""))
+    return _card(f"Recovery watch {x['ticker']}: {label}", color, cells, [escape(t + ".") for t in items], words)
 
 
 # Market alerts: shown only when a move is about as large as the top 5% of daily or 5-session moves in 2020-2026.
@@ -3460,11 +3473,13 @@ def _without_backtest(text):
     return " ".join(s for s in re.split(r"(?<=\.)\s+", text or "") if "backtest" not in s)
 
 
-def _why(row):
+def _why(row, clauses=3):
+    """The reason of the setup, without backtest numbers, at most `clauses` parts."""
     text = row.get("recommendation") or ""
     why = text.split(" Why: ", 1)[1].split(". Plan: ", 1)[0] if " Why: " in text else ""
     why = why.replace(", the worst case in the backtest", "")
-    return "; ".join(x for x in why.split("; ") if "backtest" not in x)
+    parts = [x for x in why.split("; ") if x and "backtest" not in x and "on average" not in x]
+    return "; ".join(parts[:clauses])
 
 
 def _spread(r):
@@ -3474,21 +3489,10 @@ def _spread(r):
 def _size_cell(r):
     p = r.get("position")
     if not p:
-        return "spread, small" if r["action"] == "bear_put_spread" else "-"
+        return "small" if r["action"] == "bear_put_spread" else "-"
     if p["slot"]:
         return f"{p['size']:.0%}"
     return f"{p['size']:.0%} if you sell {p['replaces']}" if p["reason"] == "swap" else p["reason"]
-
-
-def _plan_cell(r):
-    spread = r.get("put_spread")
-    if r["action"] == "bear_put_spread" and spread:
-        leg = spread["legs"][0]
-        return (f"buy {leg['buy']} put, sell {leg['sell']} put, expiry after {spread['expiry_after']}, "
-                f"take profit {spread['take_profit']:.0%} of width")
-    if r["action"] == "long":
-        return "buy next open"
-    return "watch"
 
 
 def _notes_cell(r):
@@ -3504,105 +3508,295 @@ def _notes_cell(r):
     return "; ".join(notes) or "-"
 
 
-COMPACT_COLUMNS = [  # header, cell
-    ("#", None), ("ticker", lambda r: r["ticker"]), ("setup", lambda r: r["strategy"]),
-    ("action", lambda r: r["action"].replace("_", " ")), ("size", _size_cell), ("score", score_text),
-    ("entry", lambda r: f"{r['entry']:g}"), ("stop", lambda r: f"{r['stop']:g}"), ("target", lambda r: f"{r['target']:g}"),
-    ("R:R", lambda r: f"{r['reward_risk']:g}"),
-    ("hold", lambda r: f"{_spread(r)['sessions'] if _spread(r) else r['holding_days']} sessions"),
-    ("exit by", lambda r: _spread(r)["exit_by"] if _spread(r) else str(r["time_exit"])),
-    ("plan", _plan_cell), ("industry", lambda r: r.get("industry") or (f"ETF: {r['etf']}" if r.get("etf") else "-")),
-    ("notes", _notes_cell),
-]
+# The short email: cards for the trades, tables for the rest, inline styles only (mail clients drop style sheets).
+GREEN, RED, AMBER, GREY = ("#1b5e20", "#e8f5e9"), ("#b71c1c", "#fdecea"), ("#e65100", "#fff3e0"), ("#555555", "#f3f3f3")
+SETUP_NAMES = {"pullback": "pullback", "breakout": "breakout", "squeeze": "squeeze", "rally_rejection": "rally rejected",
+               "breakdown": "breakdown", "dead_cat": "dead cat bounce", "run_break": "run break"}
+LONG_SETUPS_TEXT = {"long": "yes", "watch": "no, watch only", "no_trade": "no"}
+TH = "style='text-align:left;padding:4px 8px;background:#eeeeee;font-size:12px;color:#444'"
+TD = "style='padding:4px 8px;border-top:1px solid #dddddd;font-size:13px'"
+
+
+def _n(value):
+    return _fmt(value, "g")
+
+
+def _card(title, color, cells=(), lines=(), subtitle=""):
+    """A highlighted block: a title, a row of key numbers, a few short lines (already escaped HTML)."""
+    edge, back = color
+    head = "".join(f"<td style='padding:0 14px 0 0;color:#666666;font-size:12px'>{escape(k)}</td>" for k, _ in cells)
+    vals = "".join(f"<td style='padding:0 14px 0 0;font-size:15px'><b>{escape(str(v))}</b></td>" for _, v in cells)
+    grid = f"<table cellspacing='0' cellpadding='0' style='margin:6px 0'><tr>{head}</tr><tr>{vals}</tr></table>" if cells else ""
+    sub = f" <span style='color:#555555;font-size:13px'>{escape(subtitle)}</span>" if subtitle else ""
+    body = "".join(f"<div style='margin-top:3px;font-size:13px'>{t}</div>" for t in lines if t)
+    return (f"<table width='100%' cellspacing='0' cellpadding='0' style='border-collapse:collapse;margin:8px 0'><tr>"
+            f"<td style='border-left:6px solid {edge};background:{back};padding:8px 12px'>"
+            f"<div style='font-size:16px;color:{edge}'><b>{escape(title)}</b>{sub}</div>{grid}{body}</td></tr></table>")
+
+
+def _line(label, text):
+    return f"<b>{escape(label)}:</b> {escape(text)}" if text else ""
+
+
+def _table(headers, rows):
+    head = "".join(f"<th {TH}>{escape(h)}</th>" for h in headers)
+    body = "".join("<tr>" + "".join(c if c.startswith("<td") else f"<td {TD}>{escape(c)}</td>" for c in row) + "</tr>"
+                   for row in rows)
+    return f"<table cellspacing='0' cellpadding='0' style='border-collapse:collapse;margin:4px 0 8px'><tr>{head}</tr>{body}</table>"
+
+
+def _section(title, note=""):
+    small = f" <span style='color:#666666;font-size:12px'>{escape(note)}</span>" if note else ""
+    return f"<h3 style='margin:16px 0 4px;font-size:16px'>{escape(title)}{small}</h3>"
+
+
+def proposal_card(i, r, top=False):
+    setup = SETUP_NAMES.get(r["strategy"], r["strategy"].replace("_", " "))
+    where = r.get("industry") or (f"ETF: {r['etf']}" if r.get("etf") else None)
+    subtitle = " · ".join(x for x in (f"{setup} setup", where, f"score {score_text(r)}") if x)
+    spread = _spread(r)
+    if spread:
+        leg = spread["legs"][0]
+        title, color = f"{i}. {r['ticker']}: BEAR PUT SPREAD", RED
+        cells = [("Buy put", _n(leg["buy"])), ("Sell put", _n(leg["sell"])), ("Expiry after", spread["expiry_after"]),
+                 ("Take profit", f"{spread['take_profit']:.0%} of width"), ("Close by", spread["exit_by"]),
+                 ("Hold", f"{spread['sessions']} sessions"), ("Size", "small")]
+        plan = (f"a bet on a fall; the most you can lose is the debit. Stock {_n(r['entry'])}: the idea fails above "
+                f"{_n(r['stop'])}, the move aims at {_n(r['target'])}")
+    else:
+        title, color = f"{i}. {r['ticker']}: {r['action'].upper()}", GREEN if r["action"] == "long" else RED
+        cells = [("Entry", _n(r["entry"])), ("Stop", _n(r["stop"])), ("Target", _n(r["target"])),
+                 ("Reward/risk", _n(r["reward_risk"])), ("Hold", f"{r['holding_days']} sessions"), ("Exit by", str(r["time_exit"])),
+                 ("Size", _size_cell(r))]
+        plan = "buy at the next open; sell at the stop or the target, else on the exit date"
+    notes = _notes_cell(r)
+    return _card(title + (" · top pick" if top else ""), color, cells,
+                 [_line("Why", _why(r, 3 if top else 2)), _line("Plan", plan), _line("Note", "" if notes == "-" else notes)],
+                 subtitle)
+
+
+def _watch_reason(r):
+    head = (r.get("recommendation") or "").split(" Why: ", 1)[0]
+    head = head.split(": ", 1)[1] if ": " in head else head
+    head = re.sub(r"\s*\(.*$", "", head).replace(r["strategy"], "").strip(" ,")
+    return re.sub(r"^(WATCH ONLY|NO TRADE),?\s*", "", head) or "not in favour in this market"
 
 
 def proposals_html(rows):
-    """The setups as a table, proposed first then watch only, and why the top proposal qualified."""
-    proposed = [r for r in rows if r["action"] in TRADE_ACTIONS]
-    ordered = proposed + [r for r in rows if r["action"] not in TRADE_ACTIONS]
+    """Proposed setups as highlighted cards, best first, then the watch-only setups in a small table."""
     if not rows:
-        return "<p>No setup qualified today.</p>"
-    title = (f"<p><b>Proposed</b>: {len(proposed)} of {len(rows)} setups, best first.</p>" if proposed
-             else f"<p><b>Proposed</b>: none today ({len(rows)} setups, all watch only).</p>")
-    head = "".join(f"<th>{escape(h)}</th>" for h, _ in COMPACT_COLUMNS)
-    body = "".join("<tr>" + "".join(f"<td>{i}</td>" if cell is None else f"<td>{escape(str(cell(r)))}</td>"
-                                     for _, cell in COMPACT_COLUMNS) + "</tr>" for i, r in enumerate(ordered, 1))
-    table = f"<table border='1' cellpadding='4' cellspacing='0'><tr>{head}</tr>{body}</table>"
-    why = f"<p><b>Top pick {escape(proposed[0]['ticker'])}</b>: {escape(_why(proposed[0]))}.</p>" if proposed and _why(proposed[0]) else ""
-    return title + why + table
+        return _section("Proposals") + "<p>No setup qualified today.</p>"
+    proposed = [r for r in rows if r["action"] in TRADE_ACTIONS]
+    watch = [r for r in rows if r["action"] not in TRADE_ACTIONS]
+    parts = [_section("Proposals", f"{len(proposed)} of {len(rows)} setups, best first" if proposed
+                      else f"none today, {len(rows)} setups to watch only")]
+    parts += [proposal_card(i, r, top=i == 1) for i, r in enumerate(proposed, 1)]
+    if watch:
+        parts.append("<div style='font-size:13px;color:#444444;margin-top:6px'><b>Watch only</b> (no trade now)</div>" + _table(
+            ["Ticker", "Setup", "Why not now", "Price", "Stop", "Target", "Notes"],
+            [[r["ticker"], SETUP_NAMES.get(r["strategy"], r["strategy"]), _watch_reason(r), _n(r.get("entry")), _n(r.get("stop")),
+              _n(r.get("target")), _notes_cell(r)] for r in watch]))
+    return "".join(parts)
 
 
-def compact_email_html(result):
-    """The short daily email: market line, extreme move, proposals as they are, your positions, the 3 fastest rotating
-    ETFs, and the alerts of the day; everything else stays in the run result."""
-    m = result["market"]
-    b = m["benchmark"]
+def _advice_cell(advice):
+    edge, back = {"hold": GREEN, "sell": RED}.get(advice, AMBER)
+    return (f"<td {TD[:-1]};background:{back};color:{edge}'><b>{escape(advice.upper())}</b></td>")
+
+
+def _sessions_left(p):
+    if p.get("momentum_hold"):
+        return "trend hold"
+    hold, held = p.get("holding_days"), p.get("sessions_held")
+    if p.get("advice") != "hold" or hold is None or held is None:
+        return "-"
+    return f"{max(hold - 1 - held, 0)} of {hold}"
+
+
+def _position_note(p):
+    if p.get("advice") == "hold" and p.get("data_status") == "ok":
+        note = ("momentum hold: the trend is up, sell after the first close with the trend off" if p.get("momentum_hold")
+                else "")
+    else:
+        note = str(p.get("reason") or "")
+    return "; ".join(x for x in [note, *map(str, p.get("flags") or [])] if x) or "-"
+
+
+def positions_html(mine):
+    items = mine.get("items") or []
+    act = [p for p in items if p.get("advice") != "hold"]
+    note = (f"{_fmt(mine.get('open'), 'd')} of {_fmt(mine.get('max_open_trades'), 'd')} open"
+            + (f", {len(act)} to sell or check" if act else ""))
+    if not items:
+        return _section("My positions", note)
+    rows = []
+    for p in act + [p for p in items if p.get("advice") == "hold"]:
+        rows.append([p.get("ticker", "?"), _advice_cell(str(p.get("advice") or "check")),
+                     f"{_n(p.get('buy_price'))} on {p.get('buy_date') or 'N/A'}", _n(p.get("close")),
+                     f"{_fmt(p.get('return'), '+.1%')} ({_fmt(p.get('r_now'), '+.2f', 'R')})", _n(p.get("stop")),
+                     _n(p.get("target")), _sessions_left(p), _position_note(p)])
+    return _section("My positions", note) + _table(
+        ["Ticker", "Action", "Bought", "Now", "Gain", "Stop", "Target", "Sessions left", "Note"], rows)
+
+
+# Rotation: what kind of money flow the leading ETFs show. A reading, not a backtested signal.
+ROTATION_STYLES = {
+    "defensive": {"XLP", "XLU", "XLV", "XLRE", "IHI", "GLD", "SLV", "GDX", "GDXJ", "SIL"},
+    "growth": {"XLK", "XLC", "SMH", "SOXX", "IGV", "SKYY", "CIBR", "FDN", "BOTZ", "ARKK", "KWEB", "XBI", "IBB"},
+    "cyclical": {"XLF", "XLI", "XLY", "XLB", "XLE", "KRE", "KBE", "ITB", "XHB", "XRT", "XOP", "OIH", "XME", "URA", "TAN",
+                 "ICLN", "LIT", "COPX", "IYT", "JETS", "PAVE", "ITA", "XAR", "USO"},
+}
+ROTATION_STYLE_TEXT = {
+    "defensive": "money is moving to defensive areas (staples, health care, utilities, gold): investors are getting careful",
+    "growth": "money is moving into growth and speculative areas (tech, biotech): risk appetite is rising",
+    "cyclical": "money is moving into cyclical areas (banks, industry, energy, materials): a bet on a stronger economy or "
+                "on inflation",
+}
+ROTATION_TOP = 3
+
+
+def rotation_style(ticker):
+    return next((k for k, v in ROTATION_STYLES.items() if ticker in v), None)
+
+
+def rotation_reading(r):
+    """In plain words: why the ETF shows up as rotating."""
+    if r["rs10"] < 0:
+        text = "still behind SPY, but losing less than before"
+    elif r["rs63"] < 0:
+        text = "turning: behind SPY over 3 months, ahead over the last 2 weeks (new money coming in)"
+    else:
+        text = "leader speeding up: ahead of SPY over 3 months, and faster over the last 2 weeks"
+    return text + ("; cooled this week" if r["rs5"] < 0 <= r["rs10"] else "")
+
+
+def rotation_top(rotation, n=ROTATION_TOP):
+    """The n fastest accelerating ETFs, one per theme."""
+    out, seen = [], set()
+    for r in rotation or []:
+        if r.get("acceleration", 0) > 0 and r["name"] not in seen:
+            out.append(r)
+            seen.add(r["name"])
+    return out[:n]
+
+
+def rotation_html(rotation):
+    top = rotation_top(rotation)
+    if not top:
+        return ""
     pct = lambda x: "N/A" if x is None else f"{x:+.1%}"
-    phase = m.get("phase") or {}
-    head = (f"<p><b>Market {escape(m['regime'])}</b>, phase {escape(str(phase.get('phase', 'unknown')))}"
-            f"{' (' + escape(phase['decline']) + ')' if phase.get('decline') else ''}: {escape(b['ticker'])} {b['close']}, "
-            f"{pct(b.get('vs_sma200'))} vs SMA200, 20 days {pct(b.get('change_20d'))}. Long setups: {escape(str(m.get('long_setups')))}.</p>")
-    parts = [head]
-    if phase.get("switched") or phase.get("dead_cat") or m.get("index_long"):
-        parts.append(f"<p>{escape(_without_backtest(phase.get('advice', '')))}</p>")
+    styles = [rotation_style(r["ticker"]) for r in top]
+    lead = max(set(styles), key=styles.count)
+    summary = (ROTATION_STYLE_TEXT[lead] if lead and styles.count(lead) * 2 > len(styles)
+               else "mixed: no single kind of sector leads")
+    rows = []
+    for r in top:
+        lv = r.get("levels") or {}
+        trend = ("above EMA50 and EMA200" if lv.get("above_ema50") and lv.get("above_ema200") else
+                 "above EMA200, below EMA50" if lv.get("above_ema200") else
+                 "below EMA200, above EMA50" if lv.get("above_ema50") else "below EMA50 and EMA200" if lv else "N/A")
+        rows.append([f"{r['ticker']} ({r['name']})", f"{pct(r['rs5'])} / {pct(r['rs10'])} / {pct(r['rs20'])} / {pct(r['rs63'])}",
+                     pct(r["acceleration"]), _n(lv.get("close")),
+                     _n(lv.get("high_20")) + (" (closed above)" if lv and lv["close"] > lv["high_20"] else ""), _n(lv.get("low_20")), trend,
+                     rotation_reading(r)])
+    return (_section("Rotation: where the money is moving", "sector and theme ETFs against SPY")
+            + f"<div style='font-size:13px;margin:2px 0 4px'><b>Reading:</b> {escape(summary[0].upper() + summary[1:])}.</div>"
+            + _table(["ETF", "vs SPY 1w / 2w / 1m / 3m", "Acceleration", "Price", "Breaks out above", "Support", "Trend",
+                      "Why it shows up"], rows)
+            + "<div style='font-size:12px;color:#666666'>vs SPY: the ETF's return minus SPY's. Acceleration: the lead over SPY "
+              "in the last 2 weeks minus its usual 2-week lead over 3 months; above 0, money comes in faster than before. "
+              "Breaks out above: the 20-day high; support: the 20-day low. Information only: an ETF trade is proposed "
+              "above, among the proposals, only on a breakout by the rules (tested resistance, volume) in a bullish market."
+              "</div>")
+
+
+def etf_levels(bars):
+    """Price levels of a rotating ETF for the email: 20-day high before today, 20-day low, EMA50 and EMA200."""
+    c = bars.close
+    e50, e200 = ema(c, 50)[-1], ema(c, 200)[-1]
+    out = {"close": round(c[-1], 2), "high_20": round(max(bars.high[-21:-1]), 2), "low_20": round(min(bars.low[-20:]), 2),
+           "ema50": None if e50 is None else round(e50, 2), "ema200": None if e200 is None else round(e200, 2)}
+    out["above_ema50"] = e50 is not None and c[-1] > e50
+    out["above_ema200"] = e200 is not None and c[-1] > e200
+    return out
+
+
+def market_html(m):
+    b, phase = m["benchmark"], m.get("phase") or {}
+    pct = lambda x: "N/A" if x is None else f"{x:+.1%}"
+    name = str(phase.get("phase", "unknown")) + (f" in a {phase['decline']}" if phase.get("decline") else "")
+    regime = str(m["regime"])
+    edge, back = {"bullish": GREEN, "bearish": RED}.get(regime, GREY)
+    longs = LONG_SETUPS_TEXT.get(m.get("long_setups"), str(m.get("long_setups")))
+    return (f"<div style='background:{back};border-left:6px solid {edge};padding:8px 12px;font-size:14px'>"
+            f"<b style='color:{edge}'>Market {escape(regime.upper())}</b> · phase: {escape(name)} · {escape(b['ticker'])} "
+            f"{_n(b['close'])} ({pct(b.get('vs_sma200'))} vs its 200-day average, {pct(b.get('change_20d'))} in 20 days) · "
+            f"new long trades: {escape(longs)}</div>")
+
+
+def index_cards(m):
+    out = []
     spread = m.get("index_put_spread")
     if spread:
         leg = spread["legs"][0]
-        parts.append(f"<p><b>Index debit spread</b>: {escape(spread['ticker'])} buy the {leg['buy']} put, sell the {leg['sell']} put, "
-                     f"expiry after {spread['expiry_after']}, take profit at {spread['take_profit']:.0%} of the width, "
-                     f"else close by {spread['exit_by']}; the most you can lose is the debit.</p>")
-    long_plan = m.get("index_long")
-    if long_plan:
-        target = (f"target the {long_plan['target_line']} at {long_plan['target']}" if long_plan["target"] else "no 200-day line above")
-        parts.append(f"<p><b>Index tight long</b>: {escape(long_plan['ticker'])} buy at the next open, {target}, stop "
-                     f"{long_plan['stop']} (the bounce low), else close by {long_plan['exit_by']}.</p>")
+        out.append(_card(f"{spread['ticker']}: BEAR PUT SPREAD (index)", RED, [
+            ("Buy put", _n(leg["buy"])), ("Sell put", _n(leg["sell"])), ("Expiry after", spread["expiry_after"]),
+            ("Take profit", f"{spread['take_profit']:.0%} of width"), ("Close by", spread["exit_by"])],
+            [_line("Plan", "a bet on a fall of the index; the most you can lose is the debit")]))
+    plan = m.get("index_long")
+    if plan:
+        out.append(_card(f"{plan['ticker']}: TIGHT LONG (index)", GREEN, [
+            ("Entry", "next open"), ("Stop", _n(plan["stop"])),
+            ("Target", f"{_n(plan['target'])} ({plan['target_line']})" if plan.get("target") else "none above"),
+            ("Close by", plan["exit_by"])],
+            [_line("Plan", "first day of a bounce inside a decline; stop at the bounce low, sell at the 200-day line")]))
+    return "".join(out)
+
+
+def compact_email_html(result):
+    """The short daily email: market line, index trades, extreme move, recovery watch, the proposals as cards, your
+    positions and the rotation as tables, and the alerts of the day; everything else stays in the run result."""
+    m = result["market"]
+    phase = m.get("phase") or {}
+    parts = [market_html(m)]
+    if phase.get("switched") or phase.get("dead_cat") or m.get("index_long"):
+        parts.append(f"<p style='font-size:13px'>{escape(_without_backtest(phase.get('advice', '')))}</p>")
+    parts.append(index_cards(m))
     if result.get("extreme_move"):
         parts.append(extreme_html(result["extreme_move"]))
     if result.get("recovery_watch"):
-        parts.append(recovery_html(result["recovery_watch"]))
+        parts.append(recovery_html(result["recovery_watch"], stats=False))
 
     rows = result.get("candidates") or []
-    proposed = [r for r in rows if r["action"] in TRADE_ACTIONS]
     parts.append(proposals_html(rows))
     sizing = result.get("sizing")
-    if sizing and any(r["action"] == "long" for r in proposed):
+    if sizing and any(r["action"] == "long" for r in rows):
         state = (f"{sizing['open']} open, {sizing['to_sell']} to sell, {sizing['proposed']} proposed today, {sizing['free']} free"
                  if sizing["open"] is not None else sizing["note"])
-        parts.append(f"<p>Sizing: {sizing['position_size']:.0%} per long trade, at most {sizing['max_open_trades']} open "
-                     f"({escape(state)}).</p>")
+        parts.append(f"<div style='font-size:12px;color:#666666'>Sizing: {sizing['position_size']:.0%} per long trade, at most "
+                     f"{sizing['max_open_trades']} open ({escape(state)}).</div>")
 
-    mine = result.get("positions")
-    if mine is not None:
-        items = mine.get("items") or []
-        act = [p for p in items if p.get("advice") != "hold"]
-        parts.append(f"<p><b>My positions: {_fmt(mine.get('open'), 'd')} of {_fmt(mine.get('max_open_trades'), 'd')} open</b>"
-                     + (f", {len(act)} to sell or check" if act else "") + ".</p>")
-        if items:
-            ordered = act + [p for p in items if p.get("advice") == "hold"]
-            parts.append("<ul>" + "".join(f"<li>{escape(position_line(p))}</li>" for p in ordered) + "</ul>")
-
-    etf = result.get("etf_setups") or {}
-    top = [r for r in etf.get("rotation") or [] if r.get("acceleration", 0) > 0][:3]
-    if top:
-        parts.append("<p><b>Rotation, fastest accelerating ETFs vs SPY</b> (5 / 10 / 20 / 63 sessions; information, ETF trades "
-                     "come only from a breakout above):</p><ul>" + "".join(
-                         f"<li>{escape(r['ticker'])} {escape(r['name'])}: {pct(r['rs5'])} / {pct(r['rs10'])} / {pct(r['rs20'])} / "
-                         f"{pct(r['rs63'])}, acceleration {pct(r['acceleration'])}</li>" for r in top) + "</ul>")
+    if result.get("positions") is not None:
+        parts.append(positions_html(result["positions"]))
+    parts.append(rotation_html((result.get("etf_setups") or {}).get("rotation")))
 
     backdrop = result.get("backdrop")
     if backdrop is not None:
         alerts = backdrop.get("alerts") or []
-        parts.append("<p><b>Alerts</b></p><ul>" + "".join(f"<li>{escape(a)}</li>" for a in alerts) + "</ul>" if alerts else
-                     "<p>Alerts: none (VIX, oil, metals, dollar, 10y note, Fed and theme rotation within their usual range).</p>")
+        parts.append(_section("Alerts", "only moves larger than usual") + "<ul style='font-size:13px'>"
+                     + "".join(f"<li>{escape(a)}</li>" for a in alerts) + "</ul>" if alerts else
+                     _section("Alerts", "none today") + "<div style='font-size:13px'>VIX, oil, metals, dollar, 10y note, Fed "
+                     "and theme rotation are within their usual range.</div>")
 
     stored = result.get("persistence")
     if stored and (stored.get("closed_today") or stored.get("data_unavailable")):
         def line(r):
             return f"{r['ticker']} {r['strategy']} {r['status']}" + (f" {r['r']:+.2f}R" if r.get("r") is not None else "")
-        parts.append(f"<p>Tracked signals closed today: {escape(', '.join(line(r) for r in stored['closed_today']) or 'none')}; "
-                     f"data unavailable: {escape(', '.join(r['ticker'] for r in stored['data_unavailable']) or 'none')}.</p>")
-    parts.append("<p>Screening only, not advice. Full details (all setups, checks, backdrop, correlations) are in the Windmill run "
-                 "result; settings compact_report 0 restores the long email.</p>")
+        parts.append(f"<p style='font-size:12px'>Tracked signals closed today: "
+                     f"{escape(', '.join(line(r) for r in stored['closed_today']) or 'none')}; data unavailable: "
+                     f"{escape(', '.join(r['ticker'] for r in stored['data_unavailable']) or 'none')}.</p>")
+    parts.append("<p style='font-size:12px;color:#666666'>Screening only, not advice. Full details (all setups, checks, "
+                 "backdrop, correlations) are in the Windmill run result; settings compact_report 0 restores the long email.</p>")
     return "".join(parts)
 
 
@@ -4072,7 +4266,7 @@ def main(finviz_url: str = "", tickers: str = "", strategy: str = "all", max_tic
             signal, series, rotation = etf_breakout(bars, {b: benchmarks[b] for b in rs_benchmarks}, reference, spy_closes, cfg,
                                                     run_cfg, beta_closes)
             if rotation:
-                etf_rotation.append({"ticker": etf, "name": ETF_SETUPS[etf], **rotation})
+                etf_rotation.append({"ticker": etf, "name": ETF_SETUPS[etf], **rotation, "levels": etf_levels(bars)})
             if not signal["qualified"] or etf in names:
                 continue
             beta = _beta_at(series, len(bars) - 1)
