@@ -9,7 +9,7 @@ cat >"$work/dig" <<'STUB'
 case " $* " in
   *" -p 5335 @127.0.0.1 vm.epaflix.com "*) printf '%s\n' "$UNBOUND"; exit "${UNBOUND_EXIT:-0}" ;;
   *" @127.0.0.1 takaros.epaflix.lan "*) printf '%s' "$ANSWER"; exit "${DIG_EXIT:-0}" ;;
-  *" @127.0.0.1 cloudflare.com "*) printf '%s' "$PUBLIC"; exit 0 ;;
+  *" @127.0.0.1 hc-"*".epaflix.com "*) echo "$*" >>"$WORK/public-names"; printf '%s' "$PUBLIC"; exit 0 ;;
   *) exit 9 ;;
 esac
 STUB
@@ -29,10 +29,12 @@ check $'192.168.10.10\n' 0 ';; communications error to 127.0.0.1#5335: connectio
     && fail "unbound_down: FTL answering while Unbound is down must fail"
 check $'192.168.10.10\n' 0 ';; ->>HEADER<<- opcode: QUERY, status: SERVFAIL, id: 1' \
     && fail "unbound_servfail: Unbound must answer its local zone"
-public() { PATH="$work:$PATH" PUBLIC="$1" bash "$dir/check-dns.sh" public; }
+public() { PATH="$work:$PATH" WORK="$work" PUBLIC="$1" bash "$dir/check-dns.sh" public; }
 public $'104.16.133.229\n104.16.132.229\n' || fail "public_ok: a public answer must pass"
 public '' && fail "public_servfail: no public answer must fail"
 public $'0.0.0.0\n' && fail "public_blocked: a block answer must fail"
 public $'104.16.133.229\n' 2>/dev/null; PATH="$work:$PATH" PUBLIC='' ANSWER=$'192.168.10.10\n' UNBOUND="$nx" bash "$dir/check-dns.sh" \
     || fail "lan_mode_ignores_public: the default check must not need the internet"
+: >"$work/public-names"; public $'104.21.59.155\n'; sleep 1.1; public $'104.21.59.155\n'
+[[ $(sort -u "$work/public-names" | wc -l) == 2 ]] || fail "public_uncached: each public check must ask a new name"
 echo "check-dns.test.sh: ok"

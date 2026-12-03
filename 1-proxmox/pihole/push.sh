@@ -17,9 +17,7 @@ push_one() {
         | "${SSH[@]}" "$host" 'tar -C /etc/unbound/unbound.conf.d --no-same-owner -xf -' || return 1
     tar -C "$here/keepalived" -cf - "$host.conf" check-dns.sh \
         | "${SSH[@]}" "$host" "d=\$(mktemp -d) && tar -C \$d -xf - &&
-            keepalived -t -f \$d/$host.conf &&
-            install -D -m 0644 \$d/$host.conf /etc/keepalived/keepalived.conf &&
-            install -m 0755 \$d/check-dns.sh /usr/local/sbin/pihole-check-dns && rm -r \$d" || return 1
+            install -m 0755 \$d/check-dns.sh /usr/local/sbin/pihole-check-dns && keepalived -t -f \$d/$host.conf && install -D -m 0644 \$d/$host.conf /etc/keepalived/keepalived.conf && rm -r \$d" || return 1
     while read -r key value; do
         [[ -z $key || $key == \#* ]] && continue
         "${SSH[@]}" "$host" "pihole-FTL --config $key $(quote "$value")" </dev/null >/dev/null || return 1

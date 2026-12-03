@@ -131,7 +131,7 @@
   - Schedule `17 * * * *`, `concurrencyPolicy: Forbid`, `backoffLimit: 0`.
   - Image pinned the way other maintenance jobs pin theirs.
   - `envFrom` the Secret.
-  - Env: `FULL_SYNC=false`, `RUN_GRAVITY=true`, `CLIENT_SKIP_TLS_VERIFICATION=true`, and `true` for each of `SYNC_GRAVITY_GROUP`, `SYNC_GRAVITY_AD_LIST`, `SYNC_GRAVITY_AD_LIST_BY_GROUP`, `SYNC_GRAVITY_DOMAIN_LIST`, `SYNC_GRAVITY_DOMAIN_LIST_BY_GROUP`, `SYNC_GRAVITY_CLIENT` and `SYNC_GRAVITY_CLIENT_BY_GROUP`.
+  - Env: `FULL_SYNC=false`, `RUN_GRAVITY=false`, `CLIENT_SKIP_TLS_VERIFICATION=true`, and `true` for each of `SYNC_GRAVITY_GROUP`, `SYNC_GRAVITY_AD_LIST`, `SYNC_GRAVITY_AD_LIST_BY_GROUP`, `SYNC_GRAVITY_DOMAIN_LIST`, `SYNC_GRAVITY_DOMAIN_LIST_BY_GROUP`, `SYNC_GRAVITY_CLIENT` and `SYNC_GRAVITY_CLIENT_BY_GROUP`.
   - No `SYNC_CONFIG_*` and no `CRON`.
 - [ ] **Step 3: Create the Secret** with `vault run --name 'pihole - web admin' ...` and `vault run --name sops-age-k3s-cluster ...` together. Write `nebula-sync-secrets.enc.yaml` with `sops -e -i`, and never write the plain file outside a private temp directory.
 - [ ] **Step 4: Write the alert test first.** In `custom-alerts-tests.yaml`, test that `NebulaSyncFailed` fires 5 m after the latest `nebula-sync` Job fails, and stays silent when an older Job failed but the latest one succeeded. Model it on the aaaa-tripwire alert test.
@@ -184,7 +184,7 @@
 ### Task 7: LIVE cutover
 
 - [ ] **Step 1: Compare answers.** For every `address=` name in `dnsmasq.d/` and one blocked ad domain, `dig` against `.30`, `.33`, `.34` and `.35`. Expected: identical answers.
-- [ ] **Step 2: Run the first sync by hand.** `t3-run` has no LAN access, so run nebula-sync v0.11.3 once as a one-off pod in `kube-system` with a temporary Secret whose primary is CT 1030's current address `.30`, then delete that Secret. Run `pihole -g` on each replica. Expected: the pod exits 0, and on every replica the `appliances-offline` `.*` rule links only to `appliances-offline`.
+- [ ] **Step 2: Run the first sync by hand.** `t3-run` has no LAN access, so run nebula-sync v0.11.3 once as a one-off pod in `kube-system` built from the CronJob's pod template, changing only the Secret reference to a temporary Secret whose primary is CT 1030's current address `.30`, then delete that Secret. Run `pihole -g` on each replica. Expected: the pod exits 0, and on every replica the `appliances-offline` `.*` rule links only to `appliances-offline`.
 - [ ] **Step 3: LIVE, in one window.** Reach CT 1030 with `pct exec` on evanthoulaki, because SSH to `.30` has no target while it is unassigned.
   1. Create Secret `kube-system/nebula-sync` from vault, primary `.32`.
   2. Push the host files to CT 1030.

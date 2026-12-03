@@ -49,8 +49,8 @@ for h in pihole pihole-takaros pihole-shypowder pihole-patroklos; do
     [[ $(grep "^$h keepalived " "$work/files" | sort | tr '\n' ' ') == "$h keepalived check-dns.sh $h keepalived $h.conf " ]] \
         || fail "$h must get exactly its own keepalived config and the check script"
 done
-grep -q '^pihole .*keepalived -t -f /etc/keepalived/keepalived.conf' "$work/calls" \
-    || fail "the keepalived config must be validated"
+grep -q '^pihole .*install -m 0755 [^ ]*/check-dns.sh /usr/local/sbin/pihole-check-dns && keepalived -t -f [^ ]*/pihole.conf && install -D -m 0644' "$work/calls" \
+    || fail "the check script must be installed before the staged keepalived config is validated and installed"
 grep -q '^pihole .*! systemctl is-active --quiet keepalived || systemctl reload keepalived' "$work/calls" \
     || fail "keepalived must be reloaded when running, and a failed reload must fail the push"
 grep -q '^pihole .*pihole-check-dns public' "$work/calls" \
