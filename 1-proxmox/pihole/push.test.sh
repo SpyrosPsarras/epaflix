@@ -16,7 +16,7 @@ case $* in
   *'tar -C /etc/unbound/unbound.conf.d'*) tar -tf - | sed "s#^#$host unbound #" >>"$WORK/files" ;;
   *'/etc/keepalived/keepalived.conf'*) tar -tf - | sed "s#^#$host keepalived #" >>"$WORK/files" ;;
   *'ls /etc/dnsmasq.d'*) echo README; echo old-extra.conf ;;
-  *dig*) cat >/dev/null; [[ $host != "${BROKEN:-}" ]] ;;
+  *pihole-check-dns*) cat >/dev/null; [[ $host != "${BROKEN:-}" ]] ;;
   *) cat >/dev/null ;;
 esac
 STUB
@@ -49,8 +49,12 @@ for h in pihole pihole-takaros pihole-shypowder pihole-patroklos; do
     [[ $(grep "^$h keepalived " "$work/files" | sort | tr '\n' ' ') == "$h keepalived check-dns.sh $h keepalived $h.conf " ]] \
         || fail "$h must get exactly its own keepalived config and the check script"
 done
-grep -q '^pihole .*systemctl is-active --quiet keepalived && systemctl reload keepalived' "$work/calls" \
-    || fail "keepalived must be reloaded only when it is running"
+grep -q '^pihole .*keepalived -t -f /etc/keepalived/keepalived.conf' "$work/calls" \
+    || fail "the keepalived config must be validated"
+grep -q '^pihole .*! systemctl is-active --quiet keepalived || systemctl reload keepalived' "$work/calls" \
+    || fail "keepalived must be reloaded when running, and a failed reload must fail the push"
+grep -q '^pihole .*pihole-check-dns public' "$work/calls" \
+    || fail "the push check must include public resolution"
 
 # stops_on_failed_check
 BROKEN=pihole-shypowder run && fail "push.sh must fail when a DNS check fails"

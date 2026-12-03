@@ -184,14 +184,14 @@
 ### Task 7: LIVE cutover
 
 - [ ] **Step 1: Compare answers.** For every `address=` name in `dnsmasq.d/` and one blocked ad domain, `dig` against `.30`, `.33`, `.34` and `.35`. Expected: identical answers.
-- [ ] **Step 2: Run the first sync by hand.** Run one sync with the Task 4 settings using `/scripts/t3-run` and the passwords from vault inside the command. Expected: exit 0. Then the replicas' `pihole-FTL --config` group, list and client counts match `.32`.
-- [ ] **Step 3: LIVE, in one window.**
-  1. Move CT 1030 to `.32` (`pct set 1030 -net0 name=eth0,bridge=vmbr0,gw=192.168.10.1,ip=192.168.10.32/24,ip6=auto,type=veth`, keeping the hwaddr).
-  2. Run `bash 1-proxmox/pihole/push.sh` to install the keepalived configs.
-  3. `systemctl enable --now keepalived` on all four.
+- [ ] **Step 2: Run the first sync by hand.** `t3-run` has no LAN access, so run nebula-sync v0.11.3 once as a one-off pod in `kube-system` with a temporary Secret whose primary is CT 1030's current address `.30`, then delete that Secret. Run `pihole -g` on each replica. Expected: the pod exits 0, and on every replica the `appliances-offline` `.*` rule links only to `appliances-offline`.
+- [ ] **Step 3: LIVE, in one window.** Reach CT 1030 with `pct exec` on evanthoulaki, because SSH to `.30` has no target while it is unassigned.
+  1. Create Secret `kube-system/nebula-sync` from vault, primary `.32`.
+  2. Push the host files to CT 1030.
+  3. Move CT 1030 to `.32` (`pct set 1030 -net0 ...ip=192.168.10.32/24...`, keeping the hwaddr), then enable keepalived on all four, CT 1030 first.
 
-  Expected: `ip -4 addr show eth0` in CT 1030 lists `.30`, and `dig @192.168.10.30 takaros.epaflix.lan` returns `192.168.10.10`. The DNS gap is under 30 s.
-- [ ] **Step 4: Check failover and the appliance rule.** Stop `pihole-FTL` on CT 1030. Expected: `.30` moves to CT 1033 within 6 s, and DNS keeps answering. Start it again, then confirm in each replica's `gravity.db` that the `appliances-offline` `.*` rule links only to the `appliances-offline` group.
+  Expected: `.30` answers `takaros.epaflix.lan` within 30 s and sits on CT 1030.
+- [ ] **Step 4: Check failover.** Stop `pihole-FTL` on CT 1030. Expected: `.30` moves to CT 1033 and DNS keeps answering. Start it again; `.30` returns to CT 1030.
 - [ ] **Step 5: Merge PR 2.** Request the Argo sync for `maintenance` and `observability` at the merged SHA, dry run first, as the homelab rules describe.
 - [ ] **Step 6: Verify.** The first `nebula-sync` Job succeeds, all ten probes show `probe_success 1`, and a manual `dns-tripwire` run passes.
 - [ ] **Step 7: Stop each CT in turn.** Run `pct shutdown` on each of the four, one at a time, and `pct start` it again before the next. Expected: `.30` keeps answering throughout. A whole-node outage gets tested by the first auto-update rotation.
