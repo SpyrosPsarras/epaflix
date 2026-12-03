@@ -66,6 +66,7 @@ config:
         valid_rcodes: [NOERROR]
         validate_answer_rrs:
           fail_if_none_matches_regexp: ['.*\tIN\tA\t.*']
+          fail_if_matches_regexp: ['.*\tIN\tA\t0\.0\.0\.0$']
 
 serviceMonitor:
   enabled: true
