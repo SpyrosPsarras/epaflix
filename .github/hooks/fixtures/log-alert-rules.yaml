@@ -71,7 +71,20 @@
   lines:
     - 'Computing the files to update on the remote to match local'
     - '{"commit":"0123456789abcdef0123456789abcdef01234567","outcome":"failed","error":"wmill exited with 1"}'
+    - 'Computing the files to update on the remote to match local'
+    - '{"commit":"0123456789abcdef0123456789abcdef01234567","outcome":"failed","error":"wmill exited with 1"}'
+    - 'Computing the files to update on the remote to match local'
+    - '{"commit":"0123456789abcdef0123456789abcdef01234567","outcome":"failed","error":"wmill exited with 1"}'
   fires: true
+- name: deploy-fetch-blip
+  alert: WindmillDeployFailed
+  namespace: windmill
+  container: windmill-deploy
+  lines:
+    - '{"commit":null,"outcome":"failed","error":"fetch failed"}'
+    - '{"commit":"0123456789abcdef0123456789abcdef01234567","outcome":"failed","error":"npm exited with 1"}'
+    - '{"commit":"0123456789abcdef0123456789abcdef01234567","outcome":"deployed"}'
+  fires: false
 - name: deploy-ok
   alert: WindmillDeployFailed
   namespace: windmill
