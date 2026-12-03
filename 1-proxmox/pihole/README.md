@@ -10,6 +10,12 @@ Change those settings only here, never in the Pi-hole UI. Change blocklists, gro
 
 `pihole reloaddns` only flushes the cache: dnsmasq reads `address=` lines at startup, not on reload. `pihole restartdns` on v6.4.2 fails silently (`utils.sh: FTL_PID_FILE: readonly variable`). Check that it took with `ps -o lstart= -C pihole-FTL` and `dig +short @127.0.0.1 <name>`.
 
+## Shared address
+
+Four Pi-holes answer DNS, one per Proxmox node: `pihole` (CT 1030, `192.168.10.32`, the primary), `pihole-takaros` (CT 1033, `.33`), `pihole-shypowder` (CT 1034, `.34`) and `pihole-patroklos` (CT 1035, `.35`). Clients use `192.168.10.30`, which keepalived holds on the healthy Pi-hole with the highest priority, in that order. `keepalived/<alias>.conf` is each CT's `/etc/keepalived/keepalived.conf`. The peers talk unicast VRRP. `keepalived/check-dns.sh`, installed as `/usr/local/sbin/pihole-check-dns`, takes a Pi-hole out when FTL stops answering `takaros.epaflix.lan` or Unbound stops answering its local `vm.epaflix.com` zone. `push.sh` installs both and reloads keepalived when it runs. Keep keepalived disabled on a new CT until it joins (`systemctl disable --now keepalived` right after installing it), or it takes `.30` at its next boot. `bash 1-proxmox/pihole/keepalived/check-dns.test.sh` checks the health check offline.
+
+SSH and admin access use each CT's own address, never `.30`, because `.30` moves between CTs with different host keys.
+
 Add a name's `local-zone` in `unbound.conf.d/no-aaaa-leak.conf` together with its dnsmasq line: a static zone without the dnsmasq `address=` answers NXDOMAIN for A as well.
 
 Keep LAN records in `dnsmasq.d/`, not in the Pi-hole API (`dns.hosts`, `misc.dnsmasq_lines` in `/etc/pihole/pihole.toml`): API entries are not in git, and a `dns.hosts` record silently overrides a tracked `address=` line.

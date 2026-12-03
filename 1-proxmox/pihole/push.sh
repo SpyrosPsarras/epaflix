@@ -15,6 +15,10 @@ push_one() {
         | "${SSH[@]}" "$host" 'tar -C /etc/dnsmasq.d --no-same-owner -xf -' || return 1
     tar -C "$here/unbound.conf.d" -cf - . \
         | "${SSH[@]}" "$host" 'tar -C /etc/unbound/unbound.conf.d --no-same-owner -xf -' || return 1
+    tar -C "$here/keepalived" -cf - "$host.conf" check-dns.sh \
+        | "${SSH[@]}" "$host" "d=\$(mktemp -d) && tar -C \$d -xf - &&
+            install -D -m 0644 \$d/$host.conf /etc/keepalived/keepalived.conf &&
+            install -m 0755 \$d/check-dns.sh /usr/local/sbin/pihole-check-dns && rm -r \$d" || return 1
     while read -r key value; do
         [[ -z $key || $key == \#* ]] && continue
         "${SSH[@]}" "$host" "pihole-FTL --config $key $(quote "$value")" >/dev/null || return 1
@@ -24,6 +28,7 @@ push_one() {
         [ "$(dig +short +time=2 +tries=1 @127.0.0.1 takaros.epaflix.lan)" = 192.168.10.10 ] && exit 0
         sleep 1
     done; exit 1' || return 1
+    "${SSH[@]}" "$host" 'systemctl is-active --quiet keepalived && systemctl reload keepalived || true' || return 1
     local extra
     extra=$(comm -23 <("${SSH[@]}" "$host" 'ls /etc/dnsmasq.d' | sort) \
         <( (cd "$here/dnsmasq.d" && ls; echo README) | sort))

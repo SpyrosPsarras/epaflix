@@ -14,6 +14,7 @@ echo "$host ${*//$'\n'/ }" >>"$WORK/calls"
 case $* in
   *'tar -C /etc/dnsmasq.d'*) tar -tf - | sed "s#^#$host dnsmasq #" >>"$WORK/files" ;;
   *'tar -C /etc/unbound/unbound.conf.d'*) tar -tf - | sed "s#^#$host unbound #" >>"$WORK/files" ;;
+  *'/etc/keepalived/keepalived.conf'*) tar -tf - | sed "s#^#$host keepalived #" >>"$WORK/files" ;;
   *'ls /etc/dnsmasq.d'*) echo README; echo old-extra.conf ;;
   *dig*) [[ $host != "${BROKEN:-}" ]] ;;
 esac
@@ -43,6 +44,12 @@ lines=$(grep -cv '^\s*\(#\|$\)' "$dir/pihole-config.txt")
 grep -q "^pihole pihole-FTL --config dns.upstreams '\[\"127.0.0.1#5335\"\]'" "$work/calls" \
     || fail "dns.upstreams must reach pihole-FTL as one quoted argument"
 grep -q 'old-extra.conf' "$work/out" || fail "an extra file on the Pi-hole must be reported"
+for h in pihole pihole-takaros pihole-shypowder pihole-patroklos; do
+    [[ $(grep "^$h keepalived " "$work/files" | sort | tr '\n' ' ') == "$h keepalived check-dns.sh $h keepalived $h.conf " ]] \
+        || fail "$h must get exactly its own keepalived config and the check script"
+done
+grep -q '^pihole .*systemctl is-active --quiet keepalived && systemctl reload keepalived' "$work/calls" \
+    || fail "keepalived must be reloaded only when it is running"
 
 # stops_on_failed_check
 BROKEN=pihole-shypowder run && fail "push.sh must fail when a DNS check fails"
