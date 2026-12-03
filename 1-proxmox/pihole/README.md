@@ -30,9 +30,10 @@ Inside the CT, as root:
 
 1. `systemctl mask keepalived`, then `apt-get install curl bind9-dnsutils unbound keepalived python3`, then `systemctl unmask keepalived && systemctl disable keepalived`.
 2. Write `/etc/pihole/pihole.toml` with `[dns]` `upstreams = ["127.0.0.1#5335"]`, `interface = "eth0"`, `listeningMode = "LOCAL"`, then run the Pi-hole installer with `PIHOLE_SKIP_OS_CHECK=true bash install.sh --unattended`.
-3. Install `1-proxmox/homelab-scan/homelab-scan.py` as `/usr/local/sbin/homelab-scan`, mode 0755.
-4. Set the web password from vault item `pihole - web admin` with `pihole-FTL --config webserver.api.password`.
-5. Run `push.sh <alias>`, add the CT to the 03:00 vzdump job, and add its host key to `2-k3s/40.homelable/homelab-known-hosts.yaml`.
+3. Rename `/etc/unbound/unbound.conf.d/root-auto-trust-anchor-file.conf` to `root-auto-trust-anchor-file.conf.disabled`. CT 1030 runs Unbound without DNSSEC validation, and the replicas must answer the same.
+4. Install `1-proxmox/homelab-scan/homelab-scan.py` as `/usr/local/sbin/homelab-scan`, mode 0755.
+5. Set the web password from vault item `pihole - web admin` with `pihole-FTL --config webserver.api.password`.
+6. Run `push.sh <alias>`, add the CT to the 03:00 vzdump job, and add its host key to `2-k3s/40.homelable/homelab-known-hosts.yaml`.
 
 SSH and admin access use each CT's own address, never `.30`, because `.30` moves between CTs with different host keys.
 

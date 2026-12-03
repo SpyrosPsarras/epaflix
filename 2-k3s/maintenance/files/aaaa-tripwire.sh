@@ -90,10 +90,13 @@ check_pihole() {
     guards=$("${SSH[@]}" "root@${pihole}" \
         "grep -hoP '(?<=local-zone: \")[^\"]+' /etc/unbound/unbound.conf.d/*.conf 2>/dev/null | sed 's/\\.$//'" 2>/dev/null)
 
+    local sorted_records sorted_guards
+    sorted_records=$(LC_ALL=C sort -u <<<"$records")
+    sorted_guards=$(LC_ALL=C sort -u <<<"$guards")
     if [[ -z $first_records ]]; then
-        first_records=$records
-        first_guards=$(sort -u <<<"$guards")
-    elif [[ $records != "$first_records" || $(sort -u <<<"$guards") != "$first_guards" ]]; then
+        first_records=$sorted_records
+        first_guards=$sorted_guards
+    elif [[ $sorted_records != "$first_records" || $sorted_guards != "$first_guards" ]]; then
         report FAIL "drift/${pihole}" "address= lines or local-zones differ from the first Pi-hole; run 1-proxmox/pihole/push.sh"
     fi
 
