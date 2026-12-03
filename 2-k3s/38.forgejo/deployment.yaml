@@ -103,8 +103,7 @@ spec:
               path: /api/healthz
               port: http
           livenessProbe:
-            httpGet:
-              path: /api/healthz
+            tcpSocket:
               port: http
             initialDelaySeconds: 30
           resources:
