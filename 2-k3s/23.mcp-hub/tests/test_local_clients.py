@@ -45,7 +45,7 @@ class IngressTests(unittest.TestCase):
             self.assertNotIn("mcp-hub.epaflix.com/local-clients-revision", annotations)
             dns = ROOT / "1-proxmox/pihole"
             self.assertIn("address=/" + host + "/192.168.10.102", (dns / "dnsmasq.d/10-epaflix.conf").read_text())
-            self.assertIn('local-zone: "' + host + '." static', (dns / "unbound-no-aaaa-leak.conf").read_text())
+            self.assertIn('local-zone: "' + host + '." static', (dns / "unbound.conf.d/no-aaaa-leak.conf").read_text())
 
 
 class LocalClientTests(unittest.TestCase):

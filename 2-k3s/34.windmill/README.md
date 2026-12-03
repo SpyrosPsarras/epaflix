@@ -90,7 +90,7 @@ The `windmill-sso` client id and secret exist only in the Authentik blueprint an
 
 ## DNS
 
-Public DNS resolves through the Cloudflare wildcard and tunnel. The LAN needs `windmill.epaflix.com` in `1-proxmox/pihole/dnsmasq.d/10-epaflix.conf` and `1-proxmox/pihole/unbound-no-aaaa-leak.conf`, applied on the Pi-hole as `2-k3s/08.servarr/navidrome/README.md` records.
+Public DNS resolves through the Cloudflare wildcard and tunnel. The LAN needs `windmill.epaflix.com` in `1-proxmox/pihole/dnsmasq.d/10-epaflix.conf` and `1-proxmox/pihole/unbound.conf.d/no-aaaa-leak.conf`, applied on the Pi-hole as `2-k3s/08.servarr/navidrome/README.md` records.
 
 ## Observability
 

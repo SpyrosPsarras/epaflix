@@ -668,7 +668,7 @@ class ManifestTests(unittest.TestCase):
             self.assertIn(target, targets)
         pihole = ROOT / "1-proxmox/pihole"
         dnsmasq = (pihole / "dnsmasq.d/10-epaflix.conf").read_text().splitlines()
-        unbound = [line.strip() for line in (pihole / "unbound-no-aaaa-leak.conf").read_text().splitlines()]
+        unbound = [line.strip() for line in (pihole / "unbound.conf.d/no-aaaa-leak.conf").read_text().splitlines()]
         for host, ip in (("ha.epaflix.com", "192.168.10.102"), ("esphome.epaflix.com", "192.168.10.102"), ("api-rr.epaflix.com", "192.168.10.116")):
             self.assertIn(f"address=/{host}/{ip}", dnsmasq)
             self.assertIn(f'local-zone: "{host}." static', unbound)

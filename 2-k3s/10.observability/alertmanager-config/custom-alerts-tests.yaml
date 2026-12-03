@@ -2712,7 +2712,7 @@ tests:
                 grew a global v6 address or route, the #882 trigger: while that is true,
                 every unguarded name is leaking live, not latent. The guard policy and the
                 fix recipe live in 1-proxmox/pihole/aaaa-tripwire.sh and
-                1-proxmox/pihole/unbound-no-aaaa-leak.conf; the wildcard decision is #966,
+                1-proxmox/pihole/unbound.conf.d/no-aaaa-leak.conf; the wildcard decision is #966,
                 the cliproxy fix that started the nightly runs is #1079. Fix on the Pi-hole,
                 then `kubectl delete job -n kube-system <job>` to let the next run confirm
                 green (or run the script from the workstation for the two SKIPped

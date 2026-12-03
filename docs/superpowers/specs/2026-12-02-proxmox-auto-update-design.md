@@ -1,0 +1,74 @@
+# Proxmox node auto-update design
+
+## Why
+
+The four Proxmox nodes in cluster `e-pavli` (patroklos, shypowder, takaros, evanthoulaki) never install updates on their own. On 2026-12-02 each node had 100 to 115 pending packages, and pve-manager was at 9.2.24 or 9.2.25 while 9.3.1 was available. Spyros wants the nodes to stay current without manual work, including the reboots that kernel and QEMU updates need.
+
+## Goals
+
+- Every node installs all pending updates from its configured repositories, Debian and `pve-no-subscription`, with `apt-get dist-upgrade`, then reboots.
+- Only one node is down at a time. A failed run stops the rotation until a human clears it.
+- k3s pods move off a node's k3s VMs before the reboot and can return after it.
+- Every run reports success or failure to Discord.
+
+## Non-goals
+
+- Moving guests between nodes. All guest disks are on node-local storage, TrueNAS uses raw disks and k3s-worker-64 has a PCI device, so guests shut down with the node and start again on boot (`onboot: 1` on all running guests).
+- Updating guests. The k3s VMs already use unattended-upgrades and kured. Other guests are out of scope.
+- PegaProx. It is being replaced by PDM, so nothing here depends on it.
+- Prometheus metrics for this job.
+
+## Anti-goals
+
+- Taking two nodes down at once, which loses one more k3s master and two nodes' guests.
+- Rebooting while a backup runs or while kured reboots a k3s VM.
+- Rebooting a node after a failed or partial upgrade.
+- Storing a new secret, such as a kubeconfig token or an SSH key, on the nodes or in Git.
+
+## Constraints and facts
+
+- Repositories in use are Debian trixie, trixie-updates, trixie-security and `pve-no-subscription`. The enterprise, ceph-squid enterprise and `pve-test` entries are disabled, as shown by `apt-cache policy`.
+- Guests per node:
+  - patroklos: TrueNAS (VM 1200, startup order 50), k3s-master-52, PBS (LXC 1031).
+  - shypowder: k3s-worker-64, nick, vidar.
+  - takaros: k3s-master-51, k3s-worker-61, k3s-worker-62, jump-box (LXC). Template 9000 is stopped.
+  - evanthoulaki: k3s-master-53, k3s-worker-63, k3s-worker-65, pdm, pegaprox (LXC), Pi-hole (LXC).
+- Rebooting patroklos takes TrueNAS down. 31 k3s volumes use `truenas-iscsi`, and the k3s nodes have `replacement_timeout = 600` s, so iSCSI I/O pauses rather than failing if TrueNAS returns within 10 minutes. patroklos took about 2 minutes to boot last time. How long TrueNAS takes to start is not measured.
+- Rebooting evanthoulaki takes Pi-hole down. Whether LAN clients have a second DNS server is not checked. Spyros accepted these outages when he chose nightly reboots for every node, patroklos included.
+- vzdump jobs start at 01:00 and 03:00 node time (Europe CET). The 03:00 job includes TrueNAS.
+- kured reboots k3s VMs on Saturdays 07:00 to 10:00 UTC, one at a time, and holds off while the alerts `K3sNodeCordoned`, `KubeNodeNotReady` or `etcd*` fire.
+- All k3s VMs run the QEMU guest agent (`agent: enabled=1`). k3s masters have `k3s kubectl` with the admin kubeconfig at the same version as the cluster.
+- `/etc/pve` is the cluster filesystem and is the same on all nodes.
+- The live `/etc/pve/notifications.cfg` has matcher `system-mail` (`match-field exact:type=system-mail`, target `discord-pve`), so root mail reaches Discord. `1-proxmox/pbs/notifications.cfg` is an older copy without it. `/usr/sbin/sendmail` exists and root has a `.forward`. The `discord-pve` body mentions a Discord role in every message.
+
+## Approaches
+
+- **A1 (chosen): a script and systemd timer on every node, coordinated through `/etc/pve`.** It runs on the nodes, needs no new secret, and works while k3s is unhealthy, in which case it skips.
+- A2: a k3s CronJob that SSHes into the nodes. Rejected. It needs a root SSH key for all nodes stored in k3s, and it runs on the cluster it reboots.
+- A3: PegaProx scheduled rolling updates. Rejected. They migrate guests, which local storage and passthrough prevent, PegaProx docs say they use `apt upgrade` rather than `dist-upgrade`, they do not drain k3s, and PegaProx is being removed.
+
+## Design (decided)
+
+1. One node per night in a fixed order: shypowder, takaros, evanthoulaki, patroklos. Each node is updated every fourth night. The order puts the node with the widest impact last, so problems with a new package show up on the others first. *Builder's call: the exact way to pick today's node.*
+2. Each node's timer fires daily at 04:30 node time. A node that is not today's node exits. A run that starts by the 06:00 cutoff ends well before kured's Saturday window at 08:00 node time.
+3. Pre-checks, all required, else skip and report:
+   - cluster quorate and all four nodes online;
+   - no failure marker from an earlier run in `/etc/pve`;
+   - no vzdump task running on any node; wait for it until 06:00, then skip;
+   - all eight k3s nodes `Ready` and none cordoned;
+   - `apt-get dist-upgrade --simulate` shows something to install. If nothing, exit quietly.
+4. Drain the k3s VMs on this node with `k3s kubectl drain` through the guest agent of a k3s master on another node (`pvesh create /nodes/<node>/qemu/<vmid>/agent/exec`). Use kured's settings: ignore DaemonSets, skip pods labelled `drain.epaflix.com/skip=true`, 60 s grace, 5 minute timeout. A failed drain uncordons, writes a failure marker, reports and stops.
+5. `apt-get update`, then non-interactive `apt-get dist-upgrade` keeping existing config files. A failure writes a failure marker, uncordons, reports and does not reboot.
+6. Reboot. Guests shut down and start again through `onboot` and their startup order.
+7. After boot, a one-shot unit on the same node waits up to 30 minutes for its k3s nodes to be `Ready`, uncordons them, and checks that all `onboot` guests are running. It reports success, or writes a failure marker and reports.
+8. Only failures and skips are reported, through root mail to the existing `system-mail` route, so they reach Discord without a new secret. Successful runs are quiet, so the nightly role mention fires only when something needs attention. Every run logs to the journal. A timer that never fires shows as a growing `apt list --upgradable` count.
+9. The first catch-up upgrade from 9.2 to 9.3 is done by hand, one node at a time, before the timers are enabled. A run that big should be watched once. On patroklos, time how long TrueNAS takes until its iSCSI port 3260 answers after the reboot command. patroklos joins the rotation only if that is under 300 s, half the 600 s iSCSI timeout. *Builder's call, made in the design.*
+10. Files live in `1-proxmox/auto-update/` with an install README, a check section, a roll-back section and an offline self-check script with stubbed `pvesh`, `apt-get` and `systemctl`, like other `1-proxmox/` folders. Installing on the nodes is a live change that Spyros approves separately.
+11. On patroklos nights, the after-boot unit also waits for TrueNAS port 3260 to answer and records the seconds since the reboot. Over 600 s is a failure, because pods on the other nodes may have hit I/O errors.
+
+## Left to the builder
+
+- Script language (bash, as in `1-proxmox/pegaprox`), file names, how to pick today's node and the marker layout in `/etc/pve`.
+- How to wait for and read guest-agent exec results.
+- How to tell which k3s nodes run on this node. VM names match k3s node names.
+- Whether to skip the reboot when the upgrade changed nothing that needs one. Rebooting after any change is acceptable.
