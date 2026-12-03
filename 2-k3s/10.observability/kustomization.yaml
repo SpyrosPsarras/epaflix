@@ -15,6 +15,7 @@ resources:
   - control-plane-endpointslices.yaml
   - truenas-exporters.yaml
   - shypowder-exporter.yaml
+  - proxmox-node-exporter.yaml
   - nvidia-gpu-exporter/deployment.yaml
   - nvidia-gpu-exporter/service.yaml
   - nvidia-gpu-exporter/servicemonitor.yaml
