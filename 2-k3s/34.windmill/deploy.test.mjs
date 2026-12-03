@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { test } from "node:test";
 import { gunzipSync, gzipSync } from "node:zlib";
 
-import { committedAt, commitOf, due } from "./deploy.mjs";
+import { committedAt, commitOf, due, retry } from "./deploy.mjs";
 
 const git = (...args) => execFileSync("git", args, { cwd: import.meta.dirname, maxBuffer: 1 << 26 });
 
@@ -45,4 +45,42 @@ test("deploys older commits every 10 UTC minutes", () => {
   assert.equal(due(now.getTime() / 1000 - 3600, now), true);
   assert.equal(due(now.getTime() / 1000 - 3600, new Date("2026-11-09T14:20:00+02:00")), true);
   assert.equal(due(now.getTime() / 1000 - 3600, new Date("2026-11-09T12:21:00Z")), false);
+});
+
+test("retries a failing step twice, 10 s then 20 s apart, and returns its result", async () => {
+  const waits = [];
+  let calls = 0;
+  const result = await retry(async () => {
+    if (++calls < 3) throw new Error("fetch failed");
+    return "tarball";
+  }, undefined, async (ms) => waits.push(ms));
+  assert.equal(result, "tarball");
+  assert.equal(calls, 3);
+  assert.deepEqual(waits, [10_000, 20_000]);
+});
+
+test("gives up after the third failure with the last error", async () => {
+  let calls = 0;
+  await assert.rejects(retry(async () => {
+    calls++;
+    throw new Error(`npm exited with 1 (try ${calls})`);
+  }, undefined, async () => {}), /npm exited with 1 \(try 3\)/);
+  assert.equal(calls, 3);
+});
+
+test("does not wait when the first try works", async () => {
+  const waits = [];
+  assert.equal(await retry(async () => "ok", undefined, async (ms) => waits.push(ms)), "ok");
+  assert.deepEqual(waits, []);
+});
+
+test("stops retrying when the next wait would pass the deadline", async () => {
+  let calls = 0;
+  const waits = [];
+  await assert.rejects(retry(async () => {
+    calls++;
+    throw new Error("wmill exited with 1");
+  }, [10_000, 20_000], async (ms) => waits.push(ms), Date.now() + 5_000), /wmill exited with 1/);
+  assert.equal(calls, 1);
+  assert.deepEqual(waits, []);
 });

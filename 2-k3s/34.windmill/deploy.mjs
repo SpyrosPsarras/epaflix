@@ -32,17 +32,35 @@ export function due(committed, now) {
   return now.getTime() / 1000 - committed < 15 * 60 || now.getUTCMinutes() % 10 === 0;
 }
 
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+export async function retry(action, delays = [10_000, 20_000], wait = sleep, deadline = Infinity) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await action();
+    } catch (error) {
+      if (attempt >= delays.length || Date.now() + delays[attempt] >= deadline) throw error;
+      console.log(JSON.stringify({ outcome: "retrying", attempt: attempt + 1, error: error.message }));
+      await wait(delays[attempt]);
+    }
+  }
+}
+
 function run(command, args, options = {}) {
-  const result = spawnSync(command, args, { stdio: "inherit", ...options });
+  const result = spawnSync(command, args, { stdio: "inherit", killSignal: "SIGKILL", ...options });
   if (result.status !== 0) throw new Error(result.error?.message ?? `${command} exited with ${result.status ?? result.signal}`);
 }
 
 if (import.meta.main) {
   let commit = null;
+  const deadline = Date.now() + 240_000;
+  const left = () => Math.max(1_000, deadline - Date.now());
   try {
-    const response = await fetch(SOURCE);
-    if (!response.ok) throw new Error(`download failed with HTTP ${response.status}`);
-    const tarball = Buffer.from(await response.arrayBuffer());
+    const tarball = await retry(async () => {
+      const response = await fetch(SOURCE, { signal: AbortSignal.timeout(Math.min(30_000, left())) });
+      if (!response.ok) throw new Error(`download failed with HTTP ${response.status}`);
+      return Buffer.from(await response.arrayBuffer());
+    }, undefined, sleep, deadline);
     commit = commitOf(tarball);
     if (!due(committedAt(tarball), new Date())) {
       console.log(JSON.stringify({ commit, outcome: "skipped" }));
@@ -57,10 +75,12 @@ if (import.meta.main) {
     run("tar", ["-xzf", archive, "-C", source, "--strip-components=1", `${TOP}/${WORKSPACE}`]);
     mkdirSync(cli);
     for (const file of ["package.json", "package-lock.json"]) copyFileSync(join(import.meta.dirname, file), join(cli, file));
-    run("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund"], { cwd: cli });
-    run(join(cli, "node_modules/.bin/wmill"), ["sync", "push", "--yes", "--auto-metadata", "--keep-deleted"], {
+    await retry(() => run("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund"], { cwd: cli, timeout: left() }),
+      undefined, sleep, deadline);
+    await retry(() => run(join(cli, "node_modules/.bin/wmill"), ["sync", "push", "--yes", "--auto-metadata", "--keep-deleted"], {
       cwd: join(source, WORKSPACE),
-    });
+      timeout: left(),
+    }), undefined, sleep, deadline);
     console.log(JSON.stringify({ commit, outcome: "deployed" }));
   } catch (error) {
     console.log(JSON.stringify({ commit, outcome: "failed", error: error.message }));
