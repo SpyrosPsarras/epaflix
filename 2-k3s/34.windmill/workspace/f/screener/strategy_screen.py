@@ -2629,6 +2629,22 @@ def rotation_acceleration(closes, spy_closes, windows=ACCELERATION_WINDOWS):
     return out
 
 
+def sector_ranking(sector_closes, spy_closes):
+    """The SPDR sector ETFs ordered by acceleration against SPY, fastest first, with rank 1..n. In the 2017-2026
+    validation (2 universes, long signals in a bullish market) signals in a top-3 sector averaged +0.24R, in a bottom-3
+    sector +0.05R (mostly breakouts and squeezes), but it reversed in 2017-2020: shown as information, not a rule."""
+    names = {v: k for k, v in SECTOR_ETFS.items()}
+    rows = []
+    for etf, closes in sorted((sector_closes or {}).items()):
+        r = rotation_acceleration(closes, spy_closes or {})
+        if r is not None:
+            rows.append({"ticker": etf, "name": names.get(etf, etf), **r})
+    rows.sort(key=lambda r: -r["acceleration"])
+    for k, r in enumerate(rows, 1):
+        r["rank"], r["of"] = k, len(rows)
+    return rows
+
+
 def etf_breakout(bars, closes, reference, spy_closes, cfg, run_cfg, beta_closes=None):
     """The breakout rules on an ETF plus one check: its rotation against SPY accelerates. Returns signal, series, rotation."""
     series = compute(bars, closes, cfg, beta_closes)
@@ -3133,8 +3149,8 @@ def candidate_row(strategy, q):
             "priority": STRATEGY_PRIORITY.get(strategy, (9, ""))[0], "recommendation": recommendation({**q, "strategy": strategy}),
             "beta": q["beta"], "holding_days": q["holding_days"], "time_exit": q["time_exit"],
             "entry": levels["entry"], "stop": levels["stop"], "target": levels["target"], "reward_risk": levels["reward_risk"],
-            "sector": q["sector"], "industry": q.get("industry"), "sector_trend": q["sector_trend"], "warnings": q["warnings"],
-            "put_spread": q.get("put_spread"), "etf": q.get("etf"), "rotation": q.get("rotation"),
+            "sector": q["sector"], "industry": q.get("industry"), "sector_etf": q.get("sector_etf"),
+            "sector_trend": q["sector_trend"], "warnings": q["warnings"], "put_spread": q.get("put_spread"), "etf": q.get("etf"), "rotation": q.get("rotation"),
             "scoring": [{k: x[k] for k in ("name", "points", "earned", "detail")} for x in q.get("scoring") or []]}
 
 
@@ -3734,6 +3750,42 @@ def rotation_html(rotation):
               "</div>")
 
 
+def sector_rank_reading(r):
+    """Rank in words; r carries rank, of, acceleration, rs63."""
+    where = ("top 3: money comes in fastest" if r["rank"] <= 3 else
+             "bottom 3: money leaves fastest" if r["rank"] > r["of"] - 3 else "middle")
+    if r["acceleration"] > 0:
+        flow = "leader speeding up" if r["rs63"] > 0 else "turning up from behind SPY"
+    else:
+        flow = "leader slowing down" if r["rs63"] > 0 else "behind SPY and slowing"
+    return f"{where}; {flow}"
+
+
+def sector_rank_html(ranks, rows):
+    """Under the rotation table: the sector rank of each setup of the day, the full sector order, and what the rank means."""
+    if not ranks:
+        return ""
+    pct = lambda x: "N/A" if x is None else f"{x:+.1%}"
+    by_etf = {r["ticker"]: r for r in ranks}
+    table, seen = [], set()
+    for c in rows or []:
+        r = by_etf.get(c.get("sector_etf"))
+        if r is None or c["ticker"] in seen:
+            continue
+        seen.add(c["ticker"])
+        table.append([c["ticker"] + ("" if c["action"] in TRADE_ACTIONS else " (watch)"), f"{r['ticker']} ({r['name']})",
+                      f"{r['rank']} of {r['of']}", pct(r["acceleration"]), pct(r["rs63"]), sector_rank_reading(r)])
+    order = ", ".join(f"{r['rank']} {r['ticker']}" for r in ranks)
+    return ("<div style='font-size:13px;color:#444444;margin-top:6px'><b>Sector rank of today's setups</b> (information)</div>"
+            + (_table(["Ticker", "Sector ETF", "Rank", "Acceleration", "vs SPY 3m", "Reading"], table) if table else "")
+            + f"<div style='font-size:12px;margin:2px 0'>All sectors, fastest first: {escape(order)}.</div>"
+            + "<div style='font-size:12px;color:#666666'>Rank: the 11 sector ETFs (XLK, XLF, ...) ordered by acceleration "
+              "against SPY; 1 = money is coming into the sector fastest right now, 11 = it is leaving fastest. In past data, "
+              "long setups in a top-3 sector did better on average, mostly breakouts and squeezes, and setups in a bottom-3 "
+              "sector worse; for pullbacks it made little difference, and in 2017-2020 it was the other way round. So it "
+              "does not change the proposals: it tells you how much wind the sector gives the trade.</div>")
+
+
 def etf_levels(bars):
     """Price levels of a rotating ETF for the email: 20-day high before today, 20-day low, EMA50 and EMA200."""
     c = bars.close
@@ -3803,6 +3855,7 @@ def compact_email_html(result):
     if result.get("positions") is not None:
         parts.append(positions_html(result["positions"]))
     parts.append(rotation_html((result.get("etf_setups") or {}).get("rotation")))
+    parts.append(sector_rank_html(result.get("sector_ranks"), rows))
 
     backdrop = result.get("backdrop")
     if backdrop is not None:
@@ -4336,6 +4389,11 @@ def main(finviz_url: str = "", tickers: str = "", strategy: str = "all", max_tic
             closes_by_ticker.setdefault(name, dict(_finite(data[0])))
     for name, bars in etf_bars.items():
         closes_by_ticker.setdefault(name, dict(_finite(bars)))
+    sector_ranks = sector_ranking(sector_closes, benchmarks.get("SPY") or benchmarks[rs_benchmarks[0]])
+    by_etf = {r["ticker"]: r for r in sector_ranks}
+    for c in candidates:
+        r = by_etf.get(c.get("sector_etf"))
+        c["sector_rank"] = None if r is None else {k: r[k] for k in ("rank", "of", "acceleration", "rs63")}
     sizing = assign_positions(candidates, statuses, cfg, persist, closes_by_ticker)
     levels_today = None
     if intraday:
@@ -4385,6 +4443,7 @@ def main(finviz_url: str = "", tickers: str = "", strategy: str = "all", max_tic
         "backdrop": backdrop,
         "extreme_move": extreme,
         "recovery_watch": recovery,
+        "sector_ranks": sector_ranks,
         "etf_setups": None if not cfg["etf_setups"] or "breakout" not in strategies else {
             "checked": len(etf_bars), "missing": etf_missing, "rotation": etf_rotation,
             "note": "Breakout rules on sector and theme ETFs, proposed only when the rotation against SPY accelerates. The "
