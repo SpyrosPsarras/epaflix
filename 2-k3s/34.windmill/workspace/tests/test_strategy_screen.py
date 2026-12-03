@@ -3013,3 +3013,38 @@ def test_readable_market_line_and_watch_reasons():
     assert ss._sessions_left(full_status(advice="sell")) == "-" and ss._sessions_left(full_status(holding_days=None)) == "-"
     assert ss._position_note(full_status(flags=[])) == "-"
     assert ss._position_note(full_status(momentum_hold=True, flags=[])).startswith("momentum hold: the trend is up")
+
+
+def test_score_breakdown_on_the_card():
+    items = [{"name": "outperforms_sector", "points": 38, "earned": 0, "detail": "-0.7% vs XLP over 63 bars"},
+             {"name": "high_beta", "points": 30, "earned": 0, "detail": "beta -0.24, best above 1.2"},
+             {"name": "wide_range", "points": 17, "earned": 17, "detail": "ATR14 2.5% of the price, best above 2.15%"},
+             {"name": "closes_above_prior_high", "points": 15, "earned": 0, "detail": "close 94.85 vs previous high 95.63"}]
+    row = {"ticker": "KO", "strategy": "pullback", "action": "long", "score": 17, "entry": 95.04, "stop": 93.25, "target": 100.56,
+           "reward_risk": 3.09, "holding_days": 10, "time_exit": "2026-12-17", "industry": "Beverages", "warnings": [],
+           "position": {"size": 0.1, "slot": 1, "reason": None}, "scoring": items, "recommendation": "KO: PROPOSED LONG. Why: x. Plan: y."}
+    assert ss.score_breakdown(row) == ("17 of 100; got: wide daily range +17; missed: stronger than its sector (-0.7% vs XLP over "
+                                       "63 bars); high beta (beta -0.24, best above 1.2); closed above the previous high "
+                                       "(close 94.85 vs previous high 95.63)")
+    assert "<b>Score:</b> 17 of 100; got: wide daily range +17" in ss.proposals_html([row])
+    zero = {**row, "score": 0, "scoring": [{**x, "earned": 0} for x in items]}
+    assert ss.score_breakdown(zero).startswith("0 of 100; missed: stronger than its sector")
+    assert ss.score_breakdown({**row, "strategy": "dead_cat"}) == "" and ss.score_breakdown({**row, "scoring": []}) == ""
+    assert "<b>Score:</b>" not in ss.proposals_html([{**row, "scoring": []}])
+
+
+def test_candidates_carry_their_score_items(offline):
+    result = ss.main(tickers="PULL", track_days=0)
+    row = next(c for c in result["candidates"] if c["strategy"] == "pullback")
+    assert row["scoring"] and sum(x["earned"] for x in row["scoring"]) == row["score"]
+    assert set(row["scoring"][0]) == {"name", "points", "earned", "detail"}
+
+
+def test_extreme_move_up_in_a_decline_notes_the_recent_tight_long():
+    up = make_bars(jump_rows(0.04), "QQQ")
+    x = ss.extreme_move(up, up.dates[-1], {"decline": "correction"}, CFG)
+    assert x["recent"].startswith(f"since mid-2022 (13 cases) a tight long with the stop at today's low {round(up.low[-1], 2):g}")
+    assert x["proposal"] is None and "Note: since mid-2022" in ss.extreme_html(x) and "not a proposal." in ss.extreme_html(x)
+    assert ss.extreme_move(up, up.dates[-1], {"decline": None}, CFG)["recent"] is None
+    down = make_bars(jump_rows(-0.04), "QQQ")
+    assert ss.extreme_move(down, down.dates[-1], {"decline": "correction"}, CFG)["recent"] is None

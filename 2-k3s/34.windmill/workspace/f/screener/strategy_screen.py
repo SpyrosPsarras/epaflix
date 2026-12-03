@@ -3134,7 +3134,8 @@ def candidate_row(strategy, q):
             "beta": q["beta"], "holding_days": q["holding_days"], "time_exit": q["time_exit"],
             "entry": levels["entry"], "stop": levels["stop"], "target": levels["target"], "reward_risk": levels["reward_risk"],
             "sector": q["sector"], "industry": q.get("industry"), "sector_trend": q["sector_trend"], "warnings": q["warnings"],
-            "put_spread": q.get("put_spread"), "etf": q.get("etf"), "rotation": q.get("rotation")}
+            "put_spread": q.get("put_spread"), "etf": q.get("etf"), "rotation": q.get("rotation"),
+            "scoring": [{k: x[k] for k in ("name", "points", "earned", "detail")} for x in q.get("scoring") or []]}
 
 
 def index_long_plan(bars, as_of, cfg):
@@ -3243,6 +3244,12 @@ EXTREME_STATS = {  # key: (direction, size, market); n cases, shares of cases, f
                                  long_win=0.15, spread_mean=-0.00, spread_win=0.67),
 }
 EXTREME_BASE = {"up10": 0.59, "spread_mean": -0.22, "spread_win": 0.41}
+# Up 3%+ inside a decline since mid-2022 (13 cases): a tight long with the stop at the day's low made +2.4% on average,
+# 69% won, QQQ higher 10 sessions later 77%; the put spread lost 0.42 of the debit (38% won). 2016-mid 2022 (31 cases): the
+# same long lost 0.5%, 26% won. A recent pattern on few cases: a note, not a proposal.
+EXTREME_RECENT_UP = ("since mid-2022 (13 cases) a tight long with the stop at today's low {low:g} made +2.4% on average and won "
+                     "69% (QQQ higher 10 sessions later 77%), while the put spread lost; 2016-mid 2022 the same long lost "
+                     "(-0.5%, 26% won): a recent pattern on few cases, not a proposal")
 
 
 def extreme_move(bars, as_of, phase, cfg):
@@ -3270,6 +3277,7 @@ def extreme_move(bars, as_of, phase, cfg):
     return {"ticker": bars.ticker, "change": round(day, 4), "direction": direction, "size": size, "market": market,
             "close": round(c[-1], 2), "stats": stats, "base": EXTREME_BASE, "levels": levels, "tight_long": long_plan,
             "put_spread": spread, "proposal": lean, "long_stop": f"low of the last {cfg['bounce_low_bars']} sessions",
+            "recent": (EXTREME_RECENT_UP.format(low=round(l[-1], 2)) if direction == "up" and decline else None),
             "note": ("the put spread won on average only here (27 cases, mostly 1999-2015) and not on SPY: small size" if lean
                      else "neither trade won on average after such days: no proposal, the odds and levels are for orientation")}
 
@@ -3464,6 +3472,8 @@ def extreme_html(x):
         f"{base['spread_win']:.0%}).",
         (f"PROPOSED: {x['proposal']}; {x['note']}." if x["proposal"] else f"No proposal: {x['note']}."),
     ]
+    if x.get("recent"):
+        lines.append(f"Note: {x['recent']}.")
     return (f"<p><b>Extreme move: {escape(x['ticker'])} {x['change']:+.1%} today</b> (close {x['close']:g})</p><ul>"
             + "".join(f"<li>{escape(t)}</li>" for t in lines) + "</ul>")
 
@@ -3550,6 +3560,19 @@ def _section(title, note=""):
     return f"<h3 style='margin:16px 0 4px;font-size:16px'>{escape(title)}{small}</h3>"
 
 
+def score_breakdown(r):
+    """What the score got and missed, in words: the reader sees why a setup ranks low."""
+    items = r.get("scoring") or []
+    if not items or score_text(r) == "n/a":
+        return ""
+    label = lambda x: REASON_LABELS.get(x["name"], x["name"].replace("_", " "))
+    got = [f"{label(x)} +{x['points']:g}" for x in items if x["earned"]]
+    missed = [f"{label(x)} ({x['detail']})" for x in items if not x["earned"]]
+    total = sum(x["points"] for x in items)
+    return (f"{score_text(r)} of {total:g}" + (f"; got: {', '.join(got)}" if got else "")
+            + (f"; missed: {'; '.join(missed)}" if missed else ""))
+
+
 def proposal_card(i, r, top=False):
     setup = SETUP_NAMES.get(r["strategy"], r["strategy"].replace("_", " "))
     where = r.get("industry") or (f"ETF: {r['etf']}" if r.get("etf") else None)
@@ -3571,7 +3594,8 @@ def proposal_card(i, r, top=False):
         plan = "buy at the next open; sell at the stop or the target, else on the exit date"
     notes = _notes_cell(r)
     return _card(title + (" · top pick" if top else ""), color, cells,
-                 [_line("Why", _why(r, 3 if top else 2)), _line("Plan", plan), _line("Note", "" if notes == "-" else notes)],
+                 [_line("Why", _why(r, 3 if top else 2)), _line("Plan", plan), _line("Score", score_breakdown(r)),
+                  _line("Note", "" if notes == "-" else notes)],
                  subtitle)
 
 
