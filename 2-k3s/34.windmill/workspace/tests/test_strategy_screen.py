@@ -2999,6 +2999,38 @@ def test_rotation_block_explains_levels_and_the_kind_of_flow():
     assert lv["above_ema50"] and lv["above_ema200"] and lv["close"] == round(bars.close[-1], 2)
 
 
+def test_sector_rank_orders_sectors_by_acceleration_and_explains_the_rank():
+    days = [date(2026, 1, 1) + timedelta(days=i) for i in range(80)]
+    spy = {d: 100.0 for d in days}
+    fast = {d: 100.0 + (5.0 if i >= 70 else 0.0) for i, d in enumerate(days)}  # jumps in the last 10 sessions
+    slow = {d: 100.0 * 1.001 ** i for i, d in enumerate(days)}  # steady leader, no acceleration
+    down = {d: 100.0 - (3.0 if i >= 70 else 0.0) for i, d in enumerate(days)}
+    ranks = ss.sector_ranking({"XLK": slow, "XLE": fast, "XLU": down, "XLP": {days[0]: 1.0}}, spy)
+    assert [(r["ticker"], r["rank"], r["of"]) for r in ranks] == [("XLE", 1, 3), ("XLK", 2, 3), ("XLU", 3, 3)]
+    assert ranks[0]["name"] == "Energy" and ranks[0]["acceleration"] > 0 > ranks[1]["acceleration"] > ranks[2]["acceleration"]
+    assert ss.sector_rank_reading({"rank": 1, "of": 11, "acceleration": 0.02, "rs63": 0.05}) == \
+        "top 3: money comes in fastest; leader speeding up"
+    assert ss.sector_rank_reading({"rank": 10, "of": 11, "acceleration": -0.01, "rs63": -0.02}) == \
+        "bottom 3: money leaves fastest; behind SPY and slowing"
+    assert ss.sector_rank_reading({"rank": 5, "of": 11, "acceleration": 0.01, "rs63": -0.02}) == "middle; turning up from behind SPY"
+    rows = [{"ticker": "XOM", "sector_etf": "XLE", "action": "long"}, {"ticker": "KO", "sector_etf": "XLP", "action": "watch"},
+            {"ticker": "NEE", "sector_etf": "XLU", "action": "watch"}]
+    html = ss.sector_rank_html(ranks, rows)
+    assert TD_ + "XOM</td>" + TD_ + "XLE (Energy)</td>" + TD_ + "1 of 3</td>" in html
+    assert TD_ + "NEE (watch)</td>" in html and "KO" not in html  # no rank without the sector's data
+    assert "All sectors, fastest first: 1 XLE, 2 XLK, 3 XLU." in html and "1 = money is coming into the sector fastest" in html
+    assert "<table" not in ss.sector_rank_html(ranks, []) and ss.sector_rank_html([], rows) == ""
+    result = {**email_result(None), "settings": {"compact_report": 1}, "candidates": [], "sector_ranks": ranks}
+    assert "Sector rank of today's setups" in ss.email_html(result)
+
+
+def test_main_puts_the_sector_rank_on_candidates(offline):
+    result = ss.main(tickers="PULL", track_days=0)
+    assert result["sector_ranks"] and [r["rank"] for r in result["sector_ranks"]] == list(range(1, len(result["sector_ranks"]) + 1))
+    with_etf = [c for c in result["candidates"] if c.get("sector_etf")]
+    assert all(c["sector_rank"]["of"] == len(result["sector_ranks"]) for c in with_etf)
+
+
 def test_readable_market_line_and_watch_reasons():
     html = ss.market_html({"regime": "neutral", "long_setups": "watch", "phase": {"phase": "bounce", "decline": "correction"},
                            "benchmark": {"ticker": "QQQ", "close": 666.26, "vs_sma200": -0.027, "change_20d": -0.028}})
