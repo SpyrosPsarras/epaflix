@@ -50,15 +50,22 @@ hour() { date -d "@$(now)" +%-H; }
 
 skip() { log "skipped: $1"; notify skipped "$1"; exit 0; }
 
-silence_id() { cat "$STATE/silence-$NODE" 2>/dev/null; }
+VMS=''
+SILENCE_ID=''
 
-failed() {
-    log "failed: $1"
-    printf '%s %s: %s\n' "$(date -d "@$(now)" '+%F %T')" "$NODE" "$1" >"$STATE/failed"
-    local id
-    id=$(silence_id) && [[ -n $id ]] && kubectl_remote "${AM[@]}" silence expire "$id" >/dev/null
-    rm -f "$STATE/silence-$NODE" "$STATE/pending-$NODE"
-    notify failed "$1. The rotation is stopped until /etc/pve/auto-update/failed is removed. Log: journalctl -u pve-auto-update -u pve-auto-update-boot"
+# Post-drain failure: try every uncordon and the silence expiry, mark the rotation failed, report.
+abort() {
+    local reason=$1 vm left=''
+    log "failed: $reason"
+    for vm in $VMS; do kubectl_remote uncordon "$vm" >/dev/null || left+=" $vm"; done
+    [[ -z $SILENCE_ID ]] && SILENCE_ID=$(cat "$STATE/silence-$NODE" 2>/dev/null)
+    [[ -n $SILENCE_ID ]] && { kubectl_remote "${AM[@]}" silence expire "$SILENCE_ID" >/dev/null || reason+="; the silence $SILENCE_ID could not be expired"; }
+    [[ -n $left ]] && reason+="; still cordoned:$left"
+    printf '%s %s: %s\n' "$(date -d "@$(now)" '+%F %T')" "$NODE" "$reason" >"$STATE/failed" \
+        || reason+="; could not write $STATE/failed"
+    rm -f "$STATE/silence-$NODE"
+    [[ -z $left ]] && rm -f "$STATE/pending-$NODE"
+    notify failed "$reason. The rotation is stopped until /etc/pve/auto-update/failed is removed. Log: journalctl -u pve-auto-update -u pve-auto-update-boot"
     exit 1
 }
 
@@ -92,87 +99,94 @@ online = {x["name"] for x in d if x.get("type") == "node" and x.get("online")}
 quorate = any(x.get("type") == "cluster" and x.get("quorate") for x in d)
 sys.exit(0 if quorate and want <= online else 1)' "${ROTATION[@]}"
 }
-backup_running() {
-    pvesh_json /cluster/tasks | py 'sys.exit(0 if any(t["type"] == "vzdump" and "endtime" not in t for t in d) else 1)'
+# Prints "running" or "idle"; fails when the task list cannot be read.
+backups() {
+    pvesh_json /cluster/tasks | py 'print("running" if any(t["type"] == "vzdump" and "endtime" not in t for t in d) else "idle")'
 }
 
 run() {
-    local force=0 vm id
+    local force=0 vm b others sim waited nodes
     [[ ${1:-} == --now ]] && force=1
     if (( ! force )); then
         [[ ${ROTATION[$(( $(now) / 86400 % ${#ROTATION[@]} ))]} == "$NODE" ]] || { log "not $NODE's night"; exit 0; }
         (( $(hour) < CUTOFF_HOUR )) || { log "started after 0$CUTOFF_HOUR:00"; exit 0; }
     fi
     [[ ! -e $STATE/failed ]] || skip "an earlier run failed: $(cat "$STATE/failed")"
+    others=$(cd "$STATE" 2>/dev/null && ls pending-* 2>/dev/null | paste -sd ' ')
+    [[ -z $others ]] || skip "an earlier update is not finished: $others"
     cluster_ok || skip "the cluster is not quorate or a node is offline"
     mkdir -p "$STATE" && touch "$STATE/.write-check" || skip "$STATE is not writable"
-    while backup_running; do
+    while :; do
+        b=$(backups) || skip "cannot read the cluster task list"
+        [[ $b == idle ]] && break
         (( ! force && $(hour) < CUTOFF_HOUR )) || skip "a vzdump backup is still running"
         nap 60
     done
     [[ -n $(remote_master) ]] || skip "no k3s master is running on another node"
-    local nodes
     nodes=$(k3s_nodes) || skip "cannot read k3s nodes"
     awk 'NF != 3 || $2 != "<none>" || $3 != "True" {bad = 1} END {exit bad}' <<<"$nodes" \
         || skip "a k3s node is not Ready or is cordoned: $(awk '$2 != "<none>" || $3 != "True"' <<<"$nodes" | tr -s ' ' | paste -sd ';')"
     apt_run update || skip "apt-get update failed"
-    if ! apt_run simulate | grep -q '^Inst '; then log "nothing to upgrade"; exit 0; fi
+    sim=$(apt_run simulate) || skip "apt-get -s dist-upgrade failed"
+    grep -q '^Inst ' <<<"$sim" || { log "nothing to upgrade"; exit 0; }
 
-    id=$(kubectl_remote "${AM[@]}" silence add 'alertname=~.+' 'alertname!=Watchdog' --duration=75m \
-        --author=pve-auto-update "--comment=$NODE nightly update" -q) && [[ -n $id ]] \
-        || skip "could not add the Alertmanager silence"
-    echo "$id" >"$STATE/silence-$NODE"
+    VMS=$(local_k3s | paste -sd ' ')
+    echo "$(now) $VMS" >"$STATE/pending-$NODE" || skip "cannot write $STATE/pending-$NODE"
+    SILENCE_ID=$(kubectl_remote "${AM[@]}" silence add 'alertname=~.+' 'alertname!=Watchdog' --duration=75m \
+        --author=pve-auto-update "--comment=$NODE nightly update")
+    [[ -n $SILENCE_ID ]] || { rm -f "$STATE/pending-$NODE"; skip "could not add the Alertmanager silence"; }
+    echo "$SILENCE_ID" >"$STATE/silence-$NODE" || abort "cannot write $STATE/silence-$NODE"
 
-    local vms
-    vms=$(local_k3s | paste -sd ' ')
-    for vm in $vms; do
-        if ! kubectl_remote drain "$vm" "${DRAIN_FLAGS[@]}"; then
-            for vm in $vms; do kubectl_remote uncordon "$vm"; done
-            failed "draining $vm failed"
-        fi
+    for vm in $VMS; do
+        kubectl_remote drain "$vm" "${DRAIN_FLAGS[@]}" || abort "draining $vm failed"
     done
-    echo "$(now) $vms" | sed 's/ $//' >"$STATE/pending-$NODE"
-    if ! apt_run upgrade; then
-        for vm in $vms; do kubectl_remote uncordon "$vm"; done
-        failed "apt-get dist-upgrade failed"
-    fi
+    apt_run upgrade || abort "apt-get dist-upgrade failed"
+    waited=$(now)
+    while :; do
+        b=$(backups) || abort "cannot read the cluster task list before the reboot"
+        [[ $b == idle ]] && break
+        (( $(now) - waited < 5400 )) || abort "a vzdump backup kept running for 90 minutes after the upgrade"
+        nap 60
+    done
+    echo "$(now) $VMS" >"$STATE/pending-$NODE" || abort "cannot write $STATE/pending-$NODE"
     log "upgraded; rebooting"
-    do_reboot
+    do_reboot || abort "the reboot request failed"
 }
 
 after_boot() {
     [[ -f $STATE/pending-$NODE ]] || exit 0
-    local started vms vm waited ready down
-    read -r started vms <"$STATE/pending-$NODE"
+    local started vm waited ready res down left='' secs
+    read -r started VMS <"$STATE/pending-$NODE"
+    SILENCE_ID=$(cat "$STATE/silence-$NODE" 2>/dev/null)
     if [[ $NODE == patroklos ]]; then
         until port_open "${TRUENAS[@]}" || (( $(now) - started > 600 )); do nap 5; done
-        local secs=$(( $(now) - started ))
-        (( secs <= 600 )) || failed "TrueNAS iSCSI did not answer within 600 s of the reboot (${secs} s)"
+        secs=$(( $(now) - started ))
+        (( secs <= 600 )) || abort "TrueNAS iSCSI did not answer within 600 s of the reboot (${secs} s)"
         log "TrueNAS iSCSI answered ${secs} s after the reboot"
     fi
     waited=$(now)
     while :; do
         ready=1
-        for vm in $vms; do
+        for vm in $VMS; do
             k3s_nodes 2>/dev/null | awk -v v="$vm" '$1 == v && $3 == "True" {f = 1} END {exit !f}' || ready=0
         done
         (( ready )) && break
-        if (( $(now) - waited >= 1800 )); then
-            for vm in $vms; do kubectl_remote uncordon "$vm"; done
-            failed "k3s nodes $vms were not Ready 30 minutes after boot"
-        fi
+        (( $(now) - waited < 1800 )) || abort "k3s nodes $VMS were not Ready 30 minutes after boot"
         nap 15
     done
-    for vm in $vms; do kubectl_remote uncordon "$vm" || failed "uncordon $vm failed"; done
-    down=$(pvesh_json /cluster/resources --type vm | py '
+    for vm in $VMS; do kubectl_remote uncordon "$vm" >/dev/null || left+=" $vm"; done
+    [[ -z $left ]] || abort "uncordon failed for:$left"
+    res=$(pvesh_json /cluster/resources --type vm) || abort "cannot read guest status after boot"
+    down=$(py '
 for g in d:
-    if g["node"] == sys.argv[1] and g["status"] != "running" and not g.get("template"):
-        print(g["type"], g["vmid"], g["name"])' "$NODE" | while read -r type vmid name; do
-            pvesh_json "/nodes/$NODE/$type/$vmid/config" | py 'sys.exit(0 if d.get("onboot") else 1)' && echo "$name"
+    if g["node"] == sys.argv[1] and g.get("status") != "running" and not g.get("template"):
+        print(g["type"], g["vmid"], g.get("name") or g["vmid"])' "$NODE" <<<"$res" | while read -r type vmid name; do
+            cfg=$(pvesh_json "/nodes/$NODE/$type/$vmid/config") || { echo "$name (config unreadable)"; continue; }
+            py 'sys.exit(0 if d.get("onboot") else 1)' <<<"$cfg" && echo "$name"
         done | paste -sd ' ')
-    [[ -z $down ]] || failed "onboot guests not running after boot: $down"
+    [[ -z $down ]] || abort "onboot guests not running after boot: $down"
     rm -f "$STATE/pending-$NODE"
-    log "done: $vms Ready and uncordoned, all onboot guests running"
+    log "done: $VMS Ready and uncordoned, all onboot guests running"
 }
 
 main() {

@@ -31,15 +31,16 @@ reset() {
     STATUS=$status_ok RES=$res_ok TASKS='[]' NODES_OUT=$nodes_ok
     SIM_OUT=$'Inst pve-manager [9.2.25] (9.3.1 Proxmox:trixie)\nConf pve-manager'
     APT_RC=0 DRAIN_FAIL='' SILENCE_RC=0 NOT_READY_UNTIL=0 TRUENAS_UP_AFTER=0
-    ONBOOT_STOPPED=''
+    ONBOOT_STOPPED='' REBOOT_RC=0 UNCORDON_FAIL='' TASKS_RC=0 SIM_RC=0 SIM_BIG=0 APT_SECS=0
+    CONFIG_FAIL='' BACKUP_AFTER_APT=0
 }
 
 pvesh_json() {
     case $1 in
         /cluster/status) echo "$STATUS" ;;
         /cluster/resources) echo "$RES" ;;
-        /cluster/tasks) echo "$TASKS" ;;
-        /nodes/*/config) echo '{"onboot":1}' ;;
+        /cluster/tasks) (( TASKS_RC == 0 )) && echo "$TASKS"; return "$TASKS_RC" ;;
+        /nodes/*/config) [[ -n $CONFIG_FAIL && $1 == *"/$CONFIG_FAIL/"* ]] && return 1; echo '{"onboot":1}' ;;
         *) return 9 ;;
     esac
 }
@@ -49,20 +50,30 @@ guest_exec() {
     case "$*" in
         *'get nodes'*)
             if (( NOW < NOT_READY_UNTIL )); then sed 's/True$/False/' <<<"$NODES_OUT"; else echo "$NODES_OUT"; fi ;;
-        *' drain '*) [[ -z $DRAIN_FAIL || " $* " != *" $DRAIN_FAIL "* ]] ;;
-        *'silence add'*) (( SILENCE_RC == 0 )) && echo 0f00d-silence; return "$SILENCE_RC" ;;
+        *' drain '*)
+            [[ -f $STATE/pending-$NODE ]] || return 7
+            [[ -z $DRAIN_FAIL || " $* " != *" $DRAIN_FAIL "* ]] ;;
+        *' uncordon '*) [[ -z $UNCORDON_FAIL || " $* " != *" $UNCORDON_FAIL "* ]] ;;
+        *'silence add'*)
+            [[ " $* " == *" -q "* ]] && return 1
+            (( SILENCE_RC == 0 )) && echo 0f00d-silence; return "$SILENCE_RC" ;;
         *) return 0 ;;
     esac
 }
 apt_run() {
     echo "apt_run $1" >>"$work/calls"
     case $1 in
-        simulate) echo "$SIM_OUT" ;;
-        upgrade) return "$APT_RC" ;;
+        simulate)
+            if (( SIM_BIG )); then for ((i = 0; i < 20000; i++)); do echo "Inst pkg$i [1] (2 x)"; done; else echo "$SIM_OUT"; fi
+            return "$SIM_RC" ;;
+        upgrade)
+            nap "$APT_SECS"
+            (( BACKUP_AFTER_APT )) && TASKS='[{"type":"vzdump","node":"takaros","starttime":1}]'
+            return "$APT_RC" ;;
     esac
 }
 notify() { echo "notify $1" >>"$work/calls"; echo "$2" >>"$work/mail"; }
-do_reboot() { echo "do_reboot" >>"$work/calls"; }
+do_reboot() { echo "do_reboot $NOW" >>"$work/calls"; return "$REBOOT_RC"; }
 port_open() { echo "port_open $*" >>"$work/calls"; (( NOW - $(cut -d' ' -f1 "$STATE/pending-$NODE") >= TRUENAS_UP_AFTER )); }
 now() { echo "$NOW"; }
 nap() { NOW=$((NOW + $1)); }
@@ -148,7 +159,7 @@ reset
 run_main run || fail "happy_path: must exit 0: $(cat "$work/out")"
 grep -Eq 'guest_exec (patroklos 1052|takaros 1051) k3s kubectl' "$work/calls" || fail "happy_path: kubectl must run on a master on another node"
 called 'guest_exec shypowder' && fail "happy_path: kubectl must not run on this node"
-called "silence add alertname=~.+ alertname!=Watchdog --duration=75m --author=pve-auto-update" || fail "happy_path: wrong silence"
+called "silence add alertname=~.+ alertname!=Watchdog --duration=75m --author=pve-auto-update --comment=shypowder nightly update" || fail "happy_path: wrong silence"
 [[ $(cat "$STATE/silence-shypowder") == 0f00d-silence ]] || fail "happy_path: silence ID not saved"
 called 'drain k3s-worker-64 --ignore-daemonsets --delete-emptydir-data --pod-selector=drain.epaflix.com/skip!=true --grace-period=60 --timeout=5m' \
     || fail "happy_path: drain flags"
@@ -166,6 +177,44 @@ run_main run || fail "own_master: must exit 0: $(cat "$work/out")"
 called 'guest_exec patroklos' && fail "own_master: kubectl must not use the master on the node being drained"
 called 'guest_exec takaros 1051 k3s kubectl' || fail "own_master: kubectl must use the takaros master"
 called 'drain k3s-master-52' || fail "own_master: patroklos's k3s VM must be drained"
+
+reset; NODE=patroklos NOW=$(day 20003) APT_SECS=480
+run_main run || fail "reboot_time: must exit 0"
+[[ $(cut -d' ' -f1 "$STATE/pending-patroklos") == $(( $(day 20003) + 480 )) ]] \
+    || fail "reboot_time: pending must hold the time of the reboot, not of the start"
+called "do_reboot $(( $(day 20003) + 480 ))" || fail "reboot_time: reboot must follow the upgrade"
+
+reset; touch "$STATE/pending-takaros"
+run_main run; called 'notify skipped' || fail "other_pending: an unfinished update must block a new one"
+called 'apt_run' && fail "other_pending: must not run apt"
+
+reset; TASKS_RC=1
+run_main run; called 'notify skipped' || fail "tasks_unreadable: must report a skip"
+called 'apt_run' && fail "tasks_unreadable: must not run apt"
+
+reset; BACKUP_AFTER_APT=1
+run_main run && fail "backup_during_upgrade: must exit non-zero"
+called 'do_reboot' && fail "backup_during_upgrade: must not reboot while a backup runs"
+called 'uncordon k3s-worker-64' || fail "backup_during_upgrade: must uncordon"
+[[ -f $STATE/failed ]] || fail "backup_during_upgrade: must write the failed marker"
+
+reset; REBOOT_RC=1
+run_main run && fail "reboot_fails: must exit non-zero"
+called 'uncordon k3s-worker-66' || fail "reboot_fails: must uncordon"
+called 'silence expire' || fail "reboot_fails: the silence must expire"
+
+reset; mkdir "$STATE/silence-shypowder"
+run_main run && fail "silence_write_fails: must exit non-zero"
+called 'silence expire 0f00d-silence' || fail "silence_write_fails: must expire the silence by its ID"
+called ' drain ' && fail "silence_write_fails: must not drain"
+
+reset; SIM_RC=100
+run_main run; called 'notify skipped' || fail "simulate_fails: must report a skip"
+called 'apt_run upgrade' && fail "simulate_fails: must not upgrade"
+
+reset; SIM_BIG=1
+run_main run || fail "simulate_big: must exit 0: $(cat "$work/out")"
+called 'apt_run upgrade' || fail "simulate_big: a long package list must still upgrade"
 
 reset; NODE=takaros
 run_main run --now || fail "now_flag: must exit 0"
@@ -207,12 +256,23 @@ run_main after-boot || fail "k3s_late: Ready after 10 minutes must succeed"
 reset; pending "$NOW"; ONBOOT_STOPPED=nick; guests_after_boot
 run_main after-boot && fail "guest_down: must exit non-zero"
 grep -q nick "$work/mail" || fail "guest_down: the report must name the guest"
+reset; pending "$NOW"; UNCORDON_FAIL=k3s-worker-64
+run_main after-boot && fail "uncordon_partial: must exit non-zero"
+called 'uncordon k3s-worker-66' || fail "uncordon_partial: must still uncordon k3s-worker-66"
+grep -q k3s-worker-64 "$work/mail" || fail "uncordon_partial: the report must name the cordoned node"
+[[ -f $STATE/pending-shypowder ]] || fail "uncordon_partial: must keep the pending marker while a node is cordoned"
+
+reset; pending "$NOW"; ONBOOT_STOPPED=nick; guests_after_boot; CONFIG_FAIL=1041
+run_main after-boot && fail "config_unreadable: an unreadable guest config must fail"
+grep -q nick "$work/mail" || fail "config_unreadable: the report must name the guest"
+
 reset; pending "$NOW"; ONBOOT_STOPPED=tmpl; guests_after_boot
 run_main after-boot || fail "template_stopped: a stopped template is not a down guest"
 
 reset; NODE=patroklos; pending "$NOW"; TRUENAS_UP_AFTER=601
 run_main after-boot && fail "truenas_slow: over 600 s must fail"
 grep -q -i truenas "$work/mail" || fail "truenas_slow: the report must name TrueNAS"
+called 'uncordon k3s-worker-64' || fail "truenas_slow: must uncordon"
 reset; NODE=patroklos; pending "$NOW"; TRUENAS_UP_AFTER=300
 run_main after-boot || fail "truenas_ok: 300 s must succeed: $(cat "$work/out")"
 grep -q 'TrueNAS iSCSI answered 30[0-4] s' "$work/out" || fail "truenas_ok: must log the seconds: $(cat "$work/out")"
