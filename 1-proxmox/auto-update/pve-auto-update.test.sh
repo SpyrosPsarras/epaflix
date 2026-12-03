@@ -26,20 +26,23 @@ res_ok='[
 nodes_ok=$'k3s-master-51   <none>   True\nk3s-master-52   <none>   True\nk3s-worker-64   <none>   True\nk3s-worker-66   <none>   True'
 
 reset() {
-    rm -rf "$work/state" "$work/calls" "$work/mail" "$work/silences"; mkdir -p "$work/state"; : >"$work/calls"
+    rm -rf "$work/state" "$work/calls" "$work/mail" "$work/silences" "$work/backup-on"; mkdir -p "$work/state"; : >"$work/calls"
     STATE=$work/state NODE=shypowder NOW=$(day 20000)
     STATUS=$status_ok RES=$res_ok TASKS='[]' NODES_OUT=$nodes_ok
     SIM_OUT=$'Inst pve-manager [9.2.25] (9.3.1 Proxmox:trixie)\nConf pve-manager'
     APT_RC=0 DRAIN_FAIL='' SILENCE_RC=0 NOT_READY_UNTIL=0 TRUENAS_UP_AFTER=0
     ONBOOT_STOPPED='' REBOOT_RC=0 UNCORDON_FAIL='' TASKS_FAIL_NODE='' SIM_RC=0 SIM_BIG=0 APT_SECS=0
-    CONFIG_FAIL='' CONFIG_BAD='' BACKUP_AFTER_APT=0
+    CONFIG_FAIL='' CONFIG_BAD='' BACKUP_AFTER_APT=0 FAIL_DURING_STATUS=0 TASKS_OBJ=0
+    BACKUP_ON_SILENCE=0 CLEAR_ON_NAP=0 BREAK_SILENCE_FILE=0
 }
 
 pvesh_json() {
     case $1 in
-        /cluster/status) echo "$STATUS" ;;
+        /cluster/status) (( FAIL_DURING_STATUS )) && echo other >"$STATE/failed"; echo "$STATUS" ;;
         /cluster/resources) echo "$RES" ;;
         /nodes/*/tasks)
+            (( TASKS_OBJ )) && { echo '{}'; return 0; }
+            [[ -f $work/backup-on && $1 == /nodes/takaros/tasks ]] && { echo '[{"type":"vzdump"}]'; return 0; }
             [[ $TASKS_FAIL_NODE == "${1#/nodes/}" || $TASKS_FAIL_NODE == "${1%/tasks}" || $1 == "/nodes/$TASKS_FAIL_NODE/tasks" ]] && return 1
             python3 -c 'import json,sys
 print(json.dumps([t for t in json.loads(sys.argv[1]) if t["node"] == sys.argv[2] and "endtime" not in t]))' "$TASKS" "$(cut -d/ -f3 <<<"$1")" ;;
@@ -64,7 +67,11 @@ guest_exec() {
         *'silence add'*)
             [[ " $* " == *" -q "* ]] && return 1
             (( SILENCE_RC == 0 )) || return "$SILENCE_RC"
-            echo x >>"$work/silences"; echo "silence-$(wc -l <"$work/silences")" ;;
+            echo x >>"$work/silences"
+            local n; n=$(wc -l <"$work/silences")
+            (( n == BACKUP_ON_SILENCE )) && touch "$work/backup-on"
+            (( n == BREAK_SILENCE_FILE )) && { rm -f "$STATE/silence-$NODE"; mkdir "$STATE/silence-$NODE"; }
+            echo "silence-$n" ;;
         *) return 0 ;;
     esac
 }
@@ -84,7 +91,7 @@ notify() { echo "notify $1" >>"$work/calls"; echo "$2" >>"$work/mail"; }
 do_reboot() { echo "do_reboot $NOW" >>"$work/calls"; return "$REBOOT_RC"; }
 port_open() { echo "port_open $*" >>"$work/calls"; (( NOW - $(cut -d' ' -f1 "$STATE/pending-$NODE") >= TRUENAS_UP_AFTER )); }
 now() { echo "$NOW"; }
-nap() { NOW=$((NOW + $1)); }
+nap() { NOW=$((NOW + $1)); (( CLEAR_ON_NAP )) && rm -f "$work/backup-on"; }
 
 called() { grep -q -- "$1" "$work/calls"; }
 run_main() { ( main "$@" ) >"$work/out" 2>&1; }
@@ -214,6 +221,23 @@ called 'do_reboot' && fail "backup_during_upgrade: must not reboot while a backu
 called 'uncordon k3s-worker-64' || fail "backup_during_upgrade: must uncordon"
 [[ -f $STATE/failed ]] || fail "backup_during_upgrade: must write the failed marker"
 
+reset; FAIL_DURING_STATUS=1
+run_main run; called 'apt_run' && fail "failed_after_check: a failed marker written before the lock must stop the run"
+[[ -d $STATE/lock ]] && fail "failed_after_check: must release the lock"
+
+reset; TASKS_OBJ=1
+run_main run; called 'notify skipped' || fail "tasks_object: a task reply that is not a list must skip"
+
+reset; BACKUP_ON_SILENCE=2 CLEAR_ON_NAP=1
+run_main run || fail "backup_during_renewal: must exit 0: $(cat "$work/out")"
+[[ $(wc -l <"$work/silences") == 3 ]] || fail "backup_during_renewal: must wait and renew again before rebooting"
+called 'do_reboot' || fail "backup_during_renewal: must reboot once the backup ends"
+
+reset; BREAK_SILENCE_FILE=2
+run_main run && fail "renewal_write_fails: must exit non-zero"
+called 'silence expire silence-1' || fail "renewal_write_fails: the first silence must expire"
+called 'silence expire silence-2' || fail "renewal_write_fails: the new silence must expire"
+
 reset; REBOOT_RC=1
 run_main run && fail "reboot_fails: must exit non-zero"
 called 'uncordon k3s-worker-66' || fail "reboot_fails: must uncordon"
@@ -285,6 +309,10 @@ reset; pending "$NOW"; NOT_READY_UNTIL=$(( NOW + 1801 )); mkdir "$STATE/failed"
 run_main after-boot
 [[ -f $STATE/pending-shypowder ]] || fail "failed_unwritable: without a failed marker the pending marker must stay"
 [[ -d $STATE/lock ]] || fail "failed_unwritable: without a failed marker the lock must stay"
+
+reset; pending "$NOW"; touch "$STATE/lock/stray"
+run_main after-boot && fail "release_fails: a lock that cannot be removed must fail"
+grep -q lock "$work/mail" || fail "release_fails: the report must name the lock"
 
 reset; pending "$NOW"; RES='not json'
 run_main after-boot && fail "resources_unparsable: unreadable guest status must fail"

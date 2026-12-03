@@ -45,15 +45,23 @@ now() { date +%s; }
 nap() { sleep "$1"; }
 
 py() { python3 -c "import json, sys; d = json.load(sys.stdin); $1" "${@:2}"; }
+# Like py, but fails unless the JSON is a list.
+pylist() { python3 -c "import json, sys; d = json.load(sys.stdin); assert isinstance(d, list); $1" "${@:2}"; }
 log() { echo "pve-auto-update: $*"; }
 hour() { date -d "@$(now)" +%-H; }
 
 LOCKED=0
-release() { rm -f "$STATE/pending-$NODE"; rmdir "$STATE/lock" 2>/dev/null; LOCKED=0; }
+release() {
+    LOCKED=0
+    rm -f "$STATE/pending-$NODE" && rmdir "$STATE/lock" && return 0
+    log "could not remove $STATE/pending-$NODE or $STATE/lock"
+    return 1
+}
 skip() { log "skipped: $1"; (( LOCKED )) && release; notify skipped "$1"; exit 0; }
 
 VMS=''
 SILENCE_ID=''
+OLD_SILENCE=''
 
 # Post-drain failure: try every uncordon and the silence expiry, mark the rotation failed, report.
 abort() {
@@ -61,14 +69,17 @@ abort() {
     log "failed: $reason"
     for vm in $VMS; do kubectl_remote uncordon "$vm" >/dev/null || left+=" $vm"; done
     [[ -z $SILENCE_ID ]] && SILENCE_ID=$(cat "$STATE/silence-$NODE" 2>/dev/null)
-    [[ -n $SILENCE_ID ]] && { kubectl_remote "${AM[@]}" silence expire "$SILENCE_ID" >/dev/null || reason+="; the silence $SILENCE_ID could not be expired"; }
+    local sid
+    for sid in $SILENCE_ID $OLD_SILENCE; do
+        kubectl_remote "${AM[@]}" silence expire "$sid" >/dev/null || reason+="; the silence $sid could not be expired"
+    done
     [[ -n $left ]] && reason+="; still cordoned:$left"
     local marked=1
     printf '%s %s: %s\n' "$(date -d "@$(now)" '+%F %T')" "$NODE" "$reason" >"$STATE/failed" \
         || { marked=0; reason+="; could not write $STATE/failed"; }
     rm -f "$STATE/silence-$NODE"
-    if (( marked )) && [[ -z $left ]]; then
-        release
+    if (( marked )) && [[ -z $left ]] && release; then
+        :
     else
         reason+=". $STATE/pending-$NODE and $STATE/lock are kept and block every run; remove them once the nodes are uncordoned"
     fi
@@ -110,7 +121,7 @@ sys.exit(0 if quorate and want <= online else 1)' "${ROTATION[@]}"
 backups() {
     local n count
     for n in "${ROTATION[@]}"; do
-        count=$(pvesh_json "/nodes/$n/tasks" --source active --typefilter vzdump | py 'print(len(d))') || return 1
+        count=$(pvesh_json "/nodes/$n/tasks" --source active --typefilter vzdump | pylist 'print(len(d))') || return 1
         (( count == 0 )) || { echo running; return 0; }
     done
     echo idle
@@ -128,6 +139,7 @@ run() {
     [[ ! -d $STATE/lock ]] || skip "an earlier update is not finished: $(cd "$STATE" && ls pending-* 2>/dev/null | paste -sd ' ')"
     mkdir -p "$STATE" && mkdir "$STATE/lock" || skip "cannot take $STATE/lock"
     LOCKED=1
+    [[ ! -e $STATE/failed ]] || skip "an earlier run failed: $(cat "$STATE/failed")"
     while :; do
         b=$(backups) || skip "cannot read the cluster task list"
         [[ $b == idle ]] && break
@@ -156,16 +168,21 @@ run() {
     waited=$(now)
     while :; do
         b=$(backups) || abort "cannot read the cluster task list before the reboot"
+        if [[ $b == running ]]; then
+            (( $(now) - waited < 5400 )) || abort "a vzdump backup kept running for 90 minutes after the upgrade"
+            nap 60
+            continue
+        fi
+        OLD_SILENCE=$SILENCE_ID
+        SILENCE_ID=$(kubectl_remote "${AM[@]}" silence add 'alertname=~.+' 'alertname!=Watchdog' --duration=75m \
+            --author=pve-auto-update "--comment=$NODE nightly update, reboot")
+        [[ -n $SILENCE_ID ]] || { SILENCE_ID=$OLD_SILENCE OLD_SILENCE=''; abort "could not renew the Alertmanager silence"; }
+        echo "$SILENCE_ID" >"$STATE/silence-$NODE" || abort "cannot write $STATE/silence-$NODE"
+        kubectl_remote "${AM[@]}" silence expire "$OLD_SILENCE" >/dev/null || log "could not expire the earlier silence $OLD_SILENCE"
+        OLD_SILENCE=''
+        b=$(backups) || abort "cannot read the cluster task list before the reboot"
         [[ $b == idle ]] && break
-        (( $(now) - waited < 5400 )) || abort "a vzdump backup kept running for 90 minutes after the upgrade"
-        nap 60
     done
-    local old=$SILENCE_ID
-    SILENCE_ID=$(kubectl_remote "${AM[@]}" silence add 'alertname=~.+' 'alertname!=Watchdog' --duration=75m \
-        --author=pve-auto-update "--comment=$NODE nightly update, reboot")
-    [[ -n $SILENCE_ID ]] || { SILENCE_ID=$old; abort "could not renew the Alertmanager silence"; }
-    echo "$SILENCE_ID" >"$STATE/silence-$NODE" || abort "cannot write $STATE/silence-$NODE"
-    kubectl_remote "${AM[@]}" silence expire "$old" >/dev/null || log "could not expire the first silence $old"
     echo "$(now) $VMS" >"$STATE/pending-$NODE" || abort "cannot write $STATE/pending-$NODE"
     log "upgraded; rebooting"
     do_reboot || abort "the reboot request failed"
@@ -196,7 +213,7 @@ after_boot() {
     [[ -z $left ]] || abort "uncordon failed for:$left"
     res=$(pvesh_json /cluster/resources --type vm) || abort "cannot read guest status after boot"
     local stopped
-    stopped=$(py '
+    stopped=$(pylist '
 for g in d:
     if g["node"] == sys.argv[1] and g.get("status") != "running" and not g.get("template"):
         print(g["type"], g["vmid"], g.get("name") or g["vmid"])' "$NODE" <<<"$res") || abort "cannot parse guest status after boot"
@@ -207,7 +224,10 @@ for g in d:
             [[ $onboot == 1 ]] && echo "$name"
         done <<<"$stopped" | paste -sd ' ')
     [[ -z $down ]] || abort "onboot guests not running after boot: $down"
-    release
+    if ! release; then
+        notify failed "the update finished but $STATE/pending-$NODE or $STATE/lock could not be removed; remove them by hand, every run is blocked until then"
+        exit 1
+    fi
     log "done: $VMS Ready and uncordoned, all onboot guests running"
 }
 
