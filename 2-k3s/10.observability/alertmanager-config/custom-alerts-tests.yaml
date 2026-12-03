@@ -3456,3 +3456,23 @@ tests:
             exp_annotations:
               summary: "Six torrent-tracker-check runs in a row failed"
               description: "The six newest hourly torrent-tracker-check Jobs all failed. Each failure means at least one private torrent in a Cleanuparr category had no working tracker and at least one failing (not working, error or unreachable), or the check could not run; different runs may name different torrents. While a tracker is not working the site counts no seed time. Read the Job logs for hash prefixes and reasons: for a tracker finding, check the tracker site and the torrent's trackers in the qBittorrent WebUI; for an ERROR line, follow the logged error (qBittorrent read or rules file). REPORT ONLY."
+
+  # The hourly Pi-hole sync (2-k3s/maintenance/nebula-sync-cronjob.yaml) has
+  # no alert of its own: a failed latest run must raise KubeJobFailedLastRun.
+  - interval: 1m
+    input_series:
+      - series: 'kube_job_status_start_time{namespace="kube-system",job_name="nebula-sync-29862365"}'
+        values: "1750000000x30"
+      - series: 'kube_job_owner{namespace="kube-system",job_name="nebula-sync-29862365",owner_kind="CronJob",owner_name="nebula-sync",owner_is_controller="true"}'
+        values: "1x30"
+      - series: 'kube_job_failed{namespace="kube-system",job_name="nebula-sync-29862365",condition="true"}'
+        values: "1x30"
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="KubeJobFailedLastRun",alertstate="firing",namespace="kube-system",owner_name="nebula-sync"})
+        eval_time: 14m
+        exp_samples: []
+      - expr: count(ALERTS{alertname="KubeJobFailedLastRun",alertstate="firing",namespace="kube-system",owner_name="nebula-sync"})
+        eval_time: 16m
+        exp_samples:
+          - labels: '{}'
+            value: 1

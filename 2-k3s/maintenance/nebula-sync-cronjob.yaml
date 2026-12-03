@@ -1,0 +1,61 @@
+---
+# Copies Pi-hole groups, ad lists, domain lists and clients from the primary
+# (CT 1030, 192.168.10.32) to the three replicas every hour, then runs gravity
+# on the replicas. Settings outside those lists come from git through
+# 1-proxmox/pihole/push.sh, so no SYNC_CONFIG_* is set. A failed run raises
+# KubeJobFailedLastRun. Secret nebula-sync (nebula-sync-secrets.enc.yaml) holds
+# PRIMARY and REPLICAS as "https://<ip>|<web password>".
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: nebula-sync
+  namespace: kube-system
+  labels:
+    app: nebula-sync
+spec:
+  schedule: "17 * * * *"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 300
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 6
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 900
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels:
+            app: nebula-sync
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          containers:
+            - name: nebula-sync
+              image: ghcr.io/lovelaze/nebula-sync:v0.11.3
+              imagePullPolicy: IfNotPresent
+              envFrom:
+                - secretRef:
+                    name: nebula-sync
+              env:
+                - {name: FULL_SYNC, value: "false"}
+                - {name: RUN_GRAVITY, value: "true"}
+                - {name: CLIENT_SKIP_TLS_VERIFICATION, value: "true"}
+                - {name: CLIENT_TIMEOUT_SECONDS, value: "60"}
+                - {name: SYNC_GRAVITY_GROUP, value: "true"}
+                - {name: SYNC_GRAVITY_AD_LIST, value: "true"}
+                - {name: SYNC_GRAVITY_AD_LIST_BY_GROUP, value: "true"}
+                - {name: SYNC_GRAVITY_DOMAIN_LIST, value: "true"}
+                - {name: SYNC_GRAVITY_DOMAIN_LIST_BY_GROUP, value: "true"}
+                - {name: SYNC_GRAVITY_CLIENT, value: "true"}
+                - {name: SYNC_GRAVITY_CLIENT_BY_GROUP, value: "true"}
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  memory: 128Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: [ALL]

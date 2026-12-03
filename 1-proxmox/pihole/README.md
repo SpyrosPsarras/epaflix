@@ -36,6 +36,8 @@ Inside the CT, as root:
 
 SSH and admin access use each CT's own address, never `.30`, because `.30` moves between CTs with different host keys.
 
+The hourly CronJob `kube-system/nebula-sync` (`2-k3s/maintenance/nebula-sync-cronjob.yaml`) copies groups, ad lists, domain lists and clients from the primary to the replicas, then runs gravity on them. A change made on a replica is overwritten within the hour. A failed run raises `KubeJobFailedLastRun`; read `kubectl -n kube-system logs job/<job>`. All four Pi-holes use the web password in vault item `pihole - web admin`; the Secret is `2-k3s/maintenance/nebula-sync-secrets.enc.yaml`.
+
 Add a name's `local-zone` in `unbound.conf.d/no-aaaa-leak.conf` together with its dnsmasq line: a static zone without the dnsmasq `address=` answers NXDOMAIN for A as well.
 
 Keep LAN records in `dnsmasq.d/`, not in the Pi-hole API (`dns.hosts`, `misc.dnsmasq_lines` in `/etc/pihole/pihole.toml`): API entries are not in git, and a `dns.hosts` record silently overrides a tracked `address=` line.
