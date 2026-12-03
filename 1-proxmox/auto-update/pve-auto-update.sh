@@ -46,18 +46,28 @@ nap() { sleep "$1"; }
 
 py() { python3 -c "import json, sys; d = json.load(sys.stdin); $1" "${@:2}"; }
 # Like py, but fails unless the JSON is a list.
-pylist() { python3 -c "import json, sys; d = json.load(sys.stdin); assert isinstance(d, list); $1" "${@:2}"; }
+pylist() { python3 -c "import json, sys; d = json.load(sys.stdin); isinstance(d, list) or sys.exit(3); $1" "${@:2}"; }
 log() { echo "pve-auto-update: $*"; }
 hour() { date -d "@$(now)" +%-H; }
 
 LOCKED=0
+# Removes this run's pending marker and the lock; prints what it could not remove.
 release() {
+    local stuck=''
     LOCKED=0
-    rm -f "$STATE/pending-$NODE" && rmdir "$STATE/lock" && return 0
-    log "could not remove $STATE/pending-$NODE or $STATE/lock"
-    return 1
+    rm -f "$STATE/pending-$NODE" || stuck+=" $STATE/pending-$NODE"
+    rmdir "$STATE/lock" 2>/dev/null || stuck+=" $STATE/lock"
+    [[ -z $stuck ]] || { echo "$stuck"; return 1; }
 }
-skip() { log "skipped: $1"; (( LOCKED )) && release; notify skipped "$1"; exit 0; }
+skip() {
+    local reason=$1 stuck
+    log "skipped: $reason"
+    if (( LOCKED )); then
+        stuck=$(release) || reason+="; could not remove$stuck, which blocks every run"
+    fi
+    notify skipped "$reason"
+    exit 0
+}
 
 VMS=''
 SILENCE_ID=''
@@ -78,8 +88,9 @@ abort() {
     printf '%s %s: %s\n' "$(date -d "@$(now)" '+%F %T')" "$NODE" "$reason" >"$STATE/failed" \
         || { marked=0; reason+="; could not write $STATE/failed"; }
     rm -f "$STATE/silence-$NODE"
-    if (( marked )) && [[ -z $left ]] && release; then
-        :
+    local stuck
+    if (( marked )) && [[ -z $left ]]; then
+        stuck=$(release) || reason+="; could not remove$stuck, which blocks every run"
     else
         reason+=". $STATE/pending-$NODE and $STATE/lock are kept and block every run; remove them once the nodes are uncordoned"
     fi
@@ -152,7 +163,12 @@ run() {
         || skip "a k3s node is not Ready or is cordoned: $(awk '$2 != "<none>" || $3 != "True"' <<<"$nodes" | tr -s ' ' | paste -sd ';')"
     apt_run update || skip "apt-get update failed"
     sim=$(apt_run simulate) || skip "apt-get -s dist-upgrade failed"
-    grep -q '^Inst ' <<<"$sim" || { log "nothing to upgrade"; release; exit 0; }
+    if ! grep -q '^Inst ' <<<"$sim"; then
+        log "nothing to upgrade"
+        local stuck
+        stuck=$(release) || { notify failed "could not remove$stuck after a run with nothing to upgrade; it blocks every run"; exit 1; }
+        exit 0
+    fi
 
     VMS=$(local_k3s | paste -sd ' ')
     echo "$(now) $VMS" >"$STATE/pending-$NODE" || skip "cannot write $STATE/pending-$NODE"
@@ -178,8 +194,11 @@ run() {
             --author=pve-auto-update "--comment=$NODE nightly update, reboot")
         [[ -n $SILENCE_ID ]] || { SILENCE_ID=$OLD_SILENCE OLD_SILENCE=''; abort "could not renew the Alertmanager silence"; }
         echo "$SILENCE_ID" >"$STATE/silence-$NODE" || abort "cannot write $STATE/silence-$NODE"
-        kubectl_remote "${AM[@]}" silence expire "$OLD_SILENCE" >/dev/null || log "could not expire the earlier silence $OLD_SILENCE"
-        OLD_SILENCE=''
+        if kubectl_remote "${AM[@]}" silence expire "$OLD_SILENCE" >/dev/null; then
+            OLD_SILENCE=''
+        else
+            log "could not expire the earlier silence $OLD_SILENCE; it runs out on its own"
+        fi
         b=$(backups) || abort "cannot read the cluster task list before the reboot"
         [[ $b == idle ]] && break
     done
@@ -224,8 +243,9 @@ for g in d:
             [[ $onboot == 1 ]] && echo "$name"
         done <<<"$stopped" | paste -sd ' ')
     [[ -z $down ]] || abort "onboot guests not running after boot: $down"
-    if ! release; then
-        notify failed "the update finished but $STATE/pending-$NODE or $STATE/lock could not be removed; remove them by hand, every run is blocked until then"
+    local stuck
+    if ! stuck=$(release); then
+        notify failed "the update finished but could not remove$stuck; remove it by hand, every run is blocked until then"
         exit 1
     fi
     log "done: $VMS Ready and uncordoned, all onboot guests running"
