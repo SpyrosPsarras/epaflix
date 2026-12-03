@@ -1,0 +1,180 @@
+#!/usr/bin/env bash
+# Offline checks for pve-auto-update.sh. Every external call is a stubbed function.
+set -uo pipefail
+dir=$(cd "$(dirname "$0")" && pwd)
+work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
+fail() { echo "FAIL: $*" >&2; exit 1; }
+export TZ=UTC
+
+# Day 20000 is index 0 (shypowder); day 20003 is index 3 (patroklos).
+day() { echo $(( $1 * 86400 + 4 * 3600 + 1800 )); }
+
+source "$dir/pve-auto-update.sh"
+
+status_ok='[{"type":"cluster","name":"e-pavli","quorate":1},
+ {"type":"node","name":"shypowder","online":1},{"type":"node","name":"takaros","online":1},
+ {"type":"node","name":"evanthoulaki","online":1},{"type":"node","name":"patroklos","online":1}]'
+res_ok='[
+ {"type":"qemu","vmid":1064,"name":"k3s-worker-64","node":"shypowder","status":"running","template":0},
+ {"type":"qemu","vmid":1066,"name":"k3s-worker-66","node":"shypowder","status":"running","template":0},
+ {"type":"qemu","vmid":1041,"name":"nick","node":"shypowder","status":"running","template":0},
+ {"type":"qemu","vmid":9000,"name":"tmpl","node":"shypowder","status":"stopped","template":1},
+ {"type":"lxc","vmid":1034,"name":"pihole-shypowder","node":"shypowder","status":"running","template":0},
+ {"type":"qemu","vmid":1052,"name":"k3s-master-52","node":"patroklos","status":"running","template":0},
+ {"type":"qemu","vmid":1200,"name":"truenas","node":"patroklos","status":"running","template":0},
+ {"type":"qemu","vmid":1051,"name":"k3s-master-51","node":"takaros","status":"running","template":0}]'
+nodes_ok=$'k3s-master-51   <none>   True\nk3s-master-52   <none>   True\nk3s-worker-64   <none>   True\nk3s-worker-66   <none>   True'
+
+reset() {
+    rm -rf "$work/state" "$work/calls" "$work/mail"; mkdir -p "$work/state"; : >"$work/calls"
+    STATE=$work/state NODE=shypowder NOW=$(day 20000)
+    STATUS=$status_ok RES=$res_ok TASKS='[]' NODES_OUT=$nodes_ok
+    SIM_OUT=$'Inst pve-manager [9.2.25] (9.3.1 Proxmox:trixie)\nConf pve-manager'
+    APT_RC=0 DRAIN_FAIL='' SILENCE_RC=0 NOT_READY_UNTIL=0 TRUENAS_UP_AFTER=0
+    ONBOOT_STOPPED=''
+}
+
+pvesh_json() {
+    case $1 in
+        /cluster/status) echo "$STATUS" ;;
+        /cluster/resources) echo "$RES" ;;
+        /cluster/tasks) echo "$TASKS" ;;
+        /nodes/*/config) echo '{"onboot":1}' ;;
+        *) return 9 ;;
+    esac
+}
+guest_exec() {
+    local node=$1 vmid=$2; shift 2
+    echo "guest_exec $node $vmid $*" >>"$work/calls"
+    case "$*" in
+        *'get nodes'*)
+            if (( NOW < NOT_READY_UNTIL )); then sed 's/True$/False/' <<<"$NODES_OUT"; else echo "$NODES_OUT"; fi ;;
+        *' drain '*) [[ -z $DRAIN_FAIL || " $* " != *" $DRAIN_FAIL "* ]] ;;
+        *'silence add'*) (( SILENCE_RC == 0 )) && echo 0f00d-silence; return "$SILENCE_RC" ;;
+        *) return 0 ;;
+    esac
+}
+apt_run() {
+    echo "apt_run $1" >>"$work/calls"
+    case $1 in
+        simulate) echo "$SIM_OUT" ;;
+        upgrade) return "$APT_RC" ;;
+    esac
+}
+notify() { echo "notify $1" >>"$work/calls"; echo "$2" >>"$work/mail"; }
+do_reboot() { echo "do_reboot" >>"$work/calls"; }
+port_open() { echo "port_open $*" >>"$work/calls"; (( NOW - $(cut -d' ' -f1 "$STATE/pending-$NODE") >= TRUENAS_UP_AFTER )); }
+now() { echo "$NOW"; }
+nap() { NOW=$((NOW + $1)); }
+
+called() { grep -q -- "$1" "$work/calls"; }
+run_main() { ( main "$@" ) >"$work/out" 2>&1; }
+# Guest status changes for after-boot tests.
+guests_after_boot() {
+    RES=$(python3 -c 'import json,sys
+r=json.loads(sys.argv[1])
+for g in r:
+    if g["name"] in sys.argv[2].split(): g["status"]="stopped"
+print(json.dumps(r))' "$res_ok" "$ONBOOT_STOPPED")
+}
+
+# ---- run ----
+
+reset; NODE=takaros
+run_main run || fail "not_today: must exit 0"
+[[ ! -s $work/calls ]] || fail "not_today: no call expected, got $(cat "$work/calls")"
+
+reset; touch "$STATE/failed"
+run_main run
+called 'notify skipped' || fail "failed_marker: must report a skip"
+called 'drain' && fail "failed_marker: must not drain"
+called 'apt_run' && fail "failed_marker: must not run apt"
+
+reset; STATUS=${status_ok/\"quorate\":1/\"quorate\":0}
+run_main run; called 'notify skipped' || fail "not_quorate: must report a skip"
+called 'apt_run' && fail "not_quorate: must not run apt"
+reset; STATUS=${status_ok/\"name\":\"patroklos\",\"online\":1/\"name\":\"patroklos\",\"online\":0}
+run_main run; called 'notify skipped' || fail "node_offline: must report a skip"
+
+reset; TASKS='[{"type":"vzdump","node":"evanthoulaki","starttime":1}]'
+run_main run
+called 'notify skipped' || fail "backup_running: must skip once 06:00 passes"
+grep -q -i backup "$work/mail" || fail "backup_running: the report must name the backup"
+called 'apt_run' && fail "backup_running: must not run apt"
+reset; TASKS='[{"type":"vzdump","node":"evanthoulaki","starttime":1,"endtime":2}]'
+run_main run; called 'notify skipped' && fail "backup_finished: a finished backup must not block"
+
+reset; NODES_OUT=${nodes_ok/k3s-master-52   <none>   True/k3s-master-52   true   True}
+run_main run; called 'notify skipped' || fail "k3s_cordoned: must report a skip"
+called ' drain ' && fail "k3s_cordoned: must not drain"
+reset; NODES_OUT=${nodes_ok/k3s-master-52   <none>   True/k3s-master-52   <none>   False}
+run_main run; called 'notify skipped' || fail "k3s_not_ready: must report a skip"
+
+reset; SIM_OUT='0 upgraded, 0 newly installed'
+run_main run || fail "nothing_to_do: must exit 0"
+called 'notify' && fail "nothing_to_do: must not report"
+called 'silence add' && fail "nothing_to_do: must not silence"
+called ' drain ' && fail "nothing_to_do: must not drain"
+
+reset; RES=$(python3 -c 'import json,sys
+r=json.loads(sys.argv[1]); print(json.dumps([g for g in r if g["name"] not in ("k3s-master-51","k3s-master-52")]))' "$res_ok")
+run_main run; called 'notify skipped' || fail "no_remote_master: must report a skip"
+called 'guest_exec' && fail "no_remote_master: must not call a guest"
+
+reset; SILENCE_RC=1
+run_main run; called 'notify skipped' || fail "silence_failed: must report a skip"
+called ' drain ' && fail "silence_failed: must not drain"
+
+reset; DRAIN_FAIL=k3s-worker-66
+run_main run && fail "drain_partial: must exit non-zero"
+called 'uncordon k3s-worker-64' || fail "drain_partial: k3s-worker-64 must be uncordoned"
+called 'uncordon k3s-worker-66' || fail "drain_partial: k3s-worker-66 must be uncordoned"
+called 'silence expire 0f00d-silence' || fail "drain_partial: the silence must expire"
+[[ -f $STATE/failed ]] || fail "drain_partial: must write the failed marker"
+called 'notify failed' || fail "drain_partial: must report"
+called 'apt_run upgrade' && fail "drain_partial: must not upgrade"
+called 'do_reboot' && fail "drain_partial: must not reboot"
+
+reset; APT_RC=100
+run_main run && fail "apt_fails: must exit non-zero"
+called 'uncordon k3s-worker-64' || fail "apt_fails: must uncordon"
+called 'silence expire' || fail "apt_fails: the silence must expire"
+[[ -f $STATE/failed ]] || fail "apt_fails: must write the failed marker"
+called 'notify failed' || fail "apt_fails: must report"
+called 'do_reboot' && fail "apt_fails: must not reboot"
+[[ -f $STATE/pending-shypowder ]] && fail "apt_fails: must not leave a pending marker"
+
+reset
+run_main run || fail "happy_path: must exit 0: $(cat "$work/out")"
+grep -Eq 'guest_exec (patroklos 1052|takaros 1051) k3s kubectl' "$work/calls" || fail "happy_path: kubectl must run on a master on another node"
+called 'guest_exec shypowder' && fail "happy_path: kubectl must not run on this node"
+called "silence add alertname=~.+ alertname!=Watchdog --duration=75m --author=pve-auto-update" || fail "happy_path: wrong silence"
+[[ $(cat "$STATE/silence-shypowder") == 0f00d-silence ]] || fail "happy_path: silence ID not saved"
+called 'drain k3s-worker-64 --ignore-daemonsets --delete-emptydir-data --pod-selector=drain.epaflix.com/skip!=true --grace-period=60 --timeout=5m' \
+    || fail "happy_path: drain flags"
+called 'drain k3s-worker-66' || fail "happy_path: k3s-worker-66 must be drained"
+called 'drain nick' && fail "happy_path: only k3s VMs are drained"
+[[ $(cat "$STATE/pending-shypowder") == "$(day 20000) k3s-worker-64 k3s-worker-66" ]] || fail "happy_path: pending marker"
+called 'apt_run upgrade' || fail "happy_path: must upgrade"
+called 'do_reboot' || fail "happy_path: must reboot"
+called 'notify' && fail "happy_path: success must be quiet"
+[[ $(grep -n 'apt_run upgrade' "$work/calls" | cut -d: -f1) -gt $(grep -n ' drain k3s-worker-66' "$work/calls" | cut -d: -f1) ]] \
+    || fail "happy_path: upgrade must come after the drains"
+
+reset; NODE=patroklos NOW=$(day 20003)
+run_main run || fail "own_master: must exit 0: $(cat "$work/out")"
+called 'guest_exec patroklos' && fail "own_master: kubectl must not use the master on the node being drained"
+called 'guest_exec takaros 1051 k3s kubectl' || fail "own_master: kubectl must use the takaros master"
+called 'drain k3s-master-52' || fail "own_master: patroklos's k3s VM must be drained"
+
+reset; NODE=takaros
+run_main run --now || fail "now_flag: must exit 0"
+called 'apt_run upgrade' || fail "now_flag: --now must run on a node that is not today's"
+reset; NOW=$(( $(day 20000) + 3 * 3600 ))
+run_main run; called 'apt_run' && fail "after_cutoff: a run started after 06:00 must not run"
+reset; NOW=$(( $(day 20000) + 3 * 3600 ))
+run_main run --now; called 'apt_run upgrade' || fail "now_flag: --now must ignore the 06:00 cutoff"
+reset; touch "$STATE/failed"; NODE=takaros
+run_main run --now; called 'apt_run' && fail "now_flag: --now must still respect the failed marker"
+
+echo "pve-auto-update.test.sh: run ok"
