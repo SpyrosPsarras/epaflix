@@ -23,7 +23,7 @@ configMapGenerator:
 helmCharts:
   - name: windmill
     repo: https://windmill-labs.github.io/windmill-helm-charts
-    version: "4.0.337"
+    version: "4.0.339"
     releaseName: windmill
     namespace: windmill
     valuesFile: values.yaml
