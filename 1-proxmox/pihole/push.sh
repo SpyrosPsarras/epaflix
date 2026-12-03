@@ -21,7 +21,7 @@ push_one() {
             install -m 0755 \$d/check-dns.sh /usr/local/sbin/pihole-check-dns && rm -r \$d" || return 1
     while read -r key value; do
         [[ -z $key || $key == \#* ]] && continue
-        "${SSH[@]}" "$host" "pihole-FTL --config $key $(quote "$value")" >/dev/null || return 1
+        "${SSH[@]}" "$host" "pihole-FTL --config $key $(quote "$value")" </dev/null >/dev/null || return 1
     done <"$here/pihole-config.txt"
     "${SSH[@]}" "$host" 'unbound-checkconf >/dev/null && systemctl restart unbound pihole-FTL' || return 1
     "${SSH[@]}" "$host" 'for i in 1 2 3 4 5 6 7 8 9 10; do

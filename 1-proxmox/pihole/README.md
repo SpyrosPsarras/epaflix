@@ -14,6 +14,26 @@ Change those settings only here, never in the Pi-hole UI. Change blocklists, gro
 
 Four Pi-holes answer DNS, one per Proxmox node: `pihole` (CT 1030, `192.168.10.32`, the primary), `pihole-takaros` (CT 1033, `.33`), `pihole-shypowder` (CT 1034, `.34`) and `pihole-patroklos` (CT 1035, `.35`). Clients use `192.168.10.30`, which keepalived holds on the healthy Pi-hole with the highest priority, in that order. `keepalived/<alias>.conf` is each CT's `/etc/keepalived/keepalived.conf`. The peers talk unicast VRRP. `keepalived/check-dns.sh`, installed as `/usr/local/sbin/pihole-check-dns`, takes a Pi-hole out when FTL stops answering `takaros.epaflix.lan` or Unbound stops answering its local `vm.epaflix.com` zone. `push.sh` installs both and reloads keepalived when it runs. Keep keepalived disabled on a new CT until it joins (`systemctl disable --now keepalived` right after installing it), or it takes `.30` at its next boot. `bash 1-proxmox/pihole/keepalived/check-dns.test.sh` checks the health check offline.
 
+### Build a Pi-hole CT
+
+The replicas were built on 2026-12-03 from `debian-13-standard_13.6-1_amd64.tar.zst`, on the node's local storage (`local-raid` on takaros, `local-zfs` on shypowder and patroklos):
+
+```sh
+pct create <vmid> local:vztmpl/debian-13-standard_13.6-1_amd64.tar.zst \
+  --hostname pihole-<node>.epaflix.com --cores 1 --memory 512 --swap 512 --rootfs <storage>:4 \
+  --net0 name=eth0,bridge=vmbr0,gw=192.168.10.1,ip=192.168.10.<vmid-1000>/24,ip6=auto,type=veth \
+  --unprivileged 1 --features nesting=1,keyctl=1 --onboot 1 --ostype debian \
+  --timezone host --tags adblock --ssh-public-keys <copy of CT 1030's /root/.ssh/authorized_keys> --start 1
+```
+
+Inside the CT, as root:
+
+1. `systemctl mask keepalived`, then `apt-get install curl bind9-dnsutils unbound keepalived python3`, then `systemctl unmask keepalived && systemctl disable keepalived`.
+2. Write `/etc/pihole/pihole.toml` with `[dns]` `upstreams = ["127.0.0.1#5335"]`, `interface = "eth0"`, `listeningMode = "LOCAL"`, then run the Pi-hole installer with `PIHOLE_SKIP_OS_CHECK=true bash install.sh --unattended`.
+3. Install `1-proxmox/homelab-scan/homelab-scan.py` as `/usr/local/sbin/homelab-scan`, mode 0755.
+4. Set the web password from vault item `pihole - web admin` with `pihole-FTL --config webserver.api.password`.
+5. Run `push.sh <alias>`, add the CT to the 03:00 vzdump job, and add its host key to `2-k3s/40.homelable/homelab-known-hosts.yaml`.
+
 SSH and admin access use each CT's own address, never `.30`, because `.30` moves between CTs with different host keys.
 
 Add a name's `local-zone` in `unbound.conf.d/no-aaaa-leak.conf` together with its dnsmasq line: a static zone without the dnsmasq `address=` answers NXDOMAIN for A as well.

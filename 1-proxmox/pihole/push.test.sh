@@ -16,7 +16,8 @@ case $* in
   *'tar -C /etc/unbound/unbound.conf.d'*) tar -tf - | sed "s#^#$host unbound #" >>"$WORK/files" ;;
   *'/etc/keepalived/keepalived.conf'*) tar -tf - | sed "s#^#$host keepalived #" >>"$WORK/files" ;;
   *'ls /etc/dnsmasq.d'*) echo README; echo old-extra.conf ;;
-  *dig*) [[ $host != "${BROKEN:-}" ]] ;;
+  *dig*) cat >/dev/null; [[ $host != "${BROKEN:-}" ]] ;;
+  *) cat >/dev/null ;;
 esac
 STUB
 chmod +x "$work/bin/ssh"

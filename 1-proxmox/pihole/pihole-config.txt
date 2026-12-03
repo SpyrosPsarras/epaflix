@@ -5,3 +5,9 @@ dns.domain.name lan
 dns.listeningMode LOCAL
 dns.rateLimit.count 1000
 dns.rateLimit.interval 60
+dns.reply.host.force4 true
+dns.reply.blocking.force4 true
+resolver.resolveIPv6 false
+ntp.sync.server no.pool.ntp.org
+misc.etc_dnsmasq_d true
+misc.check.load false
