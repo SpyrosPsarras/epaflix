@@ -6,7 +6,8 @@
 # Each Pi-hole's own weekly gravity cron fetches newly synced ad lists.
 # Settings outside those lists come from git through
 # 1-proxmox/pihole/push.sh, so no SYNC_CONFIG_* is set. A failed run raises
-# KubeJobFailedLastRun.
+# KubeJobFailedLastRun. It skips 04:00-07:59, the Proxmox node update window
+# (1-proxmox/auto-update), so a Pi-hole rebooting with its node cannot fail a run.
 #
 # Secret nebula-sync holds PRIMARY and REPLICAS as "https://<ip>|<web password>",
 # one password for all four, from vault item `pihole - web admin`. The
@@ -26,7 +27,8 @@ metadata:
   labels:
     app: nebula-sync
 spec:
-  schedule: "17 * * * *"
+  schedule: "17 0-3,8-23 * * *"
+  timeZone: Europe/Oslo
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 300
   successfulJobsHistoryLimit: 3

@@ -1,0 +1,56 @@
+# Proxmox node auto-update
+
+Every night at 04:30 one Proxmox node installs all updates and reboots. The order is shypowder, takaros, evanthoulaki, patroklos, so each node updates every fourth night. Design: `docs/superpowers/specs/2026-12-02-proxmox-auto-update-design.md`.
+
+`pve-auto-update.timer` starts `pve-auto-update run` on every node. Only today's node does anything:
+
+1. It skips, and mails root, when an earlier run failed, the cluster is not quorate or a node is offline, no k3s master runs on another node, or a k3s node is not Ready or is cordoned.
+2. It reads each node's active vzdump tasks, waits while a backup runs, and skips if one still runs at 06:00 or a node's task list cannot be read. Backups run at 21:00 and 22:00, so this should not happen.
+3. With nothing to upgrade it stops quietly.
+4. It adds a 75-minute Alertmanager silence for every alert except `Watchdog`, so the reboot does not ping Discord.
+5. It drains this node's k3s VMs with kured's settings. kubectl runs inside a k3s master VM on another node through the QEMU guest agent, so the node needs no kubeconfig.
+6. It runs `apt-get dist-upgrade`, keeping existing config files. It waits up to 90 minutes for any backup that started meanwhile, renews the silence and reboots.
+
+After the reboot `pve-auto-update-boot.service` runs `pve-auto-update after-boot`. On patroklos it first waits for TrueNAS iSCSI (`192.168.10.200:3260`) and fails if that takes more than 600 s, the k3s iSCSI timeout. It then waits up to 30 minutes for the node's k3s nodes to be Ready, uncordons them, and checks that every `onboot` guest is running.
+
+A failure uncordons the k3s nodes, ends the silence, writes `/etc/pve/auto-update/failed` and mails root. The rotation stops until that file is removed. Successful runs only log to the journal. Root mail reaches Discord through the PVE `system-mail` notification matcher.
+
+The `nebula-sync` CronJob skips 04:00 to 07:59, so a Pi-hole rebooting with its node cannot fail a sync.
+
+## Install
+
+On each node, from this directory, as root:
+
+```sh
+install -m 0755 pve-auto-update.sh /usr/local/sbin/pve-auto-update
+install -m 0644 pve-auto-update.service pve-auto-update.timer pve-auto-update-boot.service /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable pve-auto-update-boot.service
+systemctl enable --now pve-auto-update.timer
+```
+
+## Check
+
+```sh
+systemctl list-timers pve-auto-update.timer
+journalctl -u pve-auto-update -u pve-auto-update-boot --since -2d
+ls /etc/pve/auto-update/
+```
+
+`lock` is the cluster-wide update slot. A run takes it with `mkdir` before any change and gives it back when it skips, finds nothing to do, or the boot check ends. `pending-<node>` holds the reboot time and the node's k3s VMs. `silence-<node>` holds the silence ID; the run replaces the silence right before the reboot so it covers the whole outage.
+
+## After a failure
+
+Read the mail or the journal and fix the cause. If the mail lists nodes that are still cordoned, or says it could not write `failed`, uncordon those nodes with `kubectl uncordon <node>` and remove `/etc/pve/auto-update/pending-<node>` and `rmdir /etc/pve/auto-update/lock`. Then `rm /etc/pve/auto-update/failed`.
+
+## Run by hand
+
+`pve-auto-update run --now` runs on this node now. It ignores whose night it is and the 06:00 cutoff, and skips at once if a backup is running.
+
+## Roll back
+
+`systemctl disable --now pve-auto-update.timer` on every node stops the rotation. A broken package is rolled back with apt like any manual upgrade.
+
+## Tests
+
+`bash 1-proxmox/auto-update/pve-auto-update.test.sh` runs offline with every external call stubbed.

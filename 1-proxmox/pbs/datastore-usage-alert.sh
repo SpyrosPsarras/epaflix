@@ -138,7 +138,7 @@ usage_line="${DATASTORE_NAME} (${DATASTORE_PATH}): ${used_gib} GiB used of ${tot
 if [ "$cur" -gt "$prev" ]; then    if [ "$cur" -eq 2 ]; then
         body="${usage_line}
 At 100% every nightly backup fails with ENOSPC - the #1075 incident ran silent for 12 days.
-Run 'proxmox-backup-manager garbage-collection start ${DATASTORE_NAME}' by hand now and check what grew before the 01:00 job.
+Run 'proxmox-backup-manager garbage-collection start ${DATASTORE_NAME}' by hand now and check what grew before the 21:00 job.
 Some of the usage may be grace-window garbage: GC holds pruned chunks for 24h5m, check /mnt/VMs/.gc-status (pending-bytes)."
         title="PBS datastore ${DATASTORE_NAME} is ${pct}% full - backups will fail"
         priority=urgent
