@@ -1,0 +1,9 @@
+[Unit]
+Description=Nightly Proxmox node update, one node per night
+Wants=network-online.target
+After=network-online.target pve-cluster.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/pve-auto-update run
+TimeoutStartSec=3h
