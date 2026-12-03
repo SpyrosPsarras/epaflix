@@ -55,8 +55,11 @@ LOCKED=0
 release() {
     local stuck=''
     LOCKED=0
-    rm -f "$STATE/pending-$NODE" || stuck+=" $STATE/pending-$NODE"
-    rmdir "$STATE/lock" 2>/dev/null || stuck+=" $STATE/lock"
+    if rm -f "$STATE/pending-$NODE" 2>/dev/null; then
+        rmdir "$STATE/lock" 2>/dev/null || stuck+=" $STATE/lock"
+    else
+        stuck+=" $STATE/pending-$NODE $STATE/lock (kept)"
+    fi
     [[ -z $stuck ]] || { echo "$stuck"; return 1; }
 }
 skip() {
@@ -189,15 +192,16 @@ run() {
             nap 60
             continue
         fi
-        OLD_SILENCE=$SILENCE_ID
+        local prev=$SILENCE_ID
+        OLD_SILENCE+=" $prev"
         SILENCE_ID=$(kubectl_remote "${AM[@]}" silence add 'alertname=~.+' 'alertname!=Watchdog' --duration=75m \
             --author=pve-auto-update "--comment=$NODE nightly update, reboot")
-        [[ -n $SILENCE_ID ]] || { SILENCE_ID=$OLD_SILENCE OLD_SILENCE=''; abort "could not renew the Alertmanager silence"; }
+        [[ -n $SILENCE_ID ]] || abort "could not renew the Alertmanager silence"
         echo "$SILENCE_ID" >"$STATE/silence-$NODE" || abort "cannot write $STATE/silence-$NODE"
-        if kubectl_remote "${AM[@]}" silence expire "$OLD_SILENCE" >/dev/null; then
-            OLD_SILENCE=''
+        if kubectl_remote "${AM[@]}" silence expire "$prev" >/dev/null; then
+            OLD_SILENCE=${OLD_SILENCE/ $prev/}
         else
-            log "could not expire the earlier silence $OLD_SILENCE; it runs out on its own"
+            log "could not expire the earlier silence $prev; it runs out on its own"
         fi
         b=$(backups) || abort "cannot read the cluster task list before the reboot"
         [[ $b == idle ]] && break

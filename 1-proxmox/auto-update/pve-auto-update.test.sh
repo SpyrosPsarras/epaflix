@@ -248,6 +248,10 @@ run_main run
 [[ $(grep -c 'silence expire silence-1' "$work/calls") -ge 2 ]] || fail "old_expire_fails: abort must retry the earlier silence"
 grep -q silence-1 "$work/mail" || fail "old_expire_fails: the report must name the earlier silence"
 
+reset; EXPIRE_FAIL=silence-1 BACKUP_ON_SILENCE=2 CLEAR_ON_NAP=1 REBOOT_RC=1
+run_main run
+grep -q silence-1 "$work/mail" || fail "old_expire_twice: an unexpired silence must survive a second renewal"
+
 reset; REBOOT_RC=1
 run_main run && fail "reboot_fails: must exit non-zero"
 called 'uncordon k3s-worker-66' || fail "reboot_fails: must uncordon"
@@ -323,6 +327,11 @@ run_main after-boot
 reset; pending "$NOW"; touch "$STATE/lock/stray"
 run_main after-boot && fail "release_fails: a lock that cannot be removed must fail"
 grep -q lock "$work/mail" || fail "release_fails: the report must name the lock"
+
+reset; mkdir -p "$STATE/lock" "$STATE/pending-shypowder/x"
+out=$(release) && fail "release_pending_stuck: must fail when the pending marker stays"
+[[ -d $STATE/lock ]] || fail "release_pending_stuck: must keep the lock while the pending marker stays"
+[[ $out == *pending-shypowder* && $out == *lock* ]] || fail "release_pending_stuck: must name the marker and the kept lock: $out"
 
 reset; pending "$NOW"; RES='not json'
 run_main after-boot && fail "resources_unparsable: unreadable guest status must fail"
