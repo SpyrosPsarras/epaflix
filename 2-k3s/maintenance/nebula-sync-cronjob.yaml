@@ -3,8 +3,18 @@
 # (CT 1030, 192.168.10.32) to the three replicas every hour, then runs gravity
 # on the replicas. Settings outside those lists come from git through
 # 1-proxmox/pihole/push.sh, so no SYNC_CONFIG_* is set. A failed run raises
-# KubeJobFailedLastRun. Secret nebula-sync (nebula-sync-secrets.enc.yaml) holds
-# PRIMARY and REPLICAS as "https://<ip>|<web password>".
+# KubeJobFailedLastRun.
+#
+# Secret nebula-sync holds PRIMARY and REPLICAS as "https://<ip>|<web password>",
+# one password for all four, from vault item `pihole - web admin`. The
+# maintenance overlay is sops-free by CI design, so the Secret is created by
+# hand, like aaaa-tripwire-ssh. Recreate it with:
+#   vault run --name 'pihole - web admin' --password-env VAULT_PIHOLE -- sh -c '
+#     t="|$VAULT_PIHOLE"
+#     printf "PRIMARY=https://192.168.10.32%s\nREPLICAS=https://192.168.10.33%s,https://192.168.10.34%s,https://192.168.10.35%s\n" \
+#       "$t" "$t" "$t" "$t" |
+#     kubectl -n kube-system create secret generic nebula-sync --from-env-file=/dev/stdin \
+#       --dry-run=client -o yaml | kubectl apply -f - >/dev/null'
 apiVersion: batch/v1
 kind: CronJob
 metadata:

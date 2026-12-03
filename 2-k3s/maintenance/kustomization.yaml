@@ -28,9 +28,6 @@ resources:
   - seadexarr-cronjob.yaml
   - nebula-sync-cronjob.yaml
 
-generators:
-  - ksops-generator.yaml
-
 configMapGenerator:
   - name: aaaa-tripwire-script
     namespace: kube-system
