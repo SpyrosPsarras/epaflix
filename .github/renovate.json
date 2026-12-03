@@ -8,10 +8,17 @@
   "kubernetes": {
     "managerFilePatterns": ["/^2-k3s/29\\.t3-build/base/files/kaniko-job\\.yaml$/", "/^2-k3s/34\\.windmill/deploy-cronjob\\.yaml$/"]
   },
+  "hostRules": [
+    {
+      "description": "ghcr.io answers 429 when Renovate pages through huge tag lists quickly (immich-machine-learning has over 200,000 tags, read 1,000 per request), and Renovate reports that as no-result, so immich and the linuxserver *arr images got no updates. At 1 request per second, 235 pages in a row returned no 429 on 2026-12-03.",
+      "matchHost": "ghcr.io",
+      "maxRequestsPerSecond": 1
+    }
+  ],
   "timezone": "Europe/Athens",
   "schedule": ["after 2am and before 6am"],
   "prHourlyLimit": 4,
-  "prConcurrentLimit": 6,
+  "prConcurrentLimit": 15,
   "rebaseWhen": "behind-base-branch",
   "labels": ["renovate"],
   "commitMessagePrefix": "[renovate]",
