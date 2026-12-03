@@ -2,7 +2,7 @@
 
 set -uo pipefail
 
-PIHOLE="${PIHOLE:-192.168.10.30}"
+PIHOLES="${PIHOLES:-192.168.10.32 192.168.10.33 192.168.10.34 192.168.10.35}"
 PUBLIC_LB="${PUBLIC_LB:-192.168.10.101}"
 SSH=(ssh -n -o ConnectTimeout=8 -o BatchMode=yes)
 QUIET=0
@@ -51,30 +51,10 @@ check_ipv6_host() {
 }
 
 check_ipv6_host local
-check_ipv6_host "$PIHOLE"
 check_ipv6_host 192.168.10.10
 check_ipv6_host 192.168.10.11
 check_ipv6_host 192.168.10.12
 check_ipv6_host 192.168.10.13
-
-do_ip6=$("${SSH[@]}" "root@${PIHOLE}" \
-    "awk '/^[[:space:]]*do-ip6:/ {print \$2; exit}' /etc/unbound/unbound.conf.d/pi-hole.conf" 2>/dev/null)
-case "$do_ip6" in
-    no)  report PASS "ipv6/unbound-do-ip6" "do-ip6: no" ;;
-    "")  report FAIL "ipv6/unbound-do-ip6" "could not read do-ip6 from pi-hole.conf" ;;
-    *)   report FAIL "ipv6/unbound-do-ip6" "do-ip6: ${do_ip6} - Unbound will resolve over IPv6" ;;
-esac
-
-records=$("${SSH[@]}" "root@${PIHOLE}" \
-    "grep -h '^address=/' /etc/dnsmasq.d/*.conf | sort -u" 2>/dev/null)
-if [[ -z $records ]]; then
-    report FAIL "records/read" "could not read address= lines from ${PIHOLE}"
-    printf 'TRIPWIRE FAIL - cannot reach the Pi-hole, nothing was verified\n'
-    exit 1
-fi
-
-guards=$("${SSH[@]}" "root@${PIHOLE}" \
-    "grep -hoP '(?<=local-zone: \")[^\"]+' /etc/unbound/unbound.conf.d/*.conf 2>/dev/null | sed 's/\\.$//'" 2>/dev/null)
 
 is_local_zoned() {
     local n=$1 z
@@ -85,48 +65,85 @@ is_local_zoned() {
     return 1
 }
 
-"${SSH[@]}" "root@${PIHOLE}" "unbound-control flush_zone epaflix.com" >/dev/null 2>&1 \
-    || report SKIP "cache/flush" "unbound-control flush_zone failed; AAAA results may be cached"
+first_records=""
+first_guards=""
 
-hairpin=0
-while IFS= read -r line; do
-    name=${line#address=/}
-    ip=${name##*/}
-    name=${name%%/*}
+check_pihole() {
+    local pihole=$1 do_ip6 line name ip hairpin=0
+    check_ipv6_host "$pihole"
 
-    [[ $name == *.epaflix.com ]] || continue
-    if [[ $ip == "$PUBLIC_LB" ]]; then
-        hairpin=$((hairpin + 1))
-        continue
+    do_ip6=$("${SSH[@]}" "root@${pihole}" \
+        "awk '/^[[:space:]]*do-ip6:/ {print \$2; exit}' /etc/unbound/unbound.conf.d/pi-hole.conf" 2>/dev/null)
+    case "$do_ip6" in
+        no)  report PASS "ipv6/unbound-do-ip6@${pihole}" "do-ip6: no" ;;
+        "")  report FAIL "ipv6/unbound-do-ip6@${pihole}" "could not read do-ip6 from pi-hole.conf" ;;
+        *)   report FAIL "ipv6/unbound-do-ip6@${pihole}" "do-ip6: ${do_ip6} - Unbound will resolve over IPv6" ;;
+    esac
+
+    records=$("${SSH[@]}" "root@${pihole}" \
+        "grep -h '^address=/' /etc/dnsmasq.d/*.conf | sort -u" 2>/dev/null)
+    if [[ -z $records ]]; then
+        report FAIL "records/read@${pihole}" "could not read address= lines from ${pihole}, nothing on it was verified"
+        return
     fi
 
-    aaaa_pihole=$(dig +short +time=3 +tries=1 AAAA "$name" "@${PIHOLE}" 2>/dev/null | tr '\n' ' ')
-    aaaa_unbound=$("${SSH[@]}" "root@${PIHOLE}" \
-        "dig +short +time=3 +tries=1 AAAA ${name} @127.0.0.1 -p 5335" 2>/dev/null | tr '\n' ' ')
-    aaaa_pihole=${aaaa_pihole% }
-    aaaa_unbound=${aaaa_unbound% }
+    guards=$("${SSH[@]}" "root@${pihole}" \
+        "grep -hoP '(?<=local-zone: \")[^\"]+' /etc/unbound/unbound.conf.d/*.conf 2>/dev/null | sed 's/\\.$//'" 2>/dev/null)
 
-    has_local_zone=0
-    is_local_zoned "$name" && has_local_zone=1
-    public_aaaa=$(dig +short +time=3 +tries=1 AAAA "$name" @1.1.1.1 2>/dev/null | tr '\n' ' ')
-    has_exact_cf=0
-    [[ -z ${public_aaaa// /} ]] && has_exact_cf=1
-
-    if [[ -n $aaaa_pihole || -n $aaaa_unbound ]]; then
-        report FAIL "aaaa/${name}" \
-            "expected empty AAAA, got pihole=[${aaaa_pihole}] unbound=[${aaaa_unbound}] (A=${ip})"
-    elif (( has_local_zone )); then
-        report PASS "aaaa/${name}" "AAAA empty, guarded by Unbound local-zone (A=${ip})"
-    elif (( has_exact_cf )); then
-        report PASS "aaaa/${name}" "AAAA empty, guarded by exact DNS-only Cloudflare record (A=${ip})"
-    else
-        report FAIL "guard/${name}" \
-            "A=${ip} is not ${PUBLIC_LB} and has NO guard - no covering local-zone in /etc/unbound/unbound.conf.d/ and the Cloudflare wildcard still answers AAAA [${public_aaaa}]. It answers empty AAAA on the LAN today by luck, not by design"
+    if [[ -z $first_records ]]; then
+        first_records=$records
+        first_guards=$(sort -u <<<"$guards")
+    elif [[ $records != "$first_records" || $(sort -u <<<"$guards") != "$first_guards" ]]; then
+        report FAIL "drift/${pihole}" "address= lines or local-zones differ from the first Pi-hole; run 1-proxmox/pihole/push.sh"
     fi
-done <<<"$records"
 
-report PASS "records/hairpin-count" \
-    "${hairpin} name(s) on ${PUBLIC_LB} left unguarded on purpose - public Traefik route by design"
+    "${SSH[@]}" "root@${pihole}" "unbound-control flush_zone epaflix.com" >/dev/null 2>&1 \
+        || report SKIP "cache/flush@${pihole}" "unbound-control flush_zone failed; AAAA results may be cached"
+
+    while IFS= read -r line; do
+        name=${line#address=/}
+        ip=${name##*/}
+        name=${name%%/*}
+
+        [[ $name == *.epaflix.com ]] || continue
+        if [[ $ip == "$PUBLIC_LB" ]]; then
+            hairpin=$((hairpin + 1))
+            continue
+        fi
+
+        aaaa_pihole=$(dig +short +time=3 +tries=1 AAAA "$name" "@${pihole}" 2>/dev/null | tr '\n' ' ')
+        aaaa_unbound=$("${SSH[@]}" "root@${pihole}" \
+            "dig +short +time=3 +tries=1 AAAA ${name} @127.0.0.1 -p 5335" 2>/dev/null | tr '\n' ' ')
+        aaaa_pihole=${aaaa_pihole% }
+        aaaa_unbound=${aaaa_unbound% }
+
+        has_local_zone=0
+        is_local_zoned "$name" && has_local_zone=1
+        public_aaaa=$(dig +short +time=3 +tries=1 AAAA "$name" @1.1.1.1 2>/dev/null | tr '\n' ' ')
+        has_exact_cf=0
+        [[ -z ${public_aaaa// /} ]] && has_exact_cf=1
+
+        if [[ -n $aaaa_pihole || -n $aaaa_unbound ]]; then
+            report FAIL "aaaa/${name}@${pihole}" \
+                "expected empty AAAA, got pihole=[${aaaa_pihole}] unbound=[${aaaa_unbound}] (A=${ip})"
+        elif (( has_local_zone )); then
+            report PASS "aaaa/${name}@${pihole}" "AAAA empty, guarded by Unbound local-zone (A=${ip})"
+        elif (( has_exact_cf )); then
+            report PASS "aaaa/${name}@${pihole}" "AAAA empty, guarded by exact DNS-only Cloudflare record (A=${ip})"
+        else
+            report FAIL "guard/${name}@${pihole}" \
+                "A=${ip} is not ${PUBLIC_LB} and has NO guard - no covering local-zone in /etc/unbound/unbound.conf.d/ and the Cloudflare wildcard still answers AAAA [${public_aaaa}]. It answers empty AAAA on the LAN today by luck, not by design"
+        fi
+    done <<<"$records"
+
+    report PASS "records/hairpin-count@${pihole}" \
+        "${hairpin} name(s) on ${PUBLIC_LB} left unguarded on purpose - public Traefik route by design"
+}
+
+for pihole in $PIHOLES; do
+    check_pihole "$pihole"
+done
+
 
 if (( fail == 0 )); then
     printf 'TRIPWIRE PASS - %d checks passed, %d skipped, 0 failed\n' "$pass" "$skip"

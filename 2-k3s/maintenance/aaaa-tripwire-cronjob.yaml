@@ -20,7 +20,7 @@
 #     no-guard case as aaaa/<name>, seen before the AAAA probes run.
 #
 # Mechanism, verbatim from 1-proxmox/pihole/aaaa-tripwire.sh: it SSHes to
-# the Pi-hole (192.168.10.30, Proxmox LXC 1030), reads every
+# each Pi-hole (192.168.10.32 to .35, LXCs 1030 and 1033 to 1035), reads every
 # `address=/name/<ip>` line from /etc/dnsmasq.d/*.conf, and requires each
 # non-hairpin name (anything not on the public Traefik LB 192.168.10.101)
 # to be covered by an Unbound local-zone (`/etc/unbound/unbound.conf.d/`)
@@ -33,14 +33,14 @@
 # in CI; edit the canonical file and re-copy, never the other way round.
 #
 # The SSH key comes from the cluster Secret `aaaa-tripwire-ssh`
-# (id_ed25519 = the vault's /SSH/t3code-pihole key, authorized on the
-# Pi-hole's /root/.ssh/authorized_keys as `t3code`). The maintenance
+# (id_ed25519 = the vault's /SSH/t3code-pihole key, authorized on
+# every Pi-hole's /root/.ssh/authorized_keys as `t3code`). The maintenance
 # overlay is sops-free by CI design, so the Secret is cluster-side, like
 # node-os-updater-ssh before it. Recreate with:
 #   kubectl create secret generic aaaa-tripwire-ssh -n kube-system \
 #     --from-file=id_ed25519=<private key file>
 # Rotation: new keypair -> vault /SSH/t3code-pihole -> authorized_keys on
-# the Pi-hole -> recreate this Secret. If a `from=` restriction is ever
+# every Pi-hole -> recreate this Secret. If a `from=` restriction is ever
 # added to the authorized_keys line, the k3s pod CIDR 10.42.0.0/16 must
 # be included or every run fails at records/read.
 ---
@@ -82,7 +82,7 @@ spec:
 
                   install -d -m 700 /root/.ssh
                   install -m 600 /ssh-secret/id_ed25519 /root/.ssh/id_ed25519
-                  ssh-keyscan -t ed25519 192.168.10.30 >> /root/.ssh/known_hosts 2>/dev/null
+                  ssh-keyscan -t ed25519 192.168.10.32 192.168.10.33 192.168.10.34 192.168.10.35 >> /root/.ssh/known_hosts 2>/dev/null
 
                   bash /script/aaaa-tripwire.sh
               volumeMounts:

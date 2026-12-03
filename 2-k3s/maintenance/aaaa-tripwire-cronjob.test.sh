@@ -21,10 +21,12 @@ cmp -s "$canonical" "$mirror" \
 
 bash -n "$mirror" || fail "the mirrored tripwire script does not parse"
 
-grep -q 'PIHOLE="${PIHOLE:-192.168.10.30}"' "$mirror" \
-    || fail "the mirror no longer pins the Pi-hole IP"
+grep -q 'PIHOLES="${PIHOLES:-192.168.10.32 192.168.10.33 192.168.10.34 192.168.10.35}"' "$mirror" \
+    || fail "the mirror no longer pins the four Pi-hole IPs"
 
 # CronJob wiring.
+grep -q 'ssh-keyscan -t ed25519 192.168.10.32 192.168.10.33 192.168.10.34 192.168.10.35 ' "$cronjob" \
+    || fail "the CronJob must trust the host keys of all four Pi-holes"
 grep -q 'secretName: aaaa-tripwire-ssh' "$cronjob" \
     || fail "the CronJob no longer mounts the SSH key Secret"
 grep -q 'name: aaaa-tripwire-script' "$cronjob" \

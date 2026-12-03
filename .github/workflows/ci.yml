@@ -468,6 +468,7 @@ jobs:
           bash 1-proxmox/pegaprox/pegaprox-auto-update.test.sh
           bash 1-proxmox/pihole/push.test.sh
           bash 1-proxmox/pihole/keepalived/check-dns.test.sh
+          bash 1-proxmox/pihole/aaaa-tripwire.test.sh
           SAFETY_NET_CLI=/tmp/ssh-policy-check/node_modules/.bin/cc-safety-net python3 2-k3s/13.t3code/one/files/ssh-policy.test.py
           python3 2-k3s/13.t3code-homelab/tools/inputs.test.py -v
           python3 2-k3s/13.t3code/env/tools/image-commands.test.py -v

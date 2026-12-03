@@ -13,14 +13,14 @@ permissions:
 
 jobs:
   tripwire:
-    # One run at a time: every run touches the same live Pi-hole.
+    # One run at a time: every run touches the same live Pi-holes.
     concurrency:
       group: dns-tripwire
       cancel-in-progress: false
     runs-on: [self-hosted, epaflix]
     timeout-minutes: 15
     env:
-      PIHOLE: 192.168.10.30
+      PIHOLES: 192.168.10.32 192.168.10.33 192.168.10.34 192.168.10.35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -36,15 +36,19 @@ jobs:
       - name: Flush pihole-FTL cache
         run: |
           set -euo pipefail
-          ssh -n -o ConnectTimeout=8 -o BatchMode=yes "root@${PIHOLE}" \
-            'systemctl kill --kill-whom=main -s HUP pihole-FTL && systemctl is-active pihole-FTL'
+          for pihole in $PIHOLES; do
+            ssh -n -o ConnectTimeout=8 -o BatchMode=yes "root@${pihole}" \
+              'systemctl kill --kill-whom=main -s HUP pihole-FTL && systemctl is-active pihole-FTL'
+          done
           sleep 1
-          out=$(dig +short +time=3 +tries=1 A pi.hole "@${PIHOLE}")
-          if [ -z "$out" ]; then
-            echo "pihole-FTL is not answering after the cache flush; refusing to run the tripwire against a dead resolver" >&2
-            exit 1
-          fi
-          echo "pihole-FTL cache flushed and answering: pi.hole -> ${out}"
+          for pihole in $PIHOLES; do
+            out=$(dig +short +time=3 +tries=1 A pi.hole "@${pihole}")
+            if [ -z "$out" ]; then
+              echo "pihole-FTL on ${pihole} is not answering after the cache flush; refusing to run the tripwire against a dead resolver" >&2
+              exit 1
+            fi
+            echo "pihole-FTL cache flushed and answering on ${pihole}: pi.hole -> ${out}"
+          done
 
       - name: Run aaaa-tripwire
         run: bash 1-proxmox/pihole/aaaa-tripwire.sh
