@@ -44,7 +44,7 @@ port_open() { timeout 3 bash -c "</dev/tcp/$1/$2" 2>/dev/null; }
 now() { date +%s; }
 nap() { sleep "$1"; }
 
-py() { python3 -c "import json, sys; d = json.load(sys.stdin); $1"; }
+py() { python3 -c "import json, sys; d = json.load(sys.stdin); $1" "${@:2}"; }
 log() { echo "pve-auto-update: $*"; }
 hour() { date -d "@$(now)" +%-H; }
 
@@ -140,7 +140,40 @@ run() {
     do_reboot
 }
 
-after_boot() { echo 'pve-auto-update: after-boot is not implemented yet' >&2; exit 3; }
+after_boot() {
+    [[ -f $STATE/pending-$NODE ]] || exit 0
+    local started vms vm waited ready down
+    read -r started vms <"$STATE/pending-$NODE"
+    if [[ $NODE == patroklos ]]; then
+        until port_open "${TRUENAS[@]}" || (( $(now) - started > 600 )); do nap 5; done
+        local secs=$(( $(now) - started ))
+        (( secs <= 600 )) || failed "TrueNAS iSCSI did not answer within 600 s of the reboot (${secs} s)"
+        log "TrueNAS iSCSI answered ${secs} s after the reboot"
+    fi
+    waited=$(now)
+    while :; do
+        ready=1
+        for vm in $vms; do
+            k3s_nodes 2>/dev/null | awk -v v="$vm" '$1 == v && $3 == "True" {f = 1} END {exit !f}' || ready=0
+        done
+        (( ready )) && break
+        if (( $(now) - waited >= 1800 )); then
+            for vm in $vms; do kubectl_remote uncordon "$vm"; done
+            failed "k3s nodes $vms were not Ready 30 minutes after boot"
+        fi
+        nap 15
+    done
+    for vm in $vms; do kubectl_remote uncordon "$vm" || failed "uncordon $vm failed"; done
+    down=$(pvesh_json /cluster/resources --type vm | py '
+for g in d:
+    if g["node"] == sys.argv[1] and g["status"] != "running" and not g.get("template"):
+        print(g["type"], g["vmid"], g["name"])' "$NODE" | while read -r type vmid name; do
+            pvesh_json "/nodes/$NODE/$type/$vmid/config" | py 'sys.exit(0 if d.get("onboot") else 1)' && echo "$name"
+        done | paste -sd ' ')
+    [[ -z $down ]] || failed "onboot guests not running after boot: $down"
+    rm -f "$STATE/pending-$NODE"
+    log "done: $vms Ready and uncordoned, all onboot guests running"
+}
 
 main() {
     case ${1:-} in

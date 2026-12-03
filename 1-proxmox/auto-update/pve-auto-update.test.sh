@@ -177,4 +177,44 @@ run_main run --now; called 'apt_run upgrade' || fail "now_flag: --now must ignor
 reset; touch "$STATE/failed"; NODE=takaros
 run_main run --now; called 'apt_run' && fail "now_flag: --now must still respect the failed marker"
 
-echo "pve-auto-update.test.sh: run ok"
+# ---- after-boot ----
+pending() { echo "$1 k3s-worker-64 k3s-worker-66" >"$STATE/pending-$NODE"; echo 0f00d-silence >"$STATE/silence-$NODE"; }
+
+reset
+run_main after-boot || fail "no_pending: must exit 0"
+[[ ! -s $work/calls ]] || fail "no_pending: no call expected, got $(cat "$work/calls")"
+
+reset; pending "$NOW"
+run_main after-boot || fail "happy_boot: must exit 0: $(cat "$work/out")"
+called 'uncordon k3s-worker-64' || fail "happy_boot: must uncordon k3s-worker-64"
+called 'uncordon k3s-worker-66' || fail "happy_boot: must uncordon k3s-worker-66"
+[[ -f $STATE/pending-shypowder ]] && fail "happy_boot: must remove the pending marker"
+[[ -f $STATE/failed ]] && fail "happy_boot: must not fail"
+called 'notify' && fail "happy_boot: success must be quiet"
+called 'silence expire' && fail "happy_boot: the silence runs out on its own"
+called 'port_open' && fail "happy_boot: only patroklos waits for TrueNAS"
+
+reset; pending "$NOW"; NOT_READY_UNTIL=$(( NOW + 1801 ))
+run_main after-boot && fail "k3s_timeout: must exit non-zero"
+[[ -f $STATE/failed ]] || fail "k3s_timeout: must write the failed marker"
+called 'silence expire 0f00d-silence' || fail "k3s_timeout: the silence must expire"
+called 'notify failed' || fail "k3s_timeout: must report"
+called 'uncordon k3s-worker-64' || fail "k3s_timeout: must still try to uncordon"
+[[ -f $STATE/pending-shypowder ]] && fail "k3s_timeout: must remove the pending marker"
+reset; pending "$NOW"; NOT_READY_UNTIL=$(( NOW + 600 ))
+run_main after-boot || fail "k3s_late: Ready after 10 minutes must succeed"
+
+reset; pending "$NOW"; ONBOOT_STOPPED=nick; guests_after_boot
+run_main after-boot && fail "guest_down: must exit non-zero"
+grep -q nick "$work/mail" || fail "guest_down: the report must name the guest"
+reset; pending "$NOW"; ONBOOT_STOPPED=tmpl; guests_after_boot
+run_main after-boot || fail "template_stopped: a stopped template is not a down guest"
+
+reset; NODE=patroklos; pending "$NOW"; TRUENAS_UP_AFTER=601
+run_main after-boot && fail "truenas_slow: over 600 s must fail"
+grep -q -i truenas "$work/mail" || fail "truenas_slow: the report must name TrueNAS"
+reset; NODE=patroklos; pending "$NOW"; TRUENAS_UP_AFTER=300
+run_main after-boot || fail "truenas_ok: 300 s must succeed: $(cat "$work/out")"
+grep -q 'TrueNAS iSCSI answered 30[0-4] s' "$work/out" || fail "truenas_ok: must log the seconds: $(cat "$work/out")"
+
+echo "pve-auto-update.test.sh: ok"
