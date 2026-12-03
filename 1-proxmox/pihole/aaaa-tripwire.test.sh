@@ -48,6 +48,12 @@ echo 'a.epaflix.com' >"$work/192.168.10.34.guards"
 run && fail "guard_drift: a Pi-hole with fewer local-zones must fail"
 grep -q '^FAIL  drift/192.168.10.34' "$work/out" || fail "guard_drift: no FAIL drift/192.168.10.34 line"
 
+# locale_order: the same records sorted in another order are not drift
+reset
+printf 'address=/b.epaflix.com/192.168.10.6\naddress=/a.epaflix.com/192.168.10.5\n' >"$work/192.168.10.33.records"
+printf 'b.epaflix.com\na.epaflix.com\n' >"$work/192.168.10.33.guards"
+run || fail "locale_order: a different sort order must not count as drift: $(grep FAIL "$work/out")"
+
 # unreachable
 reset
 rm "$work/192.168.10.35.records"
