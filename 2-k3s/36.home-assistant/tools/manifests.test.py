@@ -313,6 +313,8 @@ class ManifestTests(unittest.TestCase):
         for card in cards:
             self.assertIn(card["type"], {"heading", "tile", "statistics-graph"})
         self.assertIn("sensor.meter_power", [card.get("entity") for card in cards])
+        for reminder_setting in ("detergent_low", "softener_low"):
+            self.assertNotIn(f"binary_sensor.samsung_washer_da_wm_tp2_20_common_{reminder_setting}", configmap["data"]["dashboard.yaml"])
 
     def test_laundry_finished_on_tv(self):
         configmap = resource("home-assistant.yaml", "ConfigMap", "home-assistant-configuration")

@@ -75,12 +75,6 @@ data:
                         entity: binary_sensor.tibber_bridge
                         state_not: "on"
                       - condition: state
-                        entity: binary_sensor.samsung_washer_da_wm_tp2_20_common_detergent_low
-                        state: "on"
-                      - condition: state
-                        entity: binary_sensor.samsung_washer_da_wm_tp2_20_common_softener_low
-                        state: "on"
-                      - condition: state
                         entity: sensor.bosch_dishwasher_salt
                         state_not: full
                       - condition: state
@@ -96,20 +90,6 @@ data:
                   - condition: state
                     entity: binary_sensor.tibber_bridge
                     state_not: "on"
-              - type: tile
-                entity: binary_sensor.samsung_washer_da_wm_tp2_20_common_detergent_low
-                name: Washer detergent low
-                visibility:
-                  - condition: state
-                    entity: binary_sensor.samsung_washer_da_wm_tp2_20_common_detergent_low
-                    state: "on"
-              - type: tile
-                entity: binary_sensor.samsung_washer_da_wm_tp2_20_common_softener_low
-                name: Washer softener low
-                visibility:
-                  - condition: state
-                    entity: binary_sensor.samsung_washer_da_wm_tp2_20_common_softener_low
-                    state: "on"
               - type: tile
                 entity: sensor.bosch_dishwasher_salt
                 name: Dishwasher salt
