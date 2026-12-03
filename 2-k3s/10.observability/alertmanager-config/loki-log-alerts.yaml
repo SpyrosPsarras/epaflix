@@ -247,8 +247,8 @@ data:
           - alert: WindmillDeployFailed
             expr: |
               sum (
-                count_over_time({namespace="windmill", container="windmill-deploy"} |= `"outcome":"failed"` [15m])
-              ) > 0
+                count_over_time({namespace="windmill", container="windmill-deploy"} |= `"outcome":"failed"` [35m])
+              ) >= 3
             for: 0m
             labels:
               severity: warning
@@ -256,9 +256,10 @@ data:
             annotations:
               summary: "Windmill deploy from main failed"
               description: >-
-                The windmill-deploy CronJob could not push the workspace from
-                main to Windmill, so merged changes are not live. The failed
-                line carries the commit and error:
+                The windmill-deploy CronJob failed 3 or more times in 35 minutes
+                (a broken deploy retries at least every 10 minutes; single
+                GitHub download or npm blips do not count), so merged changes
+                are not live. The failed lines carry the commit and error:
                 {namespace="windmill", container="windmill-deploy"} |= "outcome"
           - alert: DiscordModelUsageHigh
             # Each transcript line is "<timestamp> <JSON record>"; strip the timestamp so json can parse it.
