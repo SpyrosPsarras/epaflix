@@ -7,7 +7,6 @@ resources:
   - postgres-sequence-audit-cronjob.yaml
   - cleanuparr-blocklist-drift-cronjob.yaml
   - cleanuparr-policy-cronjob.yaml
-  - neutarr-config-drift-cronjob.yaml
   - orphan-census-cronjob.yaml
   - sonarr-regrab-census-cronjob.yaml
   - prowlarr-indexer-health-cronjob.yaml
@@ -19,7 +18,6 @@ resources:
   - qbt-temp-residue-check-cronjob.yaml
   - torrent-hnr-check-cronjob.yaml
   - lingarr-arr-key-drift-check-cronjob.yaml
-  - radarr-missing-search-cronjob.yaml
   - sonarr-alias-search-cronjob.yaml
   - helm-manager-drift-cronjob.yaml
   - jellysweep-order-executor-cronjob.yaml

@@ -125,7 +125,7 @@ scale() {
   k -n homelable scale deploy homelable --replicas=$1
   k -n paperless scale deploy paperless paperless-gpt --replicas=$1
   k -n remote-pi scale deploy cpa-manager-plus --replicas=$1
-  k -n servarr scale deploy bazarr bazarr-autotranslate cleanuparr jellysweep lidarr lingarr navidrome neutarr \
+  k -n servarr scale deploy bazarr bazarr-autotranslate cleanuparr jellysweep lidarr lingarr navidrome \
     prowlarr qbittorrent radarr seerr sonarr streamystats tdarr --replicas=$1
   k -n vaultwarden scale deploy vaultwarden --replicas=$1
 }
