@@ -23,23 +23,26 @@ def main():
     assert 'databases/servarr.yaml' in yaml.safe_load((POSTGRES / 'kustomization.yaml').read_text())['resources']
     docs = [d for d in yaml.safe_load_all((POSTGRES / 'databases/servarr.yaml').read_text()) if d]
     roles = {d['spec']['name']: d['spec'] for d in docs if d['kind'] == 'DatabaseRole'}
-    assert set(roles) == ROLES
+    assert set(roles) == ROLES and len(roles) == sum(d['kind'] == 'DatabaseRole' for d in docs)
     for spec in roles.values():
         assert set(spec) == {'cluster', 'name', 'ensure', 'login', 'databaseRoleReclaimPolicy'}, 'passwords stay in servarr-postgres'
         assert spec['cluster'] == {'name': 'postgres-cluster'} and spec['ensure'] == 'present' and spec['login'] is True
         assert spec['databaseRoleReclaimPolicy'] == 'retain'
     databases = {d['spec']['name']: d['spec'] for d in docs if d['kind'] == 'Database'}
+    assert len(databases) == sum(d['kind'] == 'Database' for d in docs)
     assert {name: spec['owner'] for name, spec in databases.items()} == DATABASES
-    for spec in databases.values():
+    for name, spec in databases.items():
+        extra = {'schemas'} if name == 'lingarr-main' else set()
+        assert set(spec) == {'cluster', 'name', 'owner', 'ensure', 'databaseReclaimPolicy'} | extra
         assert spec['cluster'] == {'name': 'postgres-cluster'} and spec['ensure'] == 'present'
         assert spec['databaseReclaimPolicy'] == 'retain'
-    assert databases['lingarr-main']['schemas'] == [{'name': 'public', 'owner': 'lingarr'}]
+    assert databases['lingarr-main']['schemas'] == [{'name': 'public', 'owner': 'lingarr', 'ensure': 'present'}]
     deploy = (TIER / '_shared/scripts/deploy.sh').read_text()
     assert 'set -o pipefail' in deploy
     assert 'sops decrypt "$SHARED_DIR/secrets/servarr-postgres.enc.yaml" | kubectl apply -f -' in deploy
     assert 'postgres-secret-generated.yaml' not in deploy
     assert not (TIER / '_shared/secrets/postgres-secret.yaml').exists()
-    print('PASS servarr roles and databases match the live catalog and leave passwords to servarr-postgres')
+    print('PASS servarr roles and databases match the pinned catalog values and leave passwords to servarr-postgres')
 
 
 if __name__ == '__main__':

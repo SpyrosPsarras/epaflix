@@ -271,3 +271,4 @@ spec:
   schemas:
     - name: public
       owner: lingarr
+      ensure: present
