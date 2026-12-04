@@ -33,7 +33,7 @@ reset() {
     APT_RC=0 DRAIN_FAIL='' SILENCE_RC=0 NOT_READY_UNTIL=0 TRUENAS_UP_AFTER=0
     ONBOOT_STOPPED='' REBOOT_RC=0 UNCORDON_FAIL='' TASKS_FAIL_NODE='' SIM_RC=0 SIM_BIG=0 APT_SECS=0
     CONFIG_FAIL='' CONFIG_BAD='' BACKUP_AFTER_APT=0 FAIL_DURING_STATUS=0 TASKS_OBJ=0
-    BACKUP_ON_SILENCE=0 CLEAR_ON_NAP=0 BREAK_SILENCE_FILE=0 EXPIRE_FAIL='' LOCK_STRAY=0
+    BACKUP_ON_SILENCE=0 CLEAR_ON_NAP=0 BREAK_SILENCE_FILE=0 EXPIRE_FAIL='' LOCK_STRAY=0 CORDON_FAIL=''
 }
 
 pvesh_json() {
@@ -64,6 +64,7 @@ guest_exec() {
             [[ -f $STATE/pending-$NODE ]] || return 7
             [[ -z $DRAIN_FAIL || " $* " != *" $DRAIN_FAIL "* ]] ;;
         *' uncordon '*) [[ -z $UNCORDON_FAIL || " $* " != *" $UNCORDON_FAIL "* ]] ;;
+        *' cordon '*) [[ -z $CORDON_FAIL || " $* " != *" $CORDON_FAIL "* ]] ;;
         *'silence expire'*) [[ -z $EXPIRE_FAIL || " $* " != *" $EXPIRE_FAIL "* ]] ;;
         *'silence add'*)
             [[ " $* " == *" -q "* ]] && return 1
@@ -163,6 +164,12 @@ called 'notify failed' || fail "drain_partial: must report"
 called 'apt_run upgrade' && fail "drain_partial: must not upgrade"
 called 'do_reboot' && fail "drain_partial: must not reboot"
 
+reset; CORDON_FAIL=k3s-worker-66
+run_main run && fail "cordon_fails: must exit non-zero"
+called ' drain ' && fail "cordon_fails: must not drain"
+called 'uncordon k3s-worker-64' || fail "cordon_fails: must uncordon what it cordoned"
+[[ -f $STATE/failed ]] || fail "cordon_fails: must write the failed marker"
+
 reset; APT_RC=100
 run_main run && fail "apt_fails: must exit non-zero"
 called 'uncordon k3s-worker-64' || fail "apt_fails: must uncordon"
@@ -180,9 +187,14 @@ called "silence add alertname=~.+ alertname!=Watchdog --duration=75m --author=pv
 [[ $(cat "$STATE/silence-shypowder") == silence-2 ]] || fail "happy_path: the renewed silence ID must be saved"
 called 'silence expire silence-1' || fail "happy_path: the first silence must be replaced before the reboot"
 [[ -d $STATE/lock ]] || fail "happy_path: the lock must be held through the reboot"
-called 'drain k3s-worker-64 --ignore-daemonsets --delete-emptydir-data --pod-selector=drain.epaflix.com/skip!=true --grace-period=60 --timeout=5m' \
+called 'drain k3s-worker-64 --ignore-daemonsets --delete-emptydir-data --pod-selector=drain.epaflix.com/skip!=true --grace-period=60 --timeout=15m' \
     || fail "happy_path: drain flags"
 called 'drain k3s-worker-66' || fail "happy_path: k3s-worker-66 must be drained"
+first_drain=$(grep -n ' drain ' "$work/calls" | head -1 | cut -d: -f1)
+for vm in k3s-worker-64 k3s-worker-66; do
+    c=$(grep -n " kubectl cordon $vm" "$work/calls" | head -1 | cut -d: -f1)
+    [[ -n $c && $c -lt $first_drain ]] || fail "happy_path: $vm must be cordoned before the first drain"
+done
 called 'drain nick' && fail "happy_path: only k3s VMs are drained"
 [[ $(cat "$STATE/pending-shypowder") == "$(day 20000) k3s-worker-64 k3s-worker-66" ]] || fail "happy_path: pending marker"
 called 'apt_run upgrade' || fail "happy_path: must upgrade"

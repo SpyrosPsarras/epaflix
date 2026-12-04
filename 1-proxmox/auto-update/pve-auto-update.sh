@@ -8,7 +8,7 @@ ROTATION=(shypowder takaros evanthoulaki patroklos)
 STATE=${STATE:-/etc/pve/auto-update}
 NODE=${NODE:-$(hostname -s)}
 CUTOFF_HOUR=6
-DRAIN_FLAGS=(--ignore-daemonsets --delete-emptydir-data --pod-selector=drain.epaflix.com/skip!=true --grace-period=60 --timeout=5m)
+DRAIN_FLAGS=(--ignore-daemonsets --delete-emptydir-data --pod-selector=drain.epaflix.com/skip!=true --grace-period=60 --timeout=15m)
 AM=(-n observability exec statefulset/alertmanager-kube-prometheus-stack-alertmanager -c alertmanager --
     amtool --alertmanager.url=http://localhost:9093)
 TRUENAS=(192.168.10.200 3260)
@@ -180,6 +180,9 @@ run() {
     [[ -n $SILENCE_ID ]] || { rm -f "$STATE/pending-$NODE"; skip "could not add the Alertmanager silence"; }
     echo "$SILENCE_ID" >"$STATE/silence-$NODE" || abort "cannot write $STATE/silence-$NODE"
 
+    for vm in $VMS; do
+        kubectl_remote cordon "$vm" || abort "cordoning $vm failed"
+    done
     for vm in $VMS; do
         kubectl_remote drain "$vm" "${DRAIN_FLAGS[@]}" || abort "draining $vm failed"
     done
