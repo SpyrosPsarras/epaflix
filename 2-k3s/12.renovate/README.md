@@ -6,7 +6,7 @@ Mend Renovate Community Edition (`mend-renovate-ce` Helm chart) runs Renovate fo
 
 - Deployment `renovate`, one pod, container `mend-renovate-ce`. Renovate's settings for the repo stay in `.github/renovate.json`; the server-wide ones are `renovate.config` in `values.yaml`.
 - PVC `renovate-cache` (`truenas-iscsi`) at `/tmp/renovate`: the SQLite job queue, the Renovate cache and the repository clone, so a job does not start from nothing. The rest of `/tmp` is RAM.
-- Commits keep the author `Renovate Bot <renovate@epaflix.com>` (`platformCommit: disabled`).
+- Commits keep the author `Renovate Bot <renovate@epaflix.com>`. Renovate CE passes the App bot as `gitAuthor` in `RENOVATE_CONFIG`, so the server-wide `config.js` value is ignored; the `RENOVATE_GIT_AUTHOR` env on the Deployment overrides it (`platformCommit: disabled`).
 - `ignorePrAuthor: true` lets the App take over PRs that the old PAT-based Renovate opened. Remove it once no open Renovate PR is authored by `SpyrosPsarras`.
 
 ## GitHub App

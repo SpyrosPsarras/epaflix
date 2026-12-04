@@ -14,9 +14,10 @@ renovate:
   extraEnvVars:
     - name: MEND_RNV_WEBHOOK_REQUEST_FOLLOW_UP
       value: "true"
+    - name: RENOVATE_GIT_AUTHOR
+      value: Renovate Bot <renovate@epaflix.com>
   config: |
     module.exports = {
-      "gitAuthor": "Renovate Bot <renovate@epaflix.com>",
       "platformCommit": "disabled",
       "ignorePrAuthor": true,
       "onboarding": false,
