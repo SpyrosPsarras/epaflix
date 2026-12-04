@@ -25,7 +25,7 @@ generators:
 
 images:
   - name: ghcr.io/home-assistant/home-assistant
-    newTag: 2026.11.3@sha256:24e541ddae5818bf8eb27898b9ba00d0c344a655aa5097e9e9bd4b19356be847
+    newTag: 2026.12.0@sha256:c9919da0a62f34530d1c640e15c4ec145e86360e22c30d6c55fb59304824f6b6
   - name: ghcr.io/stakater/reloader
     newTag: v1.4.25@sha256:db8b1818f5da373ab85c05b30220fcae80a9ac0532052e6d68a6a5999111f18f
   - name: ghcr.io/esphome/esphome
