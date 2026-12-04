@@ -289,3 +289,38 @@ data:
                 {namespace="remote-pi", container="transcripts"}
                 | pattern `<_> <record>` | line_format `{{ "{{.record}}" }}`
                 | json | client_backend="{{ $labels.client_backend }}"
+
+      - name: rangarr
+        rules:
+          - alert: RangarrStalled
+            # Rangarr logs this line at the end of every hourly cycle, even when it searched nothing.
+            expr: |
+              absent_over_time({namespace="servarr", container="rangarr"} |= "--- Cycle complete" [3h])
+            for: 15m
+            labels:
+              severity: warning
+              component: servarr
+            annotations:
+              summary: "Rangarr has not finished a search cycle in 3 hours"
+              description: >-
+                No "--- Cycle complete" line from servarr/rangarr in 3h. The pod is
+                missing, crash-looping, held in its wait-for-arrs init container
+                because Sonarr or Radarr does not answer /ping, or its loop is stuck.
+                Check kubectl -n servarr get pods -l app=rangarr and its logs.
+          - alert: RangarrErrors
+            # Rangarr's "+0100" timestamps don't match ServarrErrorSpike, and it logs only a few errors per failed cycle.
+            expr: |
+              sum(count_over_time({namespace="servarr", container="rangarr"} |= "[ERROR]" [2h])) > 0
+            for: 0m
+            labels:
+              severity: warning
+              component: servarr
+            annotations:
+              summary: "Rangarr logged an error"
+              description: >-
+                Rangarr logged {{ $value }} error lines in the last 2h. A failed fetch or
+                search command is retried next hour. "Skipping instance." at start is
+                different: Rangarr drops that Sonarr or Radarr instance until it restarts,
+                and this alert resolving after 2h does not mean the instance came back.
+                Fix it with kubectl -n servarr rollout restart deploy/rangarr once the
+                instance answers. Errors: {namespace="servarr", container="rangarr"} |= "[ERROR]"
