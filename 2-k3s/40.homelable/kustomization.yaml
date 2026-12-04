@@ -22,4 +22,4 @@ images:
   - name: ghcr.io/pouzor/homelable-frontend
     newTag: 3.8.0@sha256:629a18054f13b54e9c6dfbab059aca27bbf4bcc083a8366d43706d59aa5c6520
   - name: ghcr.io/spyrospsarras/homelab-sync
-    digest: sha256:b8a3557652e2fd6f74ab7c2044fe1ed3b623d0fcaaf7eaae45d17e335ac56d27
+    digest: sha256:7cdaf59b40de90343a9a75731c6405803e3a5dcebb1167831f0ca80d725cefe5
