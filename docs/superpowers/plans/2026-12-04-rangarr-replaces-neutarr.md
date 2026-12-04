@@ -159,7 +159,7 @@ Nothing is committed. It measures the backlog and checks the D3 settings against
 - [ ] **Step 4:** With the owner's yes, `bash 1-proxmox/pihole/push.sh`. Expect it to finish on all Pi-holes.
 - [ ] **Step 5:** After 48h, check:
   - Rangarr logs an hourly `Cycle complete` and no `[ERROR]`
-  - Radarr command history shows no 05:20 three-movie burst
+  - no `radarr-missing-search-*` Job exists in `servarr`, and Radarr's logs around 05:20 show no `Performing search for 3 movies`. Radarr's command API keeps finished commands for only 5 minutes, so it can't show this.
   - Prowlarr's logs show no new 429 or indexer-disabled events
 - [ ] **Step 6:** After 14 clean days, ask the owner whether to delete the Released PV `pvc-4716eab2-…` and its TrueNAS zvol (D7).
 

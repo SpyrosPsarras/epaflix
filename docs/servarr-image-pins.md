@@ -55,9 +55,9 @@ Paths in the table are relative to `2-k3s/08.servarr/` unless they start with `i
 Install the deployed Renovate version in a temporary directory, then run from the repository root:
 
 ```sh
-v=$(kubectl -n renovate exec deploy/renovate -- renovate --version) && [ -n "$v" ]
-npm install --prefix /tmp/servarr-renovate --ignore-scripts --no-audit --no-fund "renovate@$v"
-RENOVATE_ROOT=/tmp/servarr-renovate/node_modules/renovate node .github/hooks/test-servarr-renovate.mjs
+v=$(kubectl -n renovate exec deploy/renovate -- renovate --version) && [ -n "$v" ] &&
+  npm install --prefix /tmp/servarr-renovate --ignore-scripts --no-audit --no-fund "renovate@$v" &&
+  RENOVATE_ROOT=/tmp/servarr-renovate/node_modules/renovate node .github/hooks/test-servarr-renovate.mjs
 ```
 
 The check invokes Renovate's actual Kustomize extractor, versioning APIs, update classifier and ordered package rules. It checks valid digest-bearing dependencies, Sonarr 4 to 5 classification, patch discovery, automerge for digest, patch and minor updates but not majors, and the manual-review exceptions (Seerr, Streamystats, Rangarr and Tdarr). Registry tag-to-digest checks are separate because tags can legitimately be rebuilt after this change.
