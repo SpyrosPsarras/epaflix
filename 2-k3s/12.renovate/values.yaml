@@ -10,6 +10,7 @@ renovate:
   mendRnvAutoDiscoverFilter: SpyrosPsarras/epaflix
   mendRnvCronJobSchedulerAll: "0 * * * *"
   mendRnvPrometheusMetricsEnabled: true
+  mendRnvWorkerExecutionTimeout: 30
   extraEnvVars:
     - name: MEND_RNV_WEBHOOK_REQUEST_FOLLOW_UP
       value: "true"

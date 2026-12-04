@@ -54,9 +54,17 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(renovate["mendRnvAutoDiscoverFilter"], "SpyrosPsarras/epaflix")
         self.assertEqual(renovate["mendRnvCronJobSchedulerAll"], "0 * * * *")
         self.assertIs(renovate["mendRnvPrometheusMetricsEnabled"], True)
+        self.assertEqual(renovate["mendRnvWorkerExecutionTimeout"], 30)
         self.assertIn({"name": "MEND_RNV_WEBHOOK_REQUEST_FOLLOW_UP", "value": "true"}, renovate["extraEnvVars"])
         cache = self.values["cachePersistence"]
         self.assertEqual((cache["enabled"], cache["storageClass"]), (True, "truenas-iscsi"))
+
+    def test_secret_has_every_key_encrypted(self):
+        secret = only("renovate-ce.enc.yaml")
+        self.assertEqual((secret["kind"], secret["metadata"]["name"]), ("Secret", "renovate-ce"))
+        self.assertEqual(set(secret["stringData"]), {"mendRnvLicenseKey", "mendRnvGithubAppId", "mendRnvGithubAppKey", "mendRnvWebhookSecret"})
+        for value in secret["stringData"].values():
+            self.assertTrue(value.startswith("ENC["))
 
     def test_scratch_in_ram(self):
         volumes = {v["name"]: v for v in self.values["extraVolumes"]}
