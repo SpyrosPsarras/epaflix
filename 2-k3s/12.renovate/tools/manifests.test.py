@@ -55,6 +55,8 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(renovate["mendRnvCronJobSchedulerAll"], "0 * * * *")
         self.assertIs(renovate["mendRnvPrometheusMetricsEnabled"], True)
         self.assertEqual(renovate["mendRnvWorkerExecutionTimeout"], 30)
+        self.assertIs(renovate["mendRnvApiEnabled"], True)
+        self.assertIs(renovate["mendRnvJobsApiEnabled"], True)
         self.assertIn({"name": "MEND_RNV_WEBHOOK_REQUEST_FOLLOW_UP", "value": "true"}, renovate["extraEnvVars"])
         self.assertIn({"name": "RENOVATE_GIT_AUTHOR", "value": "Renovate Bot <renovate@epaflix.com>"}, renovate["extraEnvVars"])
         cache = self.values["cachePersistence"]
@@ -63,7 +65,7 @@ class ManifestTests(unittest.TestCase):
     def test_secret_has_every_key_encrypted(self):
         secret = only("renovate-ce.enc.yaml")
         self.assertEqual((secret["kind"], secret["metadata"]["name"]), ("Secret", "renovate-ce"))
-        self.assertEqual(set(secret["stringData"]), {"mendRnvLicenseKey", "mendRnvGithubAppId", "mendRnvGithubAppKey", "mendRnvWebhookSecret"})
+        self.assertEqual(set(secret["stringData"]), {"mendRnvLicenseKey", "mendRnvGithubAppId", "mendRnvGithubAppKey", "mendRnvWebhookSecret", "mendRnvServerApiSecret"})
         for value in secret["stringData"].values():
             self.assertTrue(value.startswith("ENC["))
 
@@ -109,9 +111,22 @@ class ManifestTests(unittest.TestCase):
                     "namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "observability"}},
                     "podSelector": {"matchLabels": {"app.kubernetes.io/name": "prometheus"}},
                 },
+                {
+                    "namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "gh-runner"}},
+                    "podSelector": {"matchLabels": {"app.kubernetes.io/name": "gh-runner"}},
+                },
             ],
             "ports": [{"port": 8080, "protocol": "TCP"}],
         }])
+
+    def test_kick_workflow(self):
+        workflow = yaml.safe_load((RENOVATE.parents[1] / ".github/workflows/renovate-kick.yml").read_text())
+        self.assertEqual(workflow[True], {"push": {"branches": ["main"]}})
+        job = workflow["jobs"]["kick"]
+        self.assertEqual(job["runs-on"], ["self-hosted", "epaflix"])
+        run = job["steps"][0]["run"]
+        self.assertIn("http://renovate.renovate.svc.cluster.local/api/v1/repos/SpyrosPsarras%2Fepaflix/-/jobs/run", run)
+        self.assertEqual(job["steps"][0]["env"]["RENOVATE_API_SECRET"], "${{ secrets.RENOVATE_CE_API_SECRET }}")
 
     def test_service_monitor(self):
         monitor = only("servicemonitor.yaml")

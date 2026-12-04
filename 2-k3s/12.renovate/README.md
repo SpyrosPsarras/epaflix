@@ -16,7 +16,7 @@ App `homelab-renovate` on the personal account, installed on `SpyrosPsarras/epaf
 - Repository permissions: Administration read, Checks write, Commit statuses write, Contents write, Dependabot alerts read, Issues write, Metadata read, Pull requests write, Workflows write.
 - Events: Check run, Check suite, Issues, Pull request, Push, Repository, Security advisory, Status.
 - Webhook: `https://renovate.epaflix.com/webhook`. Only that path is public (`ingressroute.yaml`); Renovate CE rejects deliveries without the webhook secret.
-- The homelab vault item for the App holds fields `app-id`, `webhook-secret`, `license-key` and the private key `.pem` attachment. `renovate-ce.enc.yaml` is built from it.
+- The homelab vault item for the App holds fields `app-id`, `webhook-secret`, `license-key`, `api-secret` and the private key `.pem` attachment. `renovate-ce.enc.yaml` is built from it.
 
 To set up a new App, run the owner wizard kept in the handoffs folder (`renovate-ce-github-app.sh`), then rebuild `renovate-ce.enc.yaml` from the vault item with `vault run` and `sops -e`, without printing values.
 
@@ -24,7 +24,7 @@ If webhooks seem lost, open the App's settings, Advanced, Recent deliveries. A d
 
 ## Automerge
 
-Renovate turns on GitHub auto-merge (`platformAutomerge`), so GitHub merges a Renovate PR as soon as the required checks pass. Renovate CE 15.13.0 does not act on check webhooks, so without this a green PR would wait for the hourly job. Each merge is a push to `main`, which starts a job within seconds that rebases the next PRs. The required check `renovate-breaking-change/hold` stays pending on PRs whose release notes flag a breaking change; add label `breaking-reviewed` to release one.
+Renovate turns on GitHub auto-merge (`platformAutomerge`), so GitHub merges a Renovate PR as soon as the required checks pass. Renovate CE 15.13.0 does not act on check webhooks, so without this a green PR would wait for the hourly job. Renovate CE starts a job on a push to `main` only when the push changes a Renovate config file, so `.github/workflows/renovate-kick.yml` runs on every push to `main` on the in-cluster runner and asks the Jobs API (`/api/v1/repos/SpyrosPsarras%2Fepaflix/-/jobs/run`, cluster-internal, Actions secret `RENOVATE_CE_API_SECRET`) for a job. That job rebases the next PRs. The required check `renovate-breaking-change/hold` stays pending on PRs whose release notes flag a breaking change; add label `breaking-reviewed` to release one.
 
 Renovate CE ignores PR and issue events on PRs and issues it did not open itself, so the rebase checkbox on PRs opened by the old PAT only takes effect at the next job.
 

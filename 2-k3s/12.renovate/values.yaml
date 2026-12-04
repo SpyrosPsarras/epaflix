@@ -11,6 +11,8 @@ renovate:
   mendRnvCronJobSchedulerAll: "0 * * * *"
   mendRnvPrometheusMetricsEnabled: true
   mendRnvWorkerExecutionTimeout: 30
+  mendRnvApiEnabled: true
+  mendRnvJobsApiEnabled: true
   extraEnvVars:
     - name: MEND_RNV_WEBHOOK_REQUEST_FOLLOW_UP
       value: "true"
