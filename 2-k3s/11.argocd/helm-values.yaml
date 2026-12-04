@@ -17,6 +17,8 @@ configs:
     admin.enabled: false
     application.resourceTrackingMethod: annotation
     kustomize.buildOptions: --enable-helm --enable-alpha-plugins --enable-exec
+    timeout.reconciliation: 30s
+    timeout.reconciliation.jitter: 10s
     resource.exclusions: |
       - apiGroups:
           - ""
