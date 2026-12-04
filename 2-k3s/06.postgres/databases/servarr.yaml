@@ -268,3 +268,6 @@ spec:
   owner: postgres
   ensure: present
   databaseReclaimPolicy: retain
+  schemas:
+    - name: public
+      owner: lingarr
