@@ -10,6 +10,7 @@ export TZ=UTC
 day() { echo $(( $1 * 86400 + 4 * 3600 + 1800 )); }
 
 source "$dir/pve-auto-update.sh"
+eval "real_$(declare -f guest_exec)"
 
 status_ok='[{"type":"cluster","name":"e-pavli","quorate":1},
  {"type":"node","name":"shypowder","online":1},{"type":"node","name":"takaros","online":1},
@@ -31,7 +32,7 @@ reset() {
     STATUS=$status_ok RES=$res_ok TASKS='[]' NODES_OUT=$nodes_ok
     SIM_OUT=$'Inst pve-manager [9.2.25] (9.3.1 Proxmox:trixie)\nConf pve-manager'
     APT_RC=0 DRAIN_FAIL='' SILENCE_RC=0 NOT_READY_UNTIL=0 TRUENAS_UP_AFTER=0
-    ONBOOT_STOPPED='' REBOOT_RC=0 UNCORDON_FAIL='' TASKS_FAIL_NODE='' SIM_RC=0 SIM_BIG=0 APT_SECS=0
+    ONBOOT_STOPPED='' REBOOT_RC=0 UNCORDON_FAIL='' PRIMARY_MOVED_AT=0 TASKS_FAIL_NODE='' SIM_RC=0 SIM_BIG=0 APT_SECS=0
     CONFIG_FAIL='' CONFIG_BAD='' BACKUP_AFTER_APT=0 FAIL_DURING_STATUS=0 TASKS_OBJ=0
     BACKUP_ON_SILENCE=0 CLEAR_ON_NAP=0 BREAK_SILENCE_FILE=0 EXPIRE_FAIL='' LOCK_STRAY=0 CORDON_FAIL=''
 }
@@ -60,6 +61,10 @@ guest_exec() {
     case "$*" in
         *'get nodes'*)
             if (( NOW < NOT_READY_UNTIL )); then sed 's/True$/False/' <<<"$NODES_OUT"; else echo "$NODES_OUT"; fi ;;
+        *'get pods -A -l cnpg.io/instanceRole=primary'*)
+            if (( NOW < PRIMARY_MOVED_AT )); then echo "postgres-cluster-11 k3s-worker-64 True"
+            else echo "postgres-cluster-11 k3s-worker-63 True"; fi ;;
+        *'get clusters.postgresql.cnpg.io'*) echo "Cluster in healthy state" ;;
         *' drain '*)
             [[ -f $STATE/pending-$NODE ]] || return 7
             [[ -z $DRAIN_FAIL || " $* " != *" $DRAIN_FAIL "* ]] ;;
@@ -164,6 +169,17 @@ called 'notify failed' || fail "drain_partial: must report"
 called 'apt_run upgrade' && fail "drain_partial: must not upgrade"
 called 'do_reboot' && fail "drain_partial: must not reboot"
 
+reset; PRIMARY_MOVED_AT=$(( NOW + 300 ))
+run_main run || fail "primary_moves: must exit 0: $(cat "$work/out")"
+(( $(grep -c 'cnpg.io/instanceRole=primary' "$work/calls") > 1 )) || fail "primary_moves: must wait for the primary to leave this node"
+[[ $(grep -n ' drain ' "$work/calls" | head -1 | cut -d: -f1) -gt $(grep -n 'cnpg.io/instanceRole=primary' "$work/calls" | tail -1 | cut -d: -f1) ]] \
+    || fail "primary_moves: drains must start after the primary moved"
+
+reset; PRIMARY_MOVED_AT=$(( NOW + 700 ))
+run_main run && fail "primary_stuck: a primary still on this node after 10 minutes must fail"
+called ' drain ' && fail "primary_stuck: must not drain"
+called 'uncordon k3s-worker-64' || fail "primary_stuck: must uncordon"
+
 reset; CORDON_FAIL=k3s-worker-66
 run_main run && fail "cordon_fails: must exit non-zero"
 called ' drain ' && fail "cordon_fails: must not drain"
@@ -183,7 +199,8 @@ reset
 run_main run || fail "happy_path: must exit 0: $(cat "$work/out")"
 grep -Eq 'guest_exec (patroklos 1052|takaros 1051) k3s kubectl' "$work/calls" || fail "happy_path: kubectl must run on a master on another node"
 called 'guest_exec shypowder' && fail "happy_path: kubectl must not run on this node"
-called "silence add alertname=~.+ alertname!=Watchdog --duration=75m --author=pve-auto-update --comment=shypowder nightly update" || fail "happy_path: wrong silence"
+called "silence add alertname=~.+ alertname!=Watchdog --duration=3h --author=pve-auto-update --comment=shypowder nightly update" || fail "happy_path: the first silence must cover the whole pre-reboot window"
+called "silence add alertname=~.+ alertname!=Watchdog --duration=75m --author=pve-auto-update --comment=shypowder nightly update, reboot" || fail "happy_path: the reboot silence"
 [[ $(cat "$STATE/silence-shypowder") == silence-2 ]] || fail "happy_path: the renewed silence ID must be saved"
 called 'silence expire silence-1' || fail "happy_path: the first silence must be replaced before the reboot"
 [[ -d $STATE/lock ]] || fail "happy_path: the lock must be held through the reboot"
@@ -365,5 +382,21 @@ called 'uncordon k3s-worker-64' || fail "truenas_slow: must uncordon"
 reset; NODE=patroklos; pending "$NOW"; TRUENAS_UP_AFTER=300
 run_main after-boot || fail "truenas_ok: 300 s must succeed: $(cat "$work/out")"
 grep -q 'TrueNAS iSCSI answered 30[0-4] s' "$work/out" || fail "truenas_ok: must log the seconds: $(cat "$work/out")"
+
+# ---- guest_exec polling ----
+POLLS=0 EXIT_AFTER=0
+pvesh() {
+    case $1 in
+        create) echo '{"pid":7}' ;;
+        get) POLLS=$((POLLS + 1))
+            if (( NOW - START >= EXIT_AFTER )); then echo '{"exited":1,"exitcode":0,"out-data":"ok"}'; else echo '{"exited":0}'; fi ;;
+    esac
+}
+NOW=1000 START=1000 EXIT_AFTER=1000
+out=$(GUEST_TIMEOUT=1200 real_guest_exec takaros 1051 k3s kubectl drain x) || fail "guest_slow: a command that ends after 1000 s within a 1200 s deadline must succeed"
+NOW=1000 START=1000 EXIT_AFTER=1000
+real_guest_exec takaros 1051 k3s kubectl get nodes >/dev/null; rc=$?
+[[ $rc == 124 ]] || fail "guest_deadline: the default deadline must stop polling before 1000 s (rc $rc)"
+unset -f pvesh
 
 echo "pve-auto-update.test.sh: ok"
