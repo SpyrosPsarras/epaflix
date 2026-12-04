@@ -74,7 +74,7 @@ spec:
               mountPath: /runtime-state
       containers:
         - name: t3
-          image: ghcr.io/spyrospsarras/t3-runtime:inputs-bda5bef7ff8d2f6755593a9f0f09f57a
+          image: ghcr.io/spyrospsarras/t3-runtime:inputs-329821fceda6e4ef54f2c09bdd8a8cfd
           imagePullPolicy: Always
           command:
             - bash

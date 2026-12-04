@@ -3,7 +3,7 @@
   "private": true,
   "description": "T3 pod CLI pins; Renovate maintains the package and lock together.",
   "dependencies": {
-    "@anthropic-ai/claude-code": "2.1.332",
+    "@anthropic-ai/claude-code": "2.1.333",
     "@bitwarden/cli": "2026.8.0",
     "@dietrichgebert/ponytail": "5.3.3",
     "@earendil-works/pi-coding-agent": "1.7.0",
@@ -16,6 +16,6 @@
     "pi-cliproxyapi-provider": "0.16.29",
     "pi-t3code-sticky-prefix": "0.1.2",
     "superpowers": "github:obra/superpowers#v7.0.2",
-    "t3": "0.1.14-nightly.20261203.5664"
+    "t3": "0.1.14-nightly.20261203.5677"
   }
 }
