@@ -158,6 +158,50 @@ class HaTests(unittest.TestCase):
         self.assertFalse(one.leader)
         self.assertFalse(ha.READY.exists())
 
+    def test_renewal_deadline_counts_from_before_the_lease_call(self):
+        one = self.elector("pod-a")
+        slow = self.kube.get_lease
+
+        def delayed():
+            self.clock.now += 5
+            return slow()
+        self.kube.get_lease = delayed
+        started = self.clock.now
+        one.tick()
+        self.assertEqual(one.last_renew, started)
+
+    def test_renewal_keeps_ready_fresh(self):
+        one = self.elector("pod-a")
+        one.tick()
+        one.restore()
+        os.utime(ha.READY, (0, 0))
+        one.tick()
+        self.assertGreater(ha.READY.stat().st_mtime, time.time() - 5)
+
+    def test_holder_with_a_dead_proxy_leaves_the_lease_to_the_standby(self):
+        one, two = self.elector("pod-a"), self.elector("pod-b")
+        one.tick()
+        one.restore()
+        with patch.object(ha, "port_open", lambda port: False):
+            for _ in range(ha.UNHEALTHY_SECONDS // ha.RETRY + 2):
+                self.clock.now += ha.RETRY
+                one.tick()
+        self.assertFalse(one.leader)
+        self.assertFalse(ha.READY.exists())
+        for _ in range(ha.LEASE_SECONDS // ha.RETRY + 1):
+            self.clock.now += ha.RETRY
+            one.tick()
+            two.tick()
+        self.assertTrue(two.leader)
+        self.assertFalse(one.leader)
+
+    def test_stepping_down_drops_a_pending_label_cleanup(self):
+        one = self.elector("pod-a")
+        one.tick()
+        one.previous = "pod-b"
+        one.step_down("test")
+        self.assertIsNone(one.previous)
+
     def test_losing_a_renewal_race_steps_down_at_once(self):
         one = self.elector("pod-a")
         one.tick()
@@ -251,6 +295,10 @@ class RunScriptTests(unittest.TestCase):
                 (root / "ha" / "ready").unlink()
                 self.assertTrue(self.wait_for(lambda: not (root / "ha" / "running").exists(), 5))
                 self.assertFalse(marker.exists())
+                (root / "ha" / "ready").touch()
+                self.assertTrue(self.wait_for(marker.exists, 3))
+                os.utime(root / "ha" / "ready", (time.time() - 30, time.time() - 30))
+                self.assertTrue(self.wait_for(lambda: not marker.exists(), 5))
                 (root / "ha" / "ready").touch()
                 self.assertTrue(self.wait_for(marker.exists, 3))
                 script.send_signal(signal.SIGTERM)

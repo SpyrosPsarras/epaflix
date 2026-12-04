@@ -8,7 +8,11 @@ image and plugins in place and takes over when the holder stops renewing.
 
 Timing follows client-go leader election. The holder renews every RETRY seconds.
 If it cannot renew for RENEW_DEADLINE seconds it removes READY, and
-cliproxy-run.sh stops the proxy within 4 seconds. A standby takes the lease only
+cliproxy-run.sh stops the proxy within 4 seconds. Each renewal also touches
+READY, and cliproxy-run.sh stops the proxy on its own when READY is older than
+RENEW_DEADLINE, so a dead or stuck sidecar cannot keep it running. A holder
+whose proxy has not answered on port 8317 for UNHEALTHY_SECONDS stops renewing
+for two lease periods so the standby can take over. A standby takes the lease only
 after it has seen the same lease record unchanged for LEASE_SECONDS on its own
 clock, so clock skew between nodes does not matter and the old proxy is down
 before a new one starts.
@@ -35,19 +39,20 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
-LEASE_SECONDS = int(os.environ.get("LEASE_SECONDS", "20"))
-RENEW_DEADLINE = int(os.environ.get("RENEW_DEADLINE", "10"))
-RETRY = int(os.environ.get("RETRY", "2"))
-SYNC = int(os.environ.get("SYNC_SECONDS", "5"))
-HA_DIR = Path(os.environ.get("HA_DIR", "/ha"))
+LEASE_SECONDS = 20
+RENEW_DEADLINE = 10
+RETRY = 2
+SYNC = 5
+UNHEALTHY_SECONDS = 60
+HA_DIR = Path("/ha")
 READY = HA_DIR / "ready"
 RUNNING = HA_DIR / "running"
-STATE_ROOT = Path(os.environ.get("STATE_ROOT", "/plugins"))
+STATE_ROOT = Path("/plugins")
 STATE_DIRS = tuple(d for d in os.environ.get("STATE_DIRS", "").split(",") if d)
 STATE_TABLE = "cliproxy_plugin_state"
 SKIP_SUFFIXES = (".tmp", ".lock")
 ROLE_LABEL = "cliproxy-role"
-PROXY_PORT = int(os.environ.get("PROXY_PORT", "8317"))
+PROXY_PORT = 8317
 SA = Path("/var/run/secrets/kubernetes.io/serviceaccount")
 API = "https://kubernetes.default.svc"
 
@@ -233,6 +238,9 @@ class Elector:
         self.last_sync = 0.0
         self.role = None
         self.previous = None
+        self.down_since = None
+        self.paused_until = 0.0
+        self.threads = []
         self.stopping = threading.Event()
 
     def step_down(self, reason):
@@ -241,6 +249,8 @@ class Elector:
                 log(f"stepping down: {reason}")
             self.leader = False
             self.restored = False
+            self.previous = None
+            self.down_since = None
             READY.unlink(missing_ok=True)
 
     def try_lease(self):
@@ -262,6 +272,10 @@ class Elector:
         return True
 
     def tick(self):
+        if time.monotonic() < self.paused_until:
+            self.update_role(False)
+            return
+        sent = time.monotonic()
         try:
             held = self.try_lease()
         except Conflict:
@@ -273,12 +287,22 @@ class Elector:
             with self.lock:
                 if not self.leader:
                     log("acquired the lease")
-                self.leader, self.last_renew = True, time.monotonic()
+                self.leader, self.last_renew = True, sent
+                if self.restored:
+                    os.utime(READY)
         elif held is False:
             self.step_down("another pod holds the lease")
         if self.previous:
             self.clear_previous()
-        self.update_role(self.leader and self.restored and port_open(PROXY_PORT))
+        serving = self.leader and self.restored and port_open(PROXY_PORT)
+        if self.leader and self.restored and not serving:
+            self.down_since = self.down_since or time.monotonic()
+            if time.monotonic() - self.down_since > UNHEALTHY_SECONDS:
+                self.step_down(f"port {PROXY_PORT} closed for {UNHEALTHY_SECONDS}s, leaving the lease to the standby")
+                self.paused_until = time.monotonic() + 2 * LEASE_SECONDS
+        else:
+            self.down_since = None
+        self.update_role(serving)
 
     def watchdog(self):
         while not self.stopping.wait(0.5):
@@ -344,6 +368,8 @@ class Elector:
     def shutdown(self):
         """Runs after the proxy container has stopped (native sidecar order)."""
         self.stopping.set()
+        for thread in self.threads:
+            thread.join()
         self.update_role(False)
         if self.restored and self.leader:
             self.sync()
@@ -370,8 +396,9 @@ def main():
     elector.update_role(False)
     signal.signal(signal.SIGTERM, lambda *_: elector.stopping.set())
     signal.signal(signal.SIGINT, lambda *_: elector.stopping.set())
-    for target in (elector.watchdog, elector.worker):
-        threading.Thread(target=target, daemon=True).start()
+    elector.threads = [threading.Thread(target=target, daemon=True) for target in (elector.watchdog, elector.worker)]
+    for thread in elector.threads:
+        thread.start()
     while not elector.stopping.is_set():
         elector.tick()
         elector.stopping.wait(RETRY)
