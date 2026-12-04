@@ -810,7 +810,7 @@ class VaultTests(unittest.TestCase):
         client = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(client)
         client.ADDRESS = f'http://127.0.0.1:{self.server.server_port}'
-        client.CACHE_WAIT_SECONDS = 0.05
+        client.CACHE_WAIT_SECONDS = 1.0
         client.CACHE_POLL_SECONDS = 0.01
         self.read_error = (400, 'Not found.')
         with self.assertRaises(client.Refused):
