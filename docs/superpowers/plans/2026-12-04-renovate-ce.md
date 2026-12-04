@@ -84,7 +84,7 @@
 **Files:**
 - Create: `~/handoffs/renovate-ce-github-app.sh` (not committed), `2-k3s/12.renovate/renovate-ce.enc.yaml`, `2-k3s/12.renovate/README.md`
 
-- [ ] **Step 1:** Read `2-k3s/13.t3code/env/vault-writes.md`. Create vault item `renovate-ce-github-app` with a generated webhook secret field and the license key from Mend's docs, inside one `vault create` command that never prints them.
+- [ ] **Step 1:** Read `2-k3s/13.t3code/env/vault-writes.md`. Create the App's homelab vault item with a generated webhook secret field and the license key from Mend's docs, inside one `vault create` command that never prints them.
 - [ ] **Step 2:** Load the `wizard` skill and write the handoff wizard: create the App on the personal account (name not "Renovate"; permissions and events exactly as the spec lists; webhook URL `https://renovate.epaflix.com/webhook`; secret from the vault item), install it on `SpyrosPsarras/epaflix` only, attach the App ID and the private key `.pem` to the vault item, add the App to the `owner-only` ruleset as "Always allow".
 - [ ] **Step 3:** After Spyros runs it: check with `gh api repos/SpyrosPsarras/epaflix/rulesets/16705934 --jq .bypass_actors` that an `Integration` actor is present.
 - [ ] **Step 4:** Build `renovate-ce.enc.yaml` inside `vault run ... -- sh -c '...'`: write the Secret with the four chart keys and `sops -e -i` it (the age recipient in `.sops.yaml` is public). Check with `./.github/hooks/check-sops-encrypted.sh` and `rg -c 'ENC\[' 2-k3s/12.renovate/renovate-ce.enc.yaml` (4).
