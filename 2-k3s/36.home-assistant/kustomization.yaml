@@ -29,7 +29,7 @@ images:
   - name: ghcr.io/stakater/reloader
     newTag: v1.4.25@sha256:db8b1818f5da373ab85c05b30220fcae80a9ac0532052e6d68a6a5999111f18f
   - name: ghcr.io/esphome/esphome
-    newTag: 2026.10.2@sha256:4a918585150e95e7675be84a347384ff308fde1bd32d0e4472666e1252cc0e8f
+    newTag: 2026.11.2@sha256:1898bdecfa289519a5a345178f33a10b9d90fee0600d85349660733098bd1e70
   - name: ghcr.io/python-roborock/local_roborock_server
     newTag: 1.2.1@sha256:0f3d0dd05f14315273df5622d43008b2665c24b2fed79277822d4c9184eab158
   - name: eclipse-mosquitto
