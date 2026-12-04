@@ -22,7 +22,7 @@ resources:
 
 images:
   - name: docker.io/utkuozdemir/nvidia_gpu_exporter
-    newTag: 1.18.0-nvml
+    newTag: 1.19.0-nvml
 
 generators:
   - secrets/ksops-generator.yaml
