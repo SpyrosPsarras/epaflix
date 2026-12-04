@@ -84,6 +84,7 @@ jobs:
           python3 2-k3s/08.servarr/tdarr/seed.test.py -v
           python3 2-k3s/35.discord/tools/manifests.test.py -v
           python3 2-k3s/36.home-assistant/tools/manifests.test.py -v
+          python3 2-k3s/12.renovate/tools/manifests.test.py -v
           python3 3-devices/esphome/tools/devices.test.py -v
           node --test 2-k3s/35.discord/windmill/gh-token.test.mjs
           ./.github/hooks/test-run-parallel.sh
@@ -291,7 +292,6 @@ jobs:
             2-k3s/04.coredns
             2-k3s/06.postgres/operator-kustomization
             2-k3s/11.argocd/apps
-            2-k3s/12.renovate
             2-k3s/13.t3code-homelab
             2-k3s/13.t3code-homelab/rbac
             2-k3s/13.t3code/manager-access

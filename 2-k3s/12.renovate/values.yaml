@@ -1,0 +1,55 @@
+fullnameOverride: renovate
+
+image:
+  useFull: false
+
+renovate:
+  existingSecret: renovate-ce
+  mendRnvAcceptTos: "y"
+  mendRnvPlatform: github
+  mendRnvAutoDiscoverFilter: SpyrosPsarras/epaflix
+  mendRnvCronJobSchedulerAll: "0 * * * *"
+  mendRnvPrometheusMetricsEnabled: true
+  mendRnvWorkerExecutionTimeout: 30
+  extraEnvVars:
+    - name: MEND_RNV_WEBHOOK_REQUEST_FOLLOW_UP
+      value: "true"
+  config: |
+    module.exports = {
+      "gitAuthor": "Renovate Bot <renovate@epaflix.com>",
+      "platformCommit": "disabled",
+      "ignorePrAuthor": true,
+      "onboarding": false,
+      "requireConfig": "required",
+      "repositoryCache": "enabled",
+      "persistRepoData": true,
+      "allowedCommands": [
+        "^bash 2-k3s/13\\.t3code/env/tools/sync-lock\\.sh$",
+        "^bash 2-k3s/13\\.t3code/env/tools/sync-runtime-image\\.sh$",
+        "^bash 2-k3s/13\\.t3code/one/tools/sync-shared\\.sh$",
+        "^bash images/openclaw-discord/sync-lock\\.sh$",
+        "^bash images/llama-prism/sync-checksum\\.sh$"
+      ]
+    };
+
+cachePersistence:
+  enabled: true
+  storageClass: truenas-iscsi
+  size: 10Gi
+
+podSecurityContext:
+  fsGroup: 12021
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 4Gi
+
+extraVolumes:
+  - name: tmp
+    emptyDir:
+      medium: Memory
+
+extraVolumeMounts:
+  - name: tmp
+    mountPath: /tmp

@@ -197,7 +197,7 @@ data:
           - alert: RenovateDashboardWriteFailed
             expr: |
               sum (
-                count_over_time({namespace="renovate", container="renovate"} |= "Could not ensure issue" [10m])
+                count_over_time({namespace="renovate", container="mend-renovate-ce"} |= "Could not ensure issue" [10m])
               ) > 0
             for: 0m
             labels:
@@ -207,11 +207,10 @@ data:
               summary: "Renovate cannot write the Dependency Dashboard"
               description: >-
                 Renovate logged `Could not ensure issue` in the last 10m: a
-                GitHub issue write was refused (token scope or API refusal).
-                The dashboard (#31) is now silently stale while runs still
-                report success. Check the fine-grained PAT's Issues
-                permission (#335/#957) and the failing run's log in
-                namespace renovate:
+                GitHub issue write was refused (App permission or API refusal).
+                The Dependency Dashboard is now silently stale while jobs still
+                report success. Check the Renovate GitHub App's Issues write
+                permission and the failing job's log in namespace renovate:
                 {namespace="renovate"} |= "Could not ensure issue"
 
       # Discord agents and the Windmill deploy (2-k3s/35.discord, 34.windmill).

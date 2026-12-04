@@ -163,16 +163,16 @@
     },
     {
       "description": "Lingarr build SDK: majors must never be bumped by Renovate (#1372). The dotnet/sdk tag in images/lingarr/Dockerfile has to satisfy upstream Lingarr's own global.json, cloned in-container at UPSTREAM_COMMIT (currently 10.0.0, rollForward latestMinor) - an SDK 11 image fails dotnet restore with exit 155, as PR #1372's build run showed. Our repo holds no global.json, so the dotnet-sdk manager cannot own this either. Minors stay enabled and valid: rollForward latestMinor accepts any 10.x. Lift this rule only in the same change that moves UPSTREAM_COMMIT to a .NET 11 source, and pick the matching SDK tag by reading upstream's global.json at the new commit.",
-      "matchManagers": ["docker"],
+      "matchManagers": ["dockerfile"],
       "matchPackageNames": ["mcr.microsoft.com/dotnet/sdk"],
       "matchFileNames": ["images/lingarr/Dockerfile"],
       "matchUpdateTypes": ["major"],
       "enabled": false
     },
     {
-      "description": "Update the self-hosted Renovate image weekly. Disable changelog fetching because the #595 in-window hang was inferred to come from fetching release notes across thousands of releases. Re-enabled together with the hand upgrade from 43.33.2 to 44.188.2 on 2026-10-27.",
+      "description": "Update the Renovate CE chart, which pins its image, weekly. Changelog fetching stays off because the #595 in-window hang was inferred to come from fetching release notes across thousands of releases.",
       "matchManagers": ["kustomize"],
-      "matchPackageNames": ["ghcr.io/renovatebot/renovate"],
+      "matchPackageNames": ["mend-renovate-ce"],
       "schedule": ["after 2am and before 6am on monday"],
       "fetchChangeLogs": "off"
     },

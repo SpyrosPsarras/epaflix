@@ -3556,3 +3556,70 @@ tests:
       - eval_time: 8m
         alertname: CLIProxyNoActivePod
         exp_alerts: []
+  - name: Renovate unavailable deployment fires after 10 minutes
+    interval: 1m
+    input_series:
+      - series: 'kube_deployment_status_replicas_available{namespace="renovate",deployment="renovate"}'
+        values: '0x20'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: RenovateUnavailable
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: RenovateUnavailable
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: renovate
+            exp_annotations:
+              summary: Renovate is unavailable
+              description: "Renovate CE has no available replica or its Deployment is absent, so updates, rebases and automerges stop. Check the pod log and the renovate-cache PVC in namespace renovate."
+  - name: Renovate missing deployment fires after 10 minutes
+    interval: 1m
+    input_series: []
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: RenovateUnavailable
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: renovate
+            exp_annotations:
+              summary: Renovate is unavailable
+              description: "Renovate CE has no available replica or its Deployment is absent, so updates, rebases and automerges stop. Check the pod log and the renovate-cache PVC in namespace renovate."
+  - name: Renovate available stays silent
+    interval: 1m
+    input_series:
+      - series: 'kube_deployment_status_replicas_available{namespace="renovate",deployment="renovate"}'
+        values: '1x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: RenovateUnavailable
+        exp_alerts: []
+  - name: Renovate queue wait over 30 minutes fires after 5 minutes
+    interval: 1m
+    input_series:
+      - series: 'mend_renovate_queue_max_wait{type="requested"}'
+        values: '1801+60x20'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: RenovateQueueStuck
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: RenovateQueueStuck
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: renovate
+            exp_annotations:
+              summary: Renovate jobs are stuck in the queue
+              description: "A Renovate job has waited more than 30 minutes, so the worker is hung or failing. Check the pod log in namespace renovate and restart the Deployment if a job hangs."
+  - name: Renovate short queue wait stays silent
+    interval: 1m
+    input_series:
+      - series: 'mend_renovate_queue_max_wait{type="requested"}'
+        values: '600x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: RenovateQueueStuck
+        exp_alerts: []

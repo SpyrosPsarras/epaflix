@@ -1,0 +1,124 @@
+#!/usr/bin/env python3
+import json
+import unittest
+from pathlib import Path
+
+import yaml
+
+RENOVATE = Path(__file__).resolve().parents[1]
+
+ALLOWED_COMMANDS = [
+    r"^bash 2-k3s/13\.t3code/env/tools/sync-lock\.sh$",
+    r"^bash 2-k3s/13\.t3code/env/tools/sync-runtime-image\.sh$",
+    r"^bash 2-k3s/13\.t3code/one/tools/sync-shared\.sh$",
+    r"^bash images/openclaw-discord/sync-lock\.sh$",
+    r"^bash images/llama-prism/sync-checksum\.sh$",
+]
+
+
+def documents(name):
+    return [doc for doc in yaml.safe_load_all((RENOVATE / name).read_text()) if doc]
+
+
+def only(name):
+    [doc] = documents(name)
+    return doc
+
+
+class ManifestTests(unittest.TestCase):
+    def setUp(self):
+        self.values = only("values.yaml")
+
+    def test_chart(self):
+        kustomization = only("kustomization.yaml")
+        [chart] = kustomization["helmCharts"]
+        self.assertEqual({k: v for k, v in chart.items() if k != "version"}, {
+            "name": "mend-renovate-ce",
+            "repo": "https://mend.github.io/renovate-ce-ee",
+            "releaseName": "renovate",
+            "namespace": "renovate",
+            "valuesFile": "values.yaml",
+        })
+        self.assertEqual(kustomization["generators"], ["ksops-generator.yaml"])
+        self.assertEqual(only("ksops-generator.yaml")["files"], ["renovate-ce.enc.yaml"])
+        for gone in ("cronjob.yaml", "secret-app.yaml"):
+            self.assertNotIn(gone, kustomization["resources"])
+            self.assertFalse((RENOVATE / gone).exists())
+
+    def test_values(self):
+        renovate = self.values["renovate"]
+        self.assertEqual(self.values["fullnameOverride"], "renovate")
+        self.assertEqual(renovate["existingSecret"], "renovate-ce")
+        self.assertEqual(renovate["mendRnvAcceptTos"], "y")
+        self.assertEqual(renovate["mendRnvPlatform"], "github")
+        self.assertEqual(renovate["mendRnvAutoDiscoverFilter"], "SpyrosPsarras/epaflix")
+        self.assertEqual(renovate["mendRnvCronJobSchedulerAll"], "0 * * * *")
+        self.assertIs(renovate["mendRnvPrometheusMetricsEnabled"], True)
+        self.assertEqual(renovate["mendRnvWorkerExecutionTimeout"], 30)
+        self.assertIn({"name": "MEND_RNV_WEBHOOK_REQUEST_FOLLOW_UP", "value": "true"}, renovate["extraEnvVars"])
+        cache = self.values["cachePersistence"]
+        self.assertEqual((cache["enabled"], cache["storageClass"]), (True, "truenas-iscsi"))
+
+    def test_secret_has_every_key_encrypted(self):
+        secret = only("renovate-ce.enc.yaml")
+        self.assertEqual((secret["kind"], secret["metadata"]["name"]), ("Secret", "renovate-ce"))
+        self.assertEqual(set(secret["stringData"]), {"mendRnvLicenseKey", "mendRnvGithubAppId", "mendRnvGithubAppKey", "mendRnvWebhookSecret"})
+        for value in secret["stringData"].values():
+            self.assertTrue(value.startswith("ENC["))
+
+    def test_scratch_in_ram(self):
+        volumes = {v["name"]: v for v in self.values["extraVolumes"]}
+        mount = next(m for m in self.values["extraVolumeMounts"] if m["mountPath"] == "/tmp")
+        self.assertEqual(volumes[mount["name"]]["emptyDir"]["medium"], "Memory")
+
+    def test_global_config(self):
+        source = self.values["renovate"]["config"].strip()
+        self.assertTrue(source.startswith("module.exports = ") and source.endswith(";"))
+        config = json.loads(source.removeprefix("module.exports = ").removesuffix(";"))
+        self.assertEqual(config, {
+            "gitAuthor": "Renovate Bot <renovate@epaflix.com>",
+            "platformCommit": "disabled",
+            "ignorePrAuthor": True,
+            "onboarding": False,
+            "requireConfig": "required",
+            "repositoryCache": "enabled",
+            "persistRepoData": True,
+            "allowedCommands": ALLOWED_COMMANDS,
+        })
+
+    def test_webhook_route(self):
+        route = only("ingressroute.yaml")
+        self.assertEqual(route["kind"], "IngressRoute")
+        self.assertEqual(route["spec"]["entryPoints"], ["websecure"])
+        [rule] = route["spec"]["routes"]
+        self.assertEqual(rule["match"], "Host(`renovate.epaflix.com`) && Path(`/webhook`)")
+        self.assertEqual([m["name"] for m in rule["middlewares"]], ["security-headers"])
+        self.assertEqual(rule["services"], [{"name": "renovate", "port": 80}])
+
+    def test_network_policy(self):
+        policy = only("network-policy.yaml")
+        self.assertEqual(policy["spec"]["podSelector"], {"matchLabels": {"app.kubernetes.io/name": "mend-renovate-ce"}})
+        self.assertEqual(policy["spec"]["policyTypes"], ["Ingress"])
+        self.assertEqual(policy["spec"]["ingress"], [{
+            "from": [
+                {
+                    "namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "traefik-system"}},
+                    "podSelector": {"matchLabels": {"app.kubernetes.io/name": "traefik"}},
+                },
+                {
+                    "namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "observability"}},
+                    "podSelector": {"matchLabels": {"app.kubernetes.io/name": "prometheus"}},
+                },
+            ],
+            "ports": [{"port": 8080, "protocol": "TCP"}],
+        }])
+
+    def test_service_monitor(self):
+        monitor = only("servicemonitor.yaml")
+        self.assertEqual(monitor["metadata"]["labels"]["release"], "kube-prometheus-stack")
+        self.assertEqual(monitor["spec"]["selector"], {"matchLabels": {"app.kubernetes.io/name": "mend-renovate-ce"}})
+        self.assertEqual([(e["port"], e["path"]) for e in monitor["spec"]["endpoints"]], [("http", "/metrics")])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,9 +1,20 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: renovate
+
 resources:
   - namespace.yaml
-  - cronjob.yaml
-images:
-  - name: ghcr.io/renovatebot/renovate
-    newTag: 44.199.2
+  - ingressroute.yaml
+  - network-policy.yaml
+  - servicemonitor.yaml
+
+helmCharts:
+  - name: mend-renovate-ce
+    repo: https://mend.github.io/renovate-ce-ee
+    version: "15.13.0"
+    releaseName: renovate
+    namespace: renovate
+    valuesFile: values.yaml
+
+generators:
+  - ksops-generator.yaml

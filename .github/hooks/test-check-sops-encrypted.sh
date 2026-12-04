@@ -99,7 +99,6 @@ plaintext_templates=(
   "2-k3s/07.authentik-deployment/secret-app.yaml"
   "2-k3s/08.servarr/seerr/authentik-oidc-secret.yaml"
   "2-k3s/11.argocd/oidc-secret.yaml"
-  "2-k3s/12.renovate/secret-app.yaml"
 )
 
 git -C "$tmp" init -q
