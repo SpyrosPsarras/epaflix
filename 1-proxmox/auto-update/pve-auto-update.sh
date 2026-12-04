@@ -186,7 +186,7 @@ run() {
 
     VMS=$(local_k3s | paste -sd ' ')
     echo "$(now) $VMS" >"$STATE/pending-$NODE" || skip "cannot write $STATE/pending-$NODE"
-    SILENCE_ID=$(kubectl_remote "${AM[@]}" silence add 'alertname=~.+' 'alertname!=Watchdog' --duration=3h \
+    SILENCE_ID=$(kubectl_remote "${AM[@]}" silence add 'alertname=~.+' 'alertname!=Watchdog' --duration=5h \
         --author=pve-auto-update "--comment=$NODE nightly update")
     [[ -n $SILENCE_ID ]] || { rm -f "$STATE/pending-$NODE"; skip "could not add the Alertmanager silence"; }
     echo "$SILENCE_ID" >"$STATE/silence-$NODE" || abort "cannot write $STATE/silence-$NODE"

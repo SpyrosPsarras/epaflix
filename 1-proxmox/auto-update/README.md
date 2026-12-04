@@ -7,7 +7,7 @@ Every night at 04:30 one Proxmox node installs all updates and reboots. The orde
 1. It skips, and mails root, when an earlier run failed, the cluster is not quorate or a node is offline, no k3s master runs on another node, or a k3s node is not Ready or is cordoned.
 2. It reads each node's active vzdump tasks, waits while a backup runs, and skips if one still runs at 06:00 or a node's task list cannot be read. Backups run at 21:00 and 22:00, so this should not happen.
 3. With nothing to upgrade it stops quietly.
-4. It adds a 3-hour Alertmanager silence for every alert except `Watchdog`, covering the drains, the upgrade and any backup wait, so the maintenance does not ping Discord.
+4. It adds a 5-hour Alertmanager silence, the length of the service timeout, for every alert except `Watchdog`, covering the drains, the upgrade and any backup wait, so the maintenance does not ping Discord.
 5. It cordons all of this node's k3s VMs and waits up to 10 minutes until every CNPG cluster is healthy with its primary Ready on another node; CNPG moves a primary off a cordoned node by itself. Then it drains the VMs one by one with kured's settings and a 15-minute timeout per VM. kubectl runs inside a k3s master VM on another node through the QEMU guest agent, so the node needs no kubeconfig.
 6. It runs `apt-get dist-upgrade`, keeping existing config files. It waits up to 90 minutes for any backup that started meanwhile, renews the silence and reboots.
 

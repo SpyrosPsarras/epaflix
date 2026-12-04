@@ -199,7 +199,7 @@ reset
 run_main run || fail "happy_path: must exit 0: $(cat "$work/out")"
 grep -Eq 'guest_exec (patroklos 1052|takaros 1051) k3s kubectl' "$work/calls" || fail "happy_path: kubectl must run on a master on another node"
 called 'guest_exec shypowder' && fail "happy_path: kubectl must not run on this node"
-called "silence add alertname=~.+ alertname!=Watchdog --duration=3h --author=pve-auto-update --comment=shypowder nightly update" || fail "happy_path: the first silence must cover the whole pre-reboot window"
+called "silence add alertname=~.+ alertname!=Watchdog --duration=5h --author=pve-auto-update --comment=shypowder nightly update" || fail "happy_path: the first silence must cover the whole pre-reboot window"
 called "silence add alertname=~.+ alertname!=Watchdog --duration=75m --author=pve-auto-update --comment=shypowder nightly update, reboot" || fail "happy_path: the reboot silence"
 [[ $(cat "$STATE/silence-shypowder") == silence-2 ]] || fail "happy_path: the renewed silence ID must be saved"
 called 'silence expire silence-1' || fail "happy_path: the first silence must be replaced before the reboot"
