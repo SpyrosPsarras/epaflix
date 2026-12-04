@@ -1281,6 +1281,20 @@ spec:
               merge and sync it (manual-sync apps need the command above). Then remove the annotation in a follow-up PR
               and sync the resource again. Argo still sees the live annotation, so that sync is a replace and drops it.
 
+    - name: cliproxy
+      interval: 60s
+      rules:
+        - alert: CLIProxyNoActivePod
+          expr: |
+            (sum(kube_endpointslice_endpoints{namespace="remote-pi",endpointslice=~"cliproxy-[a-z0-9]{5}",ready="true"}) or vector(0)) < 1
+          for: 2m
+          labels:
+            severity: critical
+            component: remote-pi
+          annotations:
+            summary: "CLIProxyAPI has no active pod"
+            description: "The cliproxy Service has had no ready endpoint for 2 minutes, so every model call through CLIProxyAPI fails. A failover takes about 25 seconds, so this is not one. Check who holds the lease (kubectl -n remote-pi get lease cliproxy-leader) and the logs of the ha container in Loki. Runbook: 2-k3s/17.remote-pi/cliproxy/README.md."
+
     - name: llama-server
       interval: 60s
       rules:

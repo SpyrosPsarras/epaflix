@@ -11,6 +11,7 @@ spec:
   type: ClusterIP
   selector:
     app.kubernetes.io/name: cliproxy
+    cliproxy-role: active
   ports:
     - name: http
       port: 8317

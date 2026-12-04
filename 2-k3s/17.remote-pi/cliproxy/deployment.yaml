@@ -10,7 +10,7 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-wave: "1"
 spec:
-  replicas: 1
+  replicas: 2
   strategy:
     type: Recreate
   selector:
@@ -22,8 +22,17 @@ spec:
         app.kubernetes.io/name: cliproxy
         app.kubernetes.io/component: proxy
     spec:
+      serviceAccountName: cliproxy
       automountServiceAccountToken: false
       enableServiceLinks: false
+      priorityClassName: critical-service
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: kubernetes.io/hostname
+              labelSelector:
+                matchLabels:
+                  app.kubernetes.io/name: cliproxy
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
@@ -43,14 +52,15 @@ spec:
             # TEMP OVERRIDE (model-token-usage): fork build of abix5/pi-cliproxyapi-bridge that registers
             # the usage.handle sink and serves cumulative token counters per model ("models") and per
             # account ("accounts[].tokens") on the contract v2 usage document (consumed by the
-            # dms-cliproxy-quota widget).
+            # dms-cliproxy-quota widget). 0.13.0 saves those counters in plugins/pi-bridge-data, which
+            # the ha sidecar carries across failovers.
             # Revert to abix5/pi-cliproxyapi-bridge once upstream ships the usage sink (tracked in the
             # upstream-release-watch row; drop this comment and restore the # renovate: marker then).
             # Offered upstream as abix5/pi-cliproxyapi-bridge#3.
             # The # renovate: marker is deliberately absent: renovate would "downgrade" the fork to
             # upstream v0.9.1.
-            - "0.12.0"
-            - 2ee7087f759e7b3bab584e790d5b7d21d3235effe45f0ef3fff6e6b41f87bd7e
+            - "0.13.0"
+            - 83e55ea521b274bd296b1d7d365096a55d1a6d0677389f1ecbfd1d17e9ac3916
             - SpyrosPsarras/pi-cliproxyapi-bridge
           securityContext:
             allowPrivilegeEscalation: false
@@ -161,6 +171,44 @@ spec:
               memory: "32Mi"
             limits:
               memory: "128Mi"
+        - name: install-ha-lib
+          image: docker.io/library/python:3.13-alpine
+          command:
+            - python3
+            - -m
+            - pip
+            - install
+            - --no-deps
+            - --require-hashes
+            - "--only-binary=:all:"
+            - --target=/ha-lib
+            - --requirement=/scripts/ha-requirements.txt
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          env:
+            - name: HOME
+              value: /tmp
+            - name: PIP_NO_CACHE_DIR
+              value: "1"
+            - name: PIP_DISABLE_PIP_VERSION_CHECK
+              value: "1"
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+            - name: ha-lib
+              mountPath: /ha-lib
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: "10m"
+              memory: "64Mi"
+            limits:
+              memory: "128Mi"
         - name: transcripts
           restartPolicy: Always
           image: docker.io/library/python:3.13-alpine
@@ -194,9 +242,77 @@ spec:
               memory: "32Mi"
             limits:
               memory: "256Mi"
+        # Last sidecar, so it stops right after the proxy. transcripts ignores SIGTERM
+        # and would hold the lease release until the grace period ends.
+        - name: ha
+          restartPolicy: Always
+          image: docker.io/library/python:3.13-alpine
+          command:
+            - python3
+            - /scripts/ha.py
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          env:
+            - name: PYTHONUNBUFFERED
+              value: "1"
+            - name: PYTHONDONTWRITEBYTECODE
+              value: "1"
+            - name: HOME
+              value: /tmp
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: LEASE_NAME
+              value: cliproxy-leader
+            - name: STATE_DIRS
+              value: kpatdev-quota-router-data,pi-bridge-data
+            - name: PG_HOST
+              value: postgres-rw.postgres-system.svc.cluster.local
+            - name: PG_DATABASE
+              value: cliproxy
+            - name: PG_USER
+              value: cliproxy
+            - name: PG_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: cliproxy-secrets
+                  key: pg-password
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+            - name: ha-lib
+              mountPath: /ha-lib
+              readOnly: true
+            - name: ha
+              mountPath: /ha
+            - name: plugins
+              mountPath: /plugins
+            - name: tmp
+              mountPath: /tmp
+            - name: kube-api
+              mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+              readOnly: true
+          resources:
+            requests:
+              cpu: "10m"
+              memory: "32Mi"
+            limits:
+              memory: "128Mi"
       containers:
         - name: cliproxy
           image: docker.io/eceasy/cli-proxy-api:v7.2.123
+          command:
+            - sh
+            - /scripts/cliproxy-run.sh
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -242,20 +358,10 @@ spec:
               mountPath: /tmp
             - name: plugins
               mountPath: /CLIProxyAPI/plugins
-          readinessProbe:
-            tcpSocket:
-              port: 8317
-            initialDelaySeconds: 5
-            periodSeconds: 10
-            timeoutSeconds: 3
-            failureThreshold: 3
-          livenessProbe:
-            tcpSocket:
-              port: 8317
-            initialDelaySeconds: 30
-            periodSeconds: 30
-            timeoutSeconds: 5
-            failureThreshold: 3
+            - name: scripts
+              mountPath: /scripts
+            - name: ha
+              mountPath: /ha
           resources:
             requests:
               cpu: "25m"
@@ -278,3 +384,20 @@ spec:
           configMap:
             name: cliproxy-scripts
             defaultMode: 0555
+        - name: ha
+          emptyDir:
+            sizeLimit: 1Mi
+        - name: ha-lib
+          emptyDir:
+            sizeLimit: 64Mi
+        - name: kube-api
+          projected:
+            sources:
+              - serviceAccountToken:
+                  path: token
+                  expirationSeconds: 3607
+              - configMap:
+                  name: kube-root-ca.crt
+                  items:
+                    - key: ca.crt
+                      path: ca.crt

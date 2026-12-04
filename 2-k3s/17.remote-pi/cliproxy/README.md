@@ -23,3 +23,29 @@ and the host then skips the `cliproxyapi-copilot` plugin's executor for `copilot
 The plugin's credentials store `github_access_token`, which the built-in executor
 does not read, so Copilot requests fail after the bump until the accounts are
 signed in again through the built-in provider.
+
+## Failover
+
+Two pods run on different nodes. Only the pod that holds Lease `cliproxy-leader`
+runs CLIProxyAPI. The other has its plugins downloaded and waits. Two running
+copies would spend the same OAuth refresh tokens, and CLIProxyAPI reads Postgres
+only at startup (upstream issues #2054 and #7803), so they never run together.
+
+- The `ha` sidecar (`files/ha.py`) renews the lease every 2 seconds. If it cannot
+  renew for 10 seconds it removes `/ha/ready`, and `files/cliproxy-run.sh` stops
+  CLIProxyAPI within 4 seconds. A standby takes the lease once it has seen the
+  lease unchanged for 20 seconds, then removes the active label from the old pod.
+- Service `cliproxy` selects `cliproxy-role=active`. The lease holder adds that
+  label once port 8317 answers.
+- Plugin state in `plugins/kpatdev-quota-router-data` and `plugins/pi-bridge-data`
+  is copied to table `cliproxy_plugin_state` in the `cliproxy` database every
+  5 seconds and on shutdown. The new holder restores it before CLIProxyAPI starts.
+- Measured in a scratch namespace on 2026-12-04: deleting the active pod left the
+  Service without a backend for about 7 seconds. Cutting the active pod off the
+  network took about 25 seconds and lost the last 4 seconds of token counts.
+- `CLIProxyNoActivePod` fires when the Service has no ready backend for 2 minutes.
+
+```sh
+kubectl -n remote-pi get lease cliproxy-leader
+kubectl -n remote-pi get pods -l app.kubernetes.io/name=cliproxy -L cliproxy-role
+```
