@@ -1,7 +1,7 @@
 #!/bin/sh
 # Start CLIProxyAPI only while ha.py says this pod holds the lease, and stop it
-# within 4 seconds once that ends. ha.py touches READY on every lease renewal,
-# and a READY older than the 10-second renew deadline counts as gone. The loop
+# within 4 seconds once that ends. READY holds the renew deadline on the node's
+# boot clock (/proc/uptime), and a passed deadline counts as gone. The loop
 # keeps the container alive, so a pod that becomes active again skips kubelet's
 # restart backoff.
 set -u
@@ -12,7 +12,9 @@ RUNNING=$HA_DIR/running
 child=
 
 fresh() {
-  [ -n "$(find "$READY" -newermt '-10 seconds' 2>/dev/null)" ]
+  { read -r deadline < "$READY"; } 2>/dev/null || return 1
+  read -r uptime _ < /proc/uptime
+  [ "${uptime%.*}" -lt "${deadline:-0}" ]
 }
 
 stop_child() {

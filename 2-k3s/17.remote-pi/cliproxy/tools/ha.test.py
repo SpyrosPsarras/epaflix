@@ -52,11 +52,15 @@ class FakeStore:
     def __init__(self, rows=None):
         self.rows = dict(rows or {})
         self.saves = []
+        self.owner = None
 
-    def load(self):
+    def load(self, token):
+        self.owner = token
         return dict(self.rows)
 
-    def save(self, changed, removed):
+    def save(self, token, changed, removed):
+        if token != self.owner:
+            raise ha.Fenced("another pod restored the plugin state")
         self.saves.append((dict(changed), list(removed)))
         self.rows.update(changed)
         for key in removed:
@@ -85,7 +89,7 @@ class HaTests(unittest.TestCase):
             patcher = patch.object(ha, target, value)
             patcher.start()
             self.addCleanup(patcher.stop)
-        patcher = patch.object(ha.time, "monotonic", self.clock)
+        patcher = patch.object(ha, "now", self.clock)
         patcher.start()
         self.addCleanup(patcher.stop)
         patcher = patch.object(ha, "port_open", lambda port: True)
@@ -170,13 +174,50 @@ class HaTests(unittest.TestCase):
         one.tick()
         self.assertEqual(one.last_renew, started)
 
-    def test_renewal_keeps_ready_fresh(self):
+    def test_renewal_moves_the_ready_deadline(self):
         one = self.elector("pod-a")
         one.tick()
         one.restore()
-        os.utime(ha.READY, (0, 0))
+        self.assertEqual(ha.READY.read_text(), f"{int(self.clock.now) + ha.RENEW_DEADLINE}\n")
+        self.clock.now += ha.RETRY
         one.tick()
-        self.assertGreater(ha.READY.stat().st_mtime, time.time() - 5)
+        self.assertEqual(ha.READY.read_text(), f"{int(self.clock.now) + ha.RENEW_DEADLINE}\n")
+
+    def test_a_late_lease_reply_does_not_activate(self):
+        one = self.elector("pod-a")
+        slow = self.kube.get_lease
+
+        def late():
+            self.clock.now += ha.RENEW_DEADLINE + 1
+            return slow()
+        self.kube.get_lease = late
+        one.tick()
+        self.assertFalse(one.leader)
+
+    def test_a_holder_that_cannot_restore_leaves_the_lease(self):
+        class DownStore(FakeStore):
+            def load(self, token):
+                raise OSError("database down")
+        one = self.elector("pod-a", DownStore())
+        with patch.object(ha, "port_open", lambda port: False):
+            for _ in range(ha.UNHEALTHY_SECONDS // ha.RETRY + 2):
+                one.tick()
+                one.restore()
+                self.clock.now += ha.RETRY
+        self.assertFalse(one.leader)
+        self.assertGreater(one.paused_until, self.clock.now)
+
+    def test_an_old_holder_cannot_overwrite_state_after_a_new_restore(self):
+        store = FakeStore()
+        old, new = self.elector("pod-a", store), self.elector("pod-b", store)
+        old.tick()
+        old.restore()
+        new.leader = True
+        new.restore()
+        (self.state / "quota-data" / "state.json").write_bytes(b"stale")
+        old.sync()
+        self.assertEqual(store.saves, [])
+        self.assertFalse(old.leader)
 
     def test_holder_with_a_dead_proxy_leaves_the_lease_to_the_standby(self):
         one, two = self.elector("pod-a"), self.elector("pod-b")
@@ -283,23 +324,27 @@ class RunScriptTests(unittest.TestCase):
             proxy.write_text(f"#!/bin/sh\ntrap 'rm -f {marker}; exit 0' TERM\ntouch {marker}\n"
                              "while :; do sleep 0.1; done\n")
             proxy.chmod(0o755)
+            def deadline(offset):
+                uptime = float(Path("/proc/uptime").read_text().split()[0])
+                (root / "ha" / "ready").write_text(f"{int(uptime + offset)}\n")
+
             script = subprocess.Popen(["sh", str(FILES / "cliproxy-run.sh")], cwd=root,
                                       env={**os.environ, "HA_DIR": str(root / "ha")},
                                       stdout=subprocess.DEVNULL)
             try:
                 time.sleep(1.5)
                 self.assertFalse(marker.exists())
-                (root / "ha" / "ready").touch()
+                deadline(30)
                 self.assertTrue(self.wait_for(marker.exists, 3))
                 self.assertTrue((root / "ha" / "running").exists())
                 (root / "ha" / "ready").unlink()
                 self.assertTrue(self.wait_for(lambda: not (root / "ha" / "running").exists(), 5))
                 self.assertFalse(marker.exists())
-                (root / "ha" / "ready").touch()
+                deadline(30)
                 self.assertTrue(self.wait_for(marker.exists, 3))
-                os.utime(root / "ha" / "ready", (time.time() - 30, time.time() - 30))
+                deadline(-5)
                 self.assertTrue(self.wait_for(lambda: not marker.exists(), 5))
-                (root / "ha" / "ready").touch()
+                deadline(30)
                 self.assertTrue(self.wait_for(marker.exists, 3))
                 script.send_signal(signal.SIGTERM)
                 self.assertEqual(script.wait(timeout=6), 0)

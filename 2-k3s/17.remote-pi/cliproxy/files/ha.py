@@ -8,9 +8,9 @@ image and plugins in place and takes over when the holder stops renewing.
 
 Timing follows client-go leader election. The holder renews every RETRY seconds.
 If it cannot renew for RENEW_DEADLINE seconds it removes READY, and
-cliproxy-run.sh stops the proxy within 4 seconds. Each renewal also touches
-READY, and cliproxy-run.sh stops the proxy on its own when READY is older than
-RENEW_DEADLINE, so a dead or stuck sidecar cannot keep it running. A holder
+cliproxy-run.sh stops the proxy within 4 seconds. READY holds the renew deadline
+on the node's boot clock (/proc/uptime), and cliproxy-run.sh stops the proxy on
+its own once that passes, so a dead or stuck sidecar cannot keep it running. A holder
 whose proxy has not answered on port 8317 for UNHEALTHY_SECONDS stops renewing
 for two lease periods so the standby can take over. A standby takes the lease only
 after it has seen the same lease record unchanged for LEASE_SECONDS on its own
@@ -20,6 +20,9 @@ before a new one starts.
 Plugin state folders (quota-router, pi-bridge token counters) live in an
 emptyDir. The holder copies them into the cliproxy database every SYNC seconds
 and once more on shutdown. A new holder restores them before the proxy starts.
+Each holder writes a fresh token to STATE_OWNER when it restores, and a
+checkpoint commits only while that token is still its own, so a late write from
+an old holder cannot overwrite the new holder's state.
 
 The Service selects ROLE_LABEL=active, which this process sets only while it
 holds the lease and port 8317 answers. A pod that takes the lease over removes
@@ -34,6 +37,7 @@ import ssl
 import sys
 import threading
 import time
+import uuid
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
@@ -50,11 +54,24 @@ RUNNING = HA_DIR / "running"
 STATE_ROOT = Path("/plugins")
 STATE_DIRS = tuple(d for d in os.environ.get("STATE_DIRS", "").split(",") if d)
 STATE_TABLE = "cliproxy_plugin_state"
+STATE_OWNER = "cliproxy_plugin_state_owner"
+HA_LIB = "/ha-lib"
 SKIP_SUFFIXES = (".tmp", ".lock")
 ROLE_LABEL = "cliproxy-role"
 PROXY_PORT = 8317
 SA = Path("/var/run/secrets/kubernetes.io/serviceaccount")
 API = "https://kubernetes.default.svc"
+
+
+def now():
+    return time.clock_gettime(time.CLOCK_BOOTTIME)
+
+
+def publish_ready(deadline):
+    """READY holds the boot-clock second after which the proxy must stop."""
+    tmp = READY.with_name(READY.name + ".tmp")
+    tmp.write_text(f"{int(deadline)}\n")
+    tmp.replace(READY)
 
 
 def log(message):
@@ -66,6 +83,10 @@ def now_rfc3339():
 
 
 class Conflict(Exception):
+    pass
+
+
+class Fenced(Exception):
     pass
 
 
@@ -172,7 +193,7 @@ def digest(files):
 
 class Store:
     def __init__(self):
-        sys.path.insert(0, os.environ.get("HA_LIB", "/ha-lib"))
+        sys.path.insert(0, HA_LIB)
         import pg8000.native
         self.connect = lambda: pg8000.native.Connection(
             user=os.environ["PG_USER"], password=os.environ["PG_PASSWORD"],
@@ -192,17 +213,28 @@ class Store:
         try:
             connection.run(f"CREATE TABLE IF NOT EXISTS {STATE_TABLE} "
                            "(path text PRIMARY KEY, content bytea NOT NULL, updated_at timestamptz NOT NULL DEFAULT now())")
+            connection.run(f"CREATE TABLE IF NOT EXISTS {STATE_OWNER} (id int PRIMARY KEY, token text NOT NULL)")
             return work(connection)
         finally:
             connection.close()
 
-    def load(self):
-        return self.run(lambda c: {path: bytes(content) for path, content in
-                                   c.run(f"SELECT path, content FROM {STATE_TABLE}")})
-
-    def save(self, changed, removed):
+    def load(self, token):
         def work(c):
             c.run("BEGIN")
+            c.run(f"INSERT INTO {STATE_OWNER} (id, token) VALUES (1, :t) "
+                  "ON CONFLICT (id) DO UPDATE SET token = EXCLUDED.token", t=token)
+            rows = {path: bytes(content) for path, content in c.run(f"SELECT path, content FROM {STATE_TABLE}")}
+            c.run("COMMIT")
+            return rows
+        return self.run(work)
+
+    def save(self, token, changed, removed):
+        def work(c):
+            c.run("BEGIN")
+            owner = c.run(f"SELECT token FROM {STATE_OWNER} WHERE id = 1 FOR UPDATE")
+            if owner != [[token]]:
+                c.run("ROLLBACK")
+                raise Fenced("another pod restored the plugin state")
             for key, content in changed.items():
                 c.run(f"INSERT INTO {STATE_TABLE} (path, content) VALUES (:p, :c) "
                       "ON CONFLICT (path) DO UPDATE SET content = EXCLUDED.content, updated_at = now()",
@@ -240,6 +272,7 @@ class Elector:
         self.previous = None
         self.down_since = None
         self.paused_until = 0.0
+        self.token = None
         self.threads = []
         self.stopping = threading.Event()
 
@@ -262,9 +295,9 @@ class Elector:
         spec = lease.get("spec") or {}
         record = (spec.get("holderIdentity"), spec.get("renewTime"), lease["metadata"].get("resourceVersion"))
         if record != self.observed:
-            self.observed, self.observed_at = record, time.monotonic()
+            self.observed, self.observed_at = record, now()
         holder = spec.get("holderIdentity")
-        if holder != self.me and not lease_free(spec, time.monotonic() - self.observed_at):
+        if holder != self.me and not lease_free(spec, now() - self.observed_at):
             return False
         self.kube.replace_lease(lease, acquired_spec(spec, self.me, stamp))
         if holder and holder != self.me:
@@ -272,10 +305,10 @@ class Elector:
         return True
 
     def tick(self):
-        if time.monotonic() < self.paused_until:
+        if now() < self.paused_until:
             self.update_role(False)
             return
-        sent = time.monotonic()
+        sent = now()
         try:
             held = self.try_lease()
         except Conflict:
@@ -283,42 +316,46 @@ class Elector:
         except Exception as error:
             log(f"lease call failed: {error}")
             held = None
+        if held and now() - sent > RENEW_DEADLINE:
+            log("lease reply came after the renew deadline, ignoring it")
+            held = None
         if held:
             with self.lock:
                 if not self.leader:
                     log("acquired the lease")
                 self.leader, self.last_renew = True, sent
                 if self.restored:
-                    os.utime(READY)
+                    publish_ready(sent + RENEW_DEADLINE)
         elif held is False:
             self.step_down("another pod holds the lease")
         if self.previous:
             self.clear_previous()
         serving = self.leader and self.restored and port_open(PROXY_PORT)
-        if self.leader and self.restored and not serving:
-            self.down_since = self.down_since or time.monotonic()
-            if time.monotonic() - self.down_since > UNHEALTHY_SECONDS:
-                self.step_down(f"port {PROXY_PORT} closed for {UNHEALTHY_SECONDS}s, leaving the lease to the standby")
-                self.paused_until = time.monotonic() + 2 * LEASE_SECONDS
+        if self.leader and not serving:
+            self.down_since = self.down_since or now()
+            if now() - self.down_since > UNHEALTHY_SECONDS:
+                self.step_down(f"not serving on port {PROXY_PORT} for {UNHEALTHY_SECONDS}s, leaving the lease to the standby")
+                self.paused_until = now() + 2 * LEASE_SECONDS
         else:
             self.down_since = None
         self.update_role(serving)
 
     def watchdog(self):
         while not self.stopping.wait(0.5):
-            if self.leader and time.monotonic() - self.last_renew > RENEW_DEADLINE:
+            if self.leader and now() - self.last_renew > RENEW_DEADLINE:
                 self.step_down(f"no renewal for {RENEW_DEADLINE}s")
 
     def worker(self):
         while not self.stopping.wait(1):
             if self.leader and not self.restored and not RUNNING.exists():
                 self.restore()
-            elif self.restored and time.monotonic() - self.last_sync >= SYNC:
+            elif self.restored and now() - self.last_sync >= SYNC:
                 self.sync()
 
     def restore(self):
+        token = uuid.uuid4().hex
         try:
-            rows = self.store.load()
+            rows = self.store.load(token)
         except Exception as error:
             log(f"restore failed, retrying: {error}")
             return
@@ -326,21 +363,23 @@ class Elector:
         with self.lock:
             if not self.leader:
                 return
-            self.saved = digest(rows)
-            self.restored, self.last_sync = True, time.monotonic()
-            READY.touch()
+            self.saved, self.token = digest(rows), token
+            self.restored, self.last_sync = True, now()
+            publish_ready(self.last_renew + RENEW_DEADLINE)
         log(f"restored {len(rows)} state files, starting the proxy")
 
     def sync(self):
-        self.last_sync = time.monotonic()
+        self.last_sync = now()
         try:
             files = state_files(STATE_ROOT, STATE_DIRS)
             hashes = digest(files)
             changed = {k: v for k, v in files.items() if self.saved.get(k) != hashes[k]}
             removed = [k for k in self.saved if k not in files]
             if (changed or removed) and self.leader:
-                self.store.save(changed, removed)
+                self.store.save(self.token, changed, removed)
                 self.saved = hashes
+        except Fenced as error:
+            self.step_down(str(error))
         except Exception as error:
             log(f"state sync failed: {error}")
 
