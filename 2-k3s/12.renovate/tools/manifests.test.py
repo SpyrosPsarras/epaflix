@@ -127,6 +127,8 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(job["runs-on"], ["self-hosted", "epaflix"])
         run = job["steps"][0]["run"]
         self.assertIn("http://renovate.renovate.svc.cluster.local/api/v1/repos/SpyrosPsarras%2Fepaflix/-/jobs/run", run)
+        self.assertIn('"status":"running"', run)
+        self.assertGreaterEqual(job["timeout-minutes"], 30)
         self.assertEqual(job["steps"][0]["env"]["RENOVATE_API_SECRET"], "${{ secrets.RENOVATE_CE_API_SECRET }}")
 
     def test_service_monitor(self):

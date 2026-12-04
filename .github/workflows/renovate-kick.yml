@@ -2,7 +2,9 @@
 # Renovate config file, so after a merge the other Renovate PRs stay behind
 # main until the hourly job. This asks Renovate CE's Jobs API, reachable only
 # inside the cluster, to run a job now; that job rebases them, and GitHub
-# auto-merge merges the next one when its checks pass.
+# auto-merge merges the next one when its checks pass. While a job is running
+# the API only marks that job, which then misses this push or aborts on it, so
+# this retries until it queues a new job. A newer push cancels the wait.
 name: renovate-kick
 
 on:
@@ -18,14 +20,20 @@ concurrency:
 jobs:
   kick:
     runs-on: [self-hosted, epaflix]
-    timeout-minutes: 2
+    timeout-minutes: 35
     steps:
       - name: Ask Renovate CE to run a job
         env:
           RENOVATE_API_SECRET: ${{ secrets.RENOVATE_CE_API_SECRET }}
         run: |
           set -euo pipefail
-          curl -fsS --retry 3 --retry-all-errors --max-time 15 -X POST \
-            -H "Authorization: $RENOVATE_API_SECRET" -H 'Content-Type: application/json' -d '{}' \
-            http://renovate.renovate.svc.cluster.local/api/v1/repos/SpyrosPsarras%2Fepaflix/-/jobs/run
-          echo
+          for attempt in $(seq 1 64); do
+            response=$(curl -fsS --retry 3 --retry-all-errors --max-time 15 -X POST \
+              -H "Authorization: $RENOVATE_API_SECRET" -H 'Content-Type: application/json' -d '{}' \
+              http://renovate.renovate.svc.cluster.local/api/v1/repos/SpyrosPsarras%2Fepaflix/-/jobs/run)
+            echo "$response"
+            [[ $response == *'"status":"running"'* ]] || exit 0
+            sleep 30
+          done
+          echo "::error::Renovate kept running one job for 32 minutes; the hourly job picks up this push."
+          exit 1
