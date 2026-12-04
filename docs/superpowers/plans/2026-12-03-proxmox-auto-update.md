@@ -15,7 +15,7 @@
 - Rotation order: `shypowder takaros evanthoulaki patroklos`. Today's node is index `(epoch_seconds / 86400) % 4`.
 - Timer: daily 04:30 node time (Europe/Oslo). No new run starts after 06:00.
 - vzdump jobs: `backup-ef3c2d49-5f5a` at 21:00, `backup-9b5ad67c-76dd-4bb5-a693-d9fe63b85dbc` at 22:00.
-- Drain settings, from kured: `--ignore-daemonsets --delete-emptydir-data --pod-selector=drain.epaflix.com/skip!=true --grace-period=60 --timeout=5m`.
+- Drain settings, from kured: `--ignore-daemonsets --delete-emptydir-data --pod-selector=drain.epaflix.com/skip!=true --grace-period=60 --timeout=15m`.
 - Upgrade: `DEBIAN_FRONTEND=noninteractive apt-get -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold -y dist-upgrade`.
 - Silence: matchers `alertname=~".+"` and `alertname!="Watchdog"`, 75 minutes, author `pve-auto-update`.
 - After boot: wait up to 30 minutes for this node's k3s nodes. On patroklos, TrueNAS `192.168.10.200:3260` must answer within 600 s of the reboot.

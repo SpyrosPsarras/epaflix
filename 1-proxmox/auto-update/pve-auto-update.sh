@@ -8,7 +8,7 @@ ROTATION=(shypowder takaros evanthoulaki patroklos)
 STATE=${STATE:-/etc/pve/auto-update}
 NODE=${NODE:-$(hostname -s)}
 CUTOFF_HOUR=6
-DRAIN_FLAGS=(--ignore-daemonsets --delete-emptydir-data --pod-selector=drain.epaflix.com/skip!=true --grace-period=60 --timeout=5m)
+DRAIN_FLAGS=(--ignore-daemonsets --delete-emptydir-data --pod-selector=drain.epaflix.com/skip!=true --grace-period=60 --timeout=15m)
 AM=(-n observability exec statefulset/alertmanager-kube-prometheus-stack-alertmanager -c alertmanager --
     amtool --alertmanager.url=http://localhost:9093)
 TRUENAS=(192.168.10.200 3260)
@@ -20,13 +20,14 @@ guest_exec() {
     local args=()
     for a in "$@"; do args+=(--command "$a"); done
     pid=$(pvesh create "/nodes/$node/qemu/$vmid/agent/exec" "${args[@]}" --output-format json | py 'print(d["pid"])') || return 125
-    for ((i = 0; i < 400; i++)); do
+    local deadline=$(( $(now) + ${GUEST_TIMEOUT:-400} ))
+    while (( $(now) < deadline )); do
         s=$(pvesh get "/nodes/$node/qemu/$vmid/agent/exec-status" --pid "$pid" --output-format json) || return 125
         if py 'sys.exit(0 if d.get("exited") else 1)' <<<"$s"; then
             py 'sys.stdout.write(d.get("out-data", "")); sys.stderr.write(d.get("err-data", ""))' <<<"$s"
             return "$(py 'print(d.get("exitcode", 125))' <<<"$s")"
         fi
-        sleep 1
+        nap 1
     done
     return 124
 }
@@ -122,6 +123,16 @@ k3s_nodes() {
         '-o=custom-columns=N:.metadata.name,U:.spec.unschedulable,R:.status.conditions[?(@.type=="Ready")].status'
 }
 
+# Succeeds when every CNPG cluster is healthy and every primary is Ready off this node's k3s VMs.
+primaries_moved() {
+    local p ph
+    p=$(kubectl_remote get pods -A -l cnpg.io/instanceRole=primary --no-headers \
+        '-o=custom-columns=N:.metadata.name,NODE:.spec.nodeName,R:.status.conditions[?(@.type=="Ready")].status') || return 1
+    ph=$(kubectl_remote get clusters.postgresql.cnpg.io -A --no-headers '-o=custom-columns=P:.status.phase') || return 1
+    [[ -z $(grep -v '^Cluster in healthy state *$' <<<"$ph") ]] || return 1
+    awk -v vms=" $VMS " 'index(vms, " " $2 " ") || $3 != "True" {bad = 1} END {exit bad}' <<<"$p"
+}
+
 cluster_ok() {
     pvesh_json /cluster/status | python3 -c '
 import json, sys
@@ -175,13 +186,22 @@ run() {
 
     VMS=$(local_k3s | paste -sd ' ')
     echo "$(now) $VMS" >"$STATE/pending-$NODE" || skip "cannot write $STATE/pending-$NODE"
-    SILENCE_ID=$(kubectl_remote "${AM[@]}" silence add 'alertname=~.+' 'alertname!=Watchdog' --duration=75m \
+    SILENCE_ID=$(kubectl_remote "${AM[@]}" silence add 'alertname=~.+' 'alertname!=Watchdog' --duration=5h \
         --author=pve-auto-update "--comment=$NODE nightly update")
     [[ -n $SILENCE_ID ]] || { rm -f "$STATE/pending-$NODE"; skip "could not add the Alertmanager silence"; }
     echo "$SILENCE_ID" >"$STATE/silence-$NODE" || abort "cannot write $STATE/silence-$NODE"
 
     for vm in $VMS; do
-        kubectl_remote drain "$vm" "${DRAIN_FLAGS[@]}" || abort "draining $vm failed"
+        kubectl_remote cordon "$vm" || abort "cordoning $vm failed"
+    done
+    local moved_wait
+    moved_wait=$(now)
+    until primaries_moved; do
+        (( $(now) - moved_wait < 600 )) || abort "a CNPG primary was not Ready off this node 10 minutes after cordoning"
+        nap 15
+    done
+    for vm in $VMS; do
+        GUEST_TIMEOUT=1200 kubectl_remote drain "$vm" "${DRAIN_FLAGS[@]}" || abort "draining $vm failed"
     done
     apt_run upgrade || abort "apt-get dist-upgrade failed"
     waited=$(now)
