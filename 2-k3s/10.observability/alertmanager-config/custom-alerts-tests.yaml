@@ -2650,7 +2650,10 @@ tests:
       - series: 'probe_success{job="ntfy-probe",instance="https://ntfy.epaflix.com/v1/health"}'
         values: "0x30"
     alert_rule_test:
-      - eval_time: 20m
+      - eval_time: 14m
+        alertname: NtfyDown
+        exp_alerts: []
+      - eval_time: 15m
         alertname: NtfyDown
         exp_alerts:
           - exp_labels:
@@ -2668,6 +2671,24 @@ tests:
       - eval_time: 20m
         alertname: NtfyDown
         exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      - series: 'probe_success{job="tls-probe",instance="https://192.168.10.101"}'
+        values: "1x30"
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: NtfyDown
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: NtfyDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: observability
+            exp_annotations:
+              summary: "ntfy is not answering"
+              description: "https://ntfy.epaflix.com/v1/health has failed or gone unprobed for 15 minutes. Jellysweep still posts to ntfy. Check kubectl -n observability get pods -l app=ntfy and the ntfy-internal IngressRoute."
 
   - interval: 1m
     input_series:
