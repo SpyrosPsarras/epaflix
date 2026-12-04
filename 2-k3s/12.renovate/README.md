@@ -22,6 +22,12 @@ To set up a new App, run the owner wizard kept in the handoffs folder (`renovate
 
 If webhooks seem lost, open the App's settings, Advanced, Recent deliveries. A delivery that did not get 200 can be redelivered there.
 
+## Automerge
+
+Renovate turns on GitHub auto-merge (`platformAutomerge`), so GitHub merges a Renovate PR as soon as the required checks pass. Renovate CE 15.13.0 does not act on check webhooks, so without this a green PR would wait for the hourly job. Each merge is a push to `main`, which starts a job within seconds that rebases the next PRs. The required check `renovate-breaking-change/hold` stays pending on PRs whose release notes flag a breaking change; add label `breaking-reviewed` to release one.
+
+Renovate CE ignores PR and issue events on PRs and issues it did not open itself, so the rebase checkbox on PRs opened by the old PAT only takes effect at the next job.
+
 ## Alerts
 
 - `RenovateUnavailable`: no available replica for 10 minutes.

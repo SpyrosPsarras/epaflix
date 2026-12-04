@@ -23,7 +23,7 @@
   "labels": ["renovate"],
   "commitMessagePrefix": "[renovate]",
   "automerge": true,
-  "platformAutomerge": false,
+  "platformAutomerge": true,
   "minimumReleaseAge": "3 days",
   "minimumReleaseAgeBehaviour": "timestamp-optional",
   "packageRules": [
