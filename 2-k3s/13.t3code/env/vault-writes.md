@@ -12,8 +12,8 @@ README).
 
 `vault list [filter]` discovers active items in that same org and collection.
 The optional filter matches item names by case-insensitive substring. Output is
-one JSON array sorted by case-insensitive name, then exact name. Each object
-contains `name`, numeric `type`, `password` indicating whether a login password
+one JSON array sorted by case-insensitive name, then exact name and ID. Each object
+contains `id`, `name`, numeric `type`, `password` indicating whether a login password
 exists, sorted `fields` names and sorted `attachments` filenames. It prints no
 values, usernames, URIs, notes or TOTP. No matches returns `[]` with exit code
 `0`; invalid arguments, scope or API failures use the usual refusal code `1`.
@@ -182,6 +182,44 @@ Secret data, CLI diagnostics, HTTP bodies, tokens or account IDs.
    closed if the installed CLI token-cache format or server error contract has
    changed. Record the outcome privately as status only. Do not call the
    cross-org criterion complete until this live probe passes.
+
+## Owner desktops
+
+On the laptop and homePC the same `vault` command reads the owner's whole
+vault, personal items and every org he belongs to. Owner mode applies when
+`T3_RUNTIME_VARIANT` is unset and `~/.config/t3-runtime/environment` (mode
+0600) contains `owner`. It drops the org and collection filter. Everything
+else stays as in the pods: `run` keeps values out of output, `list` prints
+metadata only, and writes go to the personal vault with no folder. Duplicate
+names are common in a personal vault, so pick those by `--item` with the `id`
+from `vault list`.
+
+The user service `vault-serve` runs `bw serve` on `127.0.0.1:8087` with its
+own app-data directory, apart from the DMS Bitwarden plugin's `bw` data.
+One-time setup, from the repo root:
+
+```sh
+install -Dm0755 2-k3s/13.t3code/env/files/vault-client.py ~/.local/bin/vault
+install -d -m0700 ~/.config/t3-runtime ~/.local/share/vault-serve
+(umask 077; printf 'owner\n' > ~/.config/t3-runtime/environment)
+printf '%s\n' '[Unit]' 'Description=Bitwarden CLI API for the vault command' '[Service]' \
+  'Environment=BITWARDENCLI_APPDATA_DIR=%h/.local/share/vault-serve' \
+  "ExecStart=$(command -v node) $(readlink -f "$(command -v bw)") serve --hostname 127.0.0.1 --port 8087" \
+  'LimitCORE=0' 'Restart=on-failure' '[Install]' 'WantedBy=default.target' \
+  > ~/.config/systemd/user/vault-serve.service
+export BITWARDENCLI_APPDATA_DIR=~/.local/share/vault-serve
+bw config server https://vaultwarden.epaflix.com && bw login >/dev/null
+unset BITWARDENCLI_APPDATA_DIR
+systemctl --user daemon-reload && systemctl --user enable --now vault-serve
+```
+
+`bw login` asks for the email, master password and two-step code. The
+service starts locked after every login or restart. Unlock it in a terminal
+with `vault unlock`, which prompts for the master password and sends it only
+when the service's own process holds port 8087. `vault lock` locks it again.
+
+While unlocked, any process running as the owner can read every item through
+the unauthenticated local API, not only through `vault`. Lock when not needed.
 
 ## Offline checks
 

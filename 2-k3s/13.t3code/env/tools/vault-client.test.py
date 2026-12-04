@@ -176,6 +176,8 @@ class VaultTests(unittest.TestCase):
                 if self.path == '/sync?force=true':
                     test.list_override = None
                     self.reply()
+                elif self.path in ('/unlock', '/lock'):
+                    self.reply({'title': 'synthetic'})
                 elif self.path == '/object/item':
                     self.defer_cache()
                     test.item = {**json.loads(body), 'id': ITEM, **test.create_changes}
@@ -281,8 +283,8 @@ class VaultTests(unittest.TestCase):
                 result = subprocess.run(self.prefix + ['list'], env=self.env, capture_output=True)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(json.loads(result.stdout), [
-                    {'name': 'Alpha', 'type': 2, 'password': False, 'fields': [], 'attachments': []},
-                    {'name': 'synthetic-item', 'type': 1, 'password': True,
+                    {'id': ITEM, 'name': 'Alpha', 'type': 2, 'password': False, 'fields': [], 'attachments': []},
+                    {'id': ITEM, 'name': 'synthetic-item', 'type': 1, 'password': True,
                      'fields': ['account', 'api'], 'attachments': ['fixture.bin']},
                 ])
                 self.assertEqual(result.stderr, b'')
@@ -327,6 +329,66 @@ class VaultTests(unittest.TestCase):
         self.assertEqual(result.stdout, b'')
         self.assertEqual(self.paths, [])
         self.assert_quiet(result)
+
+    def use_owner_mode(self):
+        (self.home / '.config/t3-runtime/environment').write_text('owner\n')
+        del self.env['T3_RUNTIME_VARIANT'], self.env['T3_VAULT_CLIENT']
+        self.scope.unlink()
+        self.item.update(type=1, organizationId=None, collectionIds=[])
+
+    def test_owner_mode_reads_and_creates_personal_items_without_scope(self):
+        self.use_owner_mode()
+        self.extra_items = [{**self.item, 'name': 'org-item', 'organizationId': FOREIGN, 'collectionIds': [FOREIGN]}]
+        result = subprocess.run(self.prefix + ['list'], env=self.env, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([item['name'] for item in json.loads(result.stdout)], ['org-item', 'synthetic-item'])
+        self.assertEqual(parse_qs(urlsplit(self.paths[-1]).query), {})
+        self.extra_items.clear()
+        result = self.command(['--name', 'synthetic-item', '--password-env', 'VAULT_PASSWORD'],
+                              f'import os; assert os.environ["VAULT_PASSWORD"] == {VALUE!r}')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assert_quiet(result)
+        self.item = None
+        result = self.write_command('create', document={'type': 1, 'name': 'synthetic-created'})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        created = json.loads(self.writes[-1][2])
+        self.assertEqual((created['organizationId'], created['collectionIds']), (None, []))
+
+    def test_owner_mode_needs_owner_marker_and_no_pod_variant(self):
+        self.use_owner_mode()
+        marker = self.home / '.config/t3-runtime/environment'
+        for variant, content in (('homelab', 'owner\n'), (None, 'homelab\n'), ('owner', 'owner\n')):
+            with self.subTest(variant=variant, content=content):
+                self.env.pop('T3_RUNTIME_VARIANT', None)
+                if variant:
+                    self.env.update(T3_RUNTIME_VARIANT=variant, T3_VAULT_CLIENT='1')
+                marker.write_text(content)
+                result = subprocess.run(self.prefix + ['list'], env=self.env, capture_output=True)
+                self.assertEqual(result.returncode, 0 if variant == 'owner' else 1, result.stderr)
+        self.env.update(T3_RUNTIME_VARIANT='homelab', T3_VAULT_CLIENT='1')
+        marker.write_text('homelab\n')
+        self.scope.write_text(json.dumps({'environment': 'homelab', 'organizationId': ORG, 'collectionId': COLLECTION}))
+        self.writes.clear()
+        self.assertEqual(subprocess.run(self.prefix + ['lock'], env=self.env, capture_output=True).returncode, 1)
+        self.assertEqual(self.writes, [])
+
+    def test_owner_unlock_sends_password_only_to_the_service_listener(self):
+        self.use_owner_mode()
+        bin_dir = self.home / 'bin'
+        bin_dir.mkdir()
+        systemctl = bin_dir / 'systemctl'
+        self.env['PATH'] = str(bin_dir) + os.pathsep + self.env['PATH']
+        for pid, code in ((0, 1), (os.getpid(), 0)):
+            with self.subTest(pid=pid):
+                systemctl.write_text(f'#!/bin/sh\necho {pid}\n')
+                systemctl.chmod(0o700)
+                self.writes.clear()
+                result = subprocess.run(self.prefix + ['unlock'], env=self.env, input=VALUE.encode() + b'\n',
+                                        capture_output=True, start_new_session=True)
+                self.assertEqual(result.returncode, code, result.stderr)
+                self.assert_quiet(result)
+                self.assertEqual(self.writes, [('POST', '/unlock', json.dumps({'password': VALUE}).encode())] if code == 0 else [])
+        self.assertEqual(subprocess.run(self.prefix + ['lock'], env=self.env, capture_output=True).stdout, b'vault: locked\n')
 
     def test_password_field_private_attachment_and_output_suppression(self):
         record = self.home / 'path'

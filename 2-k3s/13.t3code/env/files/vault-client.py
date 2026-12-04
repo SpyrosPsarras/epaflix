@@ -2,6 +2,7 @@
 import argparse
 import contextlib
 import fcntl
+import getpass
 import json
 import math
 import os
@@ -92,14 +93,16 @@ def checked_uuid(value):
 
 
 def scope():
-    variant = os.environ['T3_RUNTIME_VARIANT']
-    if variant not in ('homelab', 'work') or os.environ.get('T3_VAULT_CLIENT') != '1':
+    variant = os.environ.get('T3_RUNTIME_VARIANT', 'owner')
+    if variant not in ('homelab', 'work', 'owner') or (variant != 'owner' and os.environ.get('T3_VAULT_CLIENT') != '1'):
         raise Refused
     marker = Path.home() / '.config/t3-runtime/environment'
     info = marker.lstat()
     if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077 or (
             marker.read_text() != variant + '\n'):
         raise Refused
+    if variant == 'owner':
+        return None, None
     if not stat.S_ISREG(SCOPE_FILE.lstat().st_mode):
         raise Refused
     data = SCOPE_FILE.read_bytes()
@@ -172,9 +175,14 @@ def wait_for_cache(check):
         time.sleep(CACHE_POLL_SECONDS)
 
 
+def scope_query(organization, collection, **extra):
+    return urlencode({**extra, **({} if organization is None else
+                                  {'organizationid': organization, 'collectionid': collection})})
+
+
 def scoped_item(item, organization, collection, item_id=None, *, allow_trashed=False):
-    if not isinstance(item, dict) or item.get('organizationId') != organization or (
-            collection not in (item.get('collectionIds') or [])) or (
+    if not isinstance(item, dict) or organization is not None and (item.get('organizationId') != organization or (
+            collection not in (item.get('collectionIds') or []))) or (
             not allow_trashed and item.get('deletedDate') is not None):
         raise Refused
     checked_uuid(item['id'])
@@ -202,11 +210,8 @@ def synced_scope():
 def selected_item(item_id, name=None):
     organization, collection = synced_scope()
     if not item_id:
-        items = fetch('/list/object/items?' + urlencode({'search': name, 'organizationid': organization,
-                                                       'collectionid': collection}))['data']
-        matches = [item for item in items if item.get('name') == name and
-                   item.get('organizationId') == organization and collection in (item.get('collectionIds') or []) and
-                   item.get('deletedDate') is None]
+        items = fetch('/list/object/items?' + scope_query(organization, collection, search=name))['data']
+        matches = [item for item in items if item.get('name') == name and in_scope(item, organization, collection)]
         if len(matches) != 1:
             raise Refused
         item_id = matches[0]['id']
@@ -216,22 +221,25 @@ def selected_item(item_id, name=None):
     return item
 
 
+def in_scope(item, organization, collection):
+    try:
+        return bool(scoped_item(item, organization, collection))
+    except Refused:
+        return False
+
+
 def list_items(argv):
     parser = Parser(description='List metadata for items in this pod\'s vault scope.')
     parser.add_argument('filter', nargs='?', default='')
     args = parser.parse_args(argv)
     organization, collection = synced_scope()
-    items = fetch('/list/object/items?' + urlencode({'organizationid': organization,
-                                                   'collectionid': collection}))['data']
+    items = fetch('/list/object/items?' + scope_query(organization, collection))['data']
     metadata = []
     for item in items:
-        try:
-            scoped_item(item, organization, collection)
-        except Refused:
-            continue
-        if args.filter.casefold() not in item['name'].casefold():
+        if not in_scope(item, organization, collection) or args.filter.casefold() not in item['name'].casefold():
             continue
         metadata.append({
+            'id': item['id'],
             'name': item['name'],
             'type': item['type'],
             'password': isinstance((item.get('login') or {}).get('password'), str),
@@ -240,7 +248,24 @@ def list_items(argv):
             'attachments': sorted(entry['fileName'] for entry in item.get('attachments') or []
                                   if isinstance(entry.get('fileName'), str)),
         })
-    print(json.dumps(sorted(metadata, key=lambda item: (item['name'].casefold(), item['name']))))
+    print(json.dumps(sorted(metadata, key=lambda item: (item['name'].casefold(), item['name'], item['id']))))
+    return 0
+
+
+def owner_session(command):
+    if scope() != (None, None):
+        raise Refused
+    if command == 'lock':
+        fetch('/lock', method='POST')
+        print('vault: locked')
+        return 0
+    pid = subprocess.run(['systemctl', '--user', 'show', '-P', 'MainPID', 'vault-serve.service'], stdin=subprocess.DEVNULL,
+                         capture_output=True, text=True, timeout=HTTP_REQUEST_TIMEOUT_SECONDS).stdout.strip()
+    require_listener(SimpleNamespace(pid=int(pid or 0)))
+    fetch('/unlock', method='POST', payload={'password': getpass.getpass('Vaultwarden master password: ')},
+          timeout=VAULT_OPERATION_TIMEOUT_SECONDS)
+    fetch('/sync', method='POST', timeout=VAULT_OPERATION_TIMEOUT_SECONDS)
+    print('vault: unlocked')
     return 0
 
 
@@ -428,7 +453,8 @@ def write(command, argv):
     with write_lock():
         if command == 'create':
             created = fetch('/object/item', method='POST', payload={**document,
-                'organizationId': organization, 'collectionIds': [collection], 'folderId': None},
+                'organizationId': organization, 'collectionIds': [] if collection is None else [collection],
+                'folderId': None},
                 timeout=VAULT_OPERATION_TIMEOUT_SECONDS)
             item_id = checked_uuid(created['id'])
             with confirming_write(item_id):
@@ -826,6 +852,8 @@ def main(argv):
             return list_items(argv[1:])
         if argv == ['serve']:
             return serve()
+        if argv in (['unlock'], ['lock']):
+            return owner_session(argv[0])
         if argv and argv[0] in ('create', 'update', 'trash', 'attach'):
             return write(argv[0], argv[1:])
         raise Refused
