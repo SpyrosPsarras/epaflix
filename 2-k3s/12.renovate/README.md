@@ -1,0 +1,37 @@
+# Renovate
+
+Mend Renovate Community Edition (`mend-renovate-ce` Helm chart) runs Renovate for `SpyrosPsarras/epaflix` only. A GitHub App sends webhooks, so a rebase checkbox, a PR edit, a finished check or a push to `main` starts a job within seconds. An hourly scheduled job catches new upstream releases, which send no webhook. Design: `docs/superpowers/specs/2026-12-04-renovate-ce-design.md`.
+
+## What runs
+
+- Deployment `renovate`, one pod, container `mend-renovate-ce`. Renovate's settings for the repo stay in `.github/renovate.json`; the server-wide ones are `renovate.config` in `values.yaml`.
+- PVC `renovate-cache` (`truenas-iscsi`) at `/tmp/renovate`: the SQLite job queue, the Renovate cache and the repository clone, so a job does not start from nothing. The rest of `/tmp` is RAM.
+- Commits keep the author `Renovate Bot <renovate@epaflix.com>` (`platformCommit: disabled`).
+- `ignorePrAuthor: true` lets the App take over PRs that the old PAT-based Renovate opened. Remove it once no open Renovate PR is authored by `SpyrosPsarras`.
+
+## GitHub App
+
+App `homelab-renovate` on the personal account, installed on `SpyrosPsarras/epaflix` only, and an "Always allow" bypass actor on the `owner-only` ruleset so it can push `renovate/*`.
+
+- Repository permissions: Administration read, Checks write, Commit statuses write, Contents write, Dependabot alerts read, Issues write, Metadata read, Pull requests write, Workflows write.
+- Events: Check run, Check suite, Issues, Pull request, Push, Repository, Security advisory, Status.
+- Webhook: `https://renovate.epaflix.com/webhook`. Only that path is public (`ingressroute.yaml`); Renovate CE rejects deliveries without the webhook secret.
+- Vault item `github app - homelab-renovate`: fields `app-id`, `webhook-secret`, `license-key`, and the private key `.pem` attachment. `renovate-ce.enc.yaml` is built from it.
+
+To set up a new App, run the owner wizard kept in the handoffs folder (`renovate-ce-github-app.sh`), then rebuild `renovate-ce.enc.yaml` from the vault item with `vault run` and `sops -e`, without printing values.
+
+If webhooks seem lost, open the App's settings, Advanced, Recent deliveries. A delivery that did not get 200 can be redelivered there.
+
+## Alerts
+
+- `RenovateUnavailable`: no available replica for 10 minutes.
+- `RenovateQueueStuck`: a queued job has waited over 30 minutes.
+- `RenovateDashboardWriteFailed` (Loki): Renovate could not write the Dependency Dashboard.
+
+## Argo CD
+
+Argo CD checks Git every 30 s with up to 10 s jitter (`2-k3s/11.argocd/helm-values.yaml`), so a merge reaches the cluster within about 40 seconds. Argo CD stays LAN-only.
+
+## Measured
+
+Filled after the switchover.
