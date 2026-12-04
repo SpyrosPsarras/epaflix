@@ -26,7 +26,8 @@ signed in again through the built-in provider.
 
 ## Failover
 
-Two pods run on different nodes. Only the pod that holds Lease `cliproxy-leader`
+Two pods run on different nodes, and on different Proxmox hosts
+(`topology.kubernetes.io/zone`) when both takaros and evanthoulaki are up. Only the pod that holds Lease `cliproxy-leader`
 runs CLIProxyAPI. The other has its plugins downloaded and waits. Two running
 copies would spend the same OAuth refresh tokens, and CLIProxyAPI reads Postgres
 only at startup (upstream issues #2054 and #7803), so they never run together.
