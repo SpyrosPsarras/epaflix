@@ -13,7 +13,7 @@ spec:
     path: 2-k3s/16.reloader
   destination:
     server: https://kubernetes.default.svc
-    namespace: servarr
+    namespace: reloader
   syncPolicy:
     automated: { selfHeal: true, prune: true }
     syncOptions: [ServerSideApply=true]

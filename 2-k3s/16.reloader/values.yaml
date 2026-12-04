@@ -1,0 +1,23 @@
+reloader:
+  watchGlobally: false
+  namespaces:
+    - app-authentik
+    - argocd
+    - discord-media
+    - discord-windmill
+    - home-assistant
+    - observability
+    - remote-pi
+    - servarr
+    - traefik-system
+  ignoreCronJobs: true
+  ignoreJobs: true
+  reloadStrategy: annotations
+  deployment:
+    resources:
+      requests:
+        cpu: 10m
+        memory: 64Mi
+      limits:
+        cpu: 100m
+        memory: 256Mi

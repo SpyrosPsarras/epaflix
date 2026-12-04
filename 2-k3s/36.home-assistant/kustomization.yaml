@@ -12,22 +12,12 @@ resources:
   - ingressroute.yaml
   - network-policy.yaml
 
-helmCharts:
-  - name: reloader
-    repo: https://stakater.github.io/stakater-charts
-    version: "2.2.20"
-    releaseName: reloader-home-assistant
-    namespace: home-assistant
-    valuesFile: reloader-values.yaml
-
 generators:
   - ksops-generator.yaml
 
 images:
   - name: ghcr.io/home-assistant/home-assistant
     newTag: 2026.12.0@sha256:c9919da0a62f34530d1c640e15c4ec145e86360e22c30d6c55fb59304824f6b6
-  - name: ghcr.io/stakater/reloader
-    newTag: v1.4.25@sha256:db8b1818f5da373ab85c05b30220fcae80a9ac0532052e6d68a6a5999111f18f
   - name: ghcr.io/esphome/esphome
     newTag: 2026.11.2@sha256:1898bdecfa289519a5a345178f33a10b9d90fee0600d85349660733098bd1e70
   - name: ghcr.io/python-roborock/local_roborock_server
