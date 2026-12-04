@@ -57,6 +57,7 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(renovate["mendRnvWorkerExecutionTimeout"], 30)
         self.assertIs(renovate["mendRnvApiEnabled"], True)
         self.assertIs(renovate["mendRnvJobsApiEnabled"], True)
+        self.assertEqual(renovate["mendRnvDiskUsageWarnThreshold"], 90)
         self.assertIn({"name": "MEND_RNV_WEBHOOK_REQUEST_FOLLOW_UP", "value": "true"}, renovate["extraEnvVars"])
         self.assertIn({"name": "RENOVATE_GIT_AUTHOR", "value": "Renovate Bot <renovate@epaflix.com>"}, renovate["extraEnvVars"])
         cache = self.values["cachePersistence"]

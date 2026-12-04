@@ -13,6 +13,7 @@ renovate:
   mendRnvWorkerExecutionTimeout: 30
   mendRnvApiEnabled: true
   mendRnvJobsApiEnabled: true
+  mendRnvDiskUsageWarnThreshold: 90
   extraEnvVars:
     - name: MEND_RNV_WEBHOOK_REQUEST_FOLLOW_UP
       value: "true"

@@ -5,6 +5,7 @@ Mend Renovate Community Edition (`mend-renovate-ce` Helm chart) runs Renovate fo
 ## What runs
 
 - Deployment `renovate`, one pod, container `mend-renovate-ce`. Renovate's settings for the repo stay in `.github/renovate.json`; the server-wide ones are `renovate.config` in `values.yaml`.
+- Renovate CE warns in its log when the node disk passes 90% (`mendRnvDiskUsageWarnThreshold`). The worker root disks sit at 70 to 80% in normal use and the NodeFilesystem alerts already cover them, so the default 70% only added noise.
 - PVC `renovate-cache` (`truenas-iscsi`) at `/tmp/renovate`: the SQLite job queue, the Renovate cache and the repository clone, so a job does not start from nothing. The rest of `/tmp` is RAM.
 - Commits keep the author `Renovate Bot <renovate@epaflix.com>`. Renovate CE passes the App bot as `gitAuthor` in `RENOVATE_CONFIG`, so the server-wide `config.js` value is ignored; the `RENOVATE_GIT_AUTHOR` env on the Deployment overrides it (`platformCommit: disabled`).
 - `ignorePrAuthor: true` lets the App take over PRs that the old PAT-based Renovate opened. Remove it once no open Renovate PR is authored by `SpyrosPsarras`.
@@ -40,4 +41,15 @@ Argo CD checks Git every 30 s with up to 10 s jitter (`2-k3s/11.argocd/helm-valu
 
 ## Measured
 
-Filled after the switchover.
+On 2026-12-04, PR #2626 (nvidia_gpu_exporter 1.18.0 to 1.19.0), times in UTC:
+
+| Step | Time | After the previous step |
+|---|---|---|
+| Renovate pushed the rebase | 14:53:44 | |
+| GitHub auto-merged it, CI green | 14:57:10 | 3 min 26 s |
+| `renovate-kick` ran | 14:57:14 | 4 s |
+| Next Renovate job started | 14:57:32 | 22 s after the merge |
+| Argo CD started the sync | 14:58:07 | 57 s after the merge |
+| New pod running | 14:58:30 | 80 s after the merge |
+
+A Renovate job takes 11 to 15 minutes, mostly ghcr.io tag lookups at 1 request per second, so each auto-merge PR takes about 17 minutes from one merge to the next. Before Renovate CE it was about an hour.
