@@ -11,6 +11,7 @@ QUIET=0
 pass=0
 fail=0
 skip=0
+public_down=0
 declare -a failures=()
 
 report() {
@@ -21,6 +22,12 @@ report() {
         SKIP) skip=$((skip + 1)) ;;
     esac
     (( QUIET )) || printf '%-4s  %-42s  %s\n' "$verdict" "$id" "$detail"
+}
+
+answers() {
+    local out
+    out=$("$@" 2>/dev/null) || return 1
+    { grep -v '^;' <<<"$out" || true; } | tr '\n' ' '
 }
 
 ipv6_probe='
@@ -114,15 +121,25 @@ check_pihole() {
             continue
         fi
 
-        aaaa_pihole=$(dig +short +time=3 +tries=1 AAAA "$name" "@${pihole}" 2>/dev/null | tr '\n' ' ')
-        aaaa_unbound=$("${SSH[@]}" "root@${pihole}" \
-            "dig +short +time=3 +tries=1 AAAA ${name} @127.0.0.1 -p 5335" 2>/dev/null | tr '\n' ' ')
+        if ! aaaa_pihole=$(answers dig +short +time=3 +tries=3 AAAA "$name" "@${pihole}"); then
+            report FAIL "dns/${name}@${pihole}" "Pi-hole gave no DNS reply in 3 tries (A=${ip}); rest of this Pi-hole not checked"
+            break
+        fi
+        if ! aaaa_unbound=$(answers "${SSH[@]}" "root@${pihole}" \
+            "dig +short +time=3 +tries=3 AAAA ${name} @127.0.0.1 -p 5335"); then
+            report FAIL "dns/${name}@${pihole}" "Unbound check got no reply (DNS or SSH) in 3 tries (A=${ip}); rest of this Pi-hole not checked"
+            break
+        fi
         aaaa_pihole=${aaaa_pihole% }
         aaaa_unbound=${aaaa_unbound% }
 
         has_local_zone=0
         is_local_zoned "$name" && has_local_zone=1
-        public_aaaa=$(dig +short +time=3 +tries=1 AAAA "$name" @1.1.1.1 2>/dev/null | tr '\n' ' ')
+        public_aaaa='no reply from 1.1.1.1'
+        if (( ! public_down )) && ! public_aaaa=$(answers dig +short +time=3 +tries=3 AAAA "$name" @1.1.1.1); then
+            public_down=1
+            public_aaaa='no reply from 1.1.1.1'
+        fi
         has_exact_cf=0
         [[ -z ${public_aaaa// /} ]] && has_exact_cf=1
 
@@ -131,6 +148,9 @@ check_pihole() {
                 "expected empty AAAA, got pihole=[${aaaa_pihole}] unbound=[${aaaa_unbound}] (A=${ip})"
         elif (( has_local_zone )); then
             report PASS "aaaa/${name}@${pihole}" "AAAA empty, guarded by Unbound local-zone (A=${ip})"
+        elif (( public_down )); then
+            report FAIL "guard/${name}@${pihole}" \
+                "A=${ip} has no covering local-zone, and 1.1.1.1 gave no reply, so the Cloudflare guard cannot be checked"
         elif (( has_exact_cf )); then
             report PASS "aaaa/${name}@${pihole}" "AAAA empty, guarded by exact DNS-only Cloudflare record (A=${ip})"
         else
