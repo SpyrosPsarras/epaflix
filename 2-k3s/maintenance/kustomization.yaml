@@ -21,7 +21,6 @@ resources:
   - sonarr-alias-search-cronjob.yaml
   - helm-manager-drift-cronjob.yaml
   - jellysweep-order-executor-cronjob.yaml
-  - ntfy-canary-check-cronjob.yaml
   - star-gr-download-cronjob.yaml
   - seadexarr-cronjob.yaml
   - nebula-sync-cronjob.yaml
