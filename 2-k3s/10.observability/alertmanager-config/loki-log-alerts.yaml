@@ -197,7 +197,7 @@ data:
           - alert: RenovateDashboardWriteFailed
             expr: |
               sum (
-                count_over_time({namespace="renovate", container="renovate"} |= "Could not ensure issue" [10m])
+                count_over_time({namespace="renovate", container="mend-renovate-ce"} |= "Could not ensure issue" [10m])
               ) > 0
             for: 0m
             labels:

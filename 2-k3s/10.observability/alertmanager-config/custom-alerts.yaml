@@ -1295,6 +1295,28 @@ spec:
             summary: "CLIProxyAPI has no active pod"
             description: "The cliproxy Service has had no ready endpoint for 2 minutes, so every model call through CLIProxyAPI fails. A failover takes about 25 seconds, so this is not one. Check who holds the lease (kubectl -n remote-pi get lease cliproxy-leader) and the logs of the ha container in Loki. Runbook: 2-k3s/17.remote-pi/cliproxy/README.md."
 
+    - name: renovate
+      interval: 60s
+      rules:
+        - alert: RenovateUnavailable
+          expr: (max(kube_deployment_status_replicas_available{namespace="renovate",deployment="renovate"}) or vector(0)) == 0
+          for: 10m
+          labels:
+            severity: warning
+            component: renovate
+          annotations:
+            summary: "Renovate is unavailable"
+            description: "Renovate CE has no available replica or its Deployment is absent, so updates, rebases and automerges stop. Check the pod log and the renovate-cache PVC in namespace renovate."
+        - alert: RenovateQueueStuck
+          expr: max(mend_renovate_queue_max_wait) > 1800
+          for: 5m
+          labels:
+            severity: warning
+            component: renovate
+          annotations:
+            summary: "Renovate jobs are stuck in the queue"
+            description: "A Renovate job has waited more than 30 minutes, so the worker is hung or failing. Check the pod log in namespace renovate and restart the Deployment if a job hangs."
+
     - name: llama-server
       interval: 60s
       rules:
