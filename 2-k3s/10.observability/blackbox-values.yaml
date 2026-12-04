@@ -104,6 +104,11 @@ serviceMonitor:
         targetLabel: job
         replacement: immich-probe
       - sourceLabels: [__param_target]
+        regex: 'https://ntfy\.epaflix\.com/v1/health'
+        action: replace
+        targetLabel: job
+        replacement: ntfy-probe
+      - sourceLabels: [__param_target]
         regex: '192\.168\.10\.(30|32|33|34|35)'
         action: replace
         targetLabel: job
@@ -155,6 +160,9 @@ serviceMonitor:
       module: tcp_connect
     - name: vaultwarden
       url: https://vaultwarden.epaflix.com/alive
+      module: http_2xx_verified
+    - name: ntfy
+      url: https://ntfy.epaflix.com/v1/health
       module: http_2xx_verified
     - name: pihole-30-lan
       url: 192.168.10.30

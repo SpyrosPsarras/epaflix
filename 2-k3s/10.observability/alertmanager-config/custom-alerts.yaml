@@ -846,43 +846,6 @@ spec:
               `kubectl logs -n observability -l app.kubernetes.io/name=alertmanager --tail=100`.
               Self-clears 30m after the last failed attempt.
 
-    - name: ntfy-canary
-      interval: 60s
-      rules:
-        - alert: NtfyCanaryPublishFailing
-          expr: |
-            max by (job_name) (
-              kube_job_failed{namespace="observability", job_name=~"ntfy-canary-check.*"} > 0
-              and on (job_name) (
-                max by (job_name) (kube_job_status_start_time{namespace="observability", job_name=~"ntfy-canary-check.*"})
-                  >= scalar(max(kube_job_status_start_time{namespace="observability", job_name=~"ntfy-canary-check.*"}))
-              )
-            )
-          for: 5m
-          labels:
-            severity: critical
-            component: observability
-          annotations:
-            summary: "ntfy canary publish failed — the real PVE notification target is broken (or the check could not run)"
-            description: >-
-              The hourly ntfy-canary-check Job ({{ $labels.job_name }}) failed — the canary
-              POST through the ntfy publish path (https://ntfy.epaflix.com/pve-backups-canary,
-              same server and Title/Tags/Priority headers as PVE target ntfy-pve in
-              1-proxmox/pbs/notifications.cfg)
-              did not return 200 with a message id, or could not connect at all. A real PVE
-              notification would fail the same way right now: this is the #1076 signature
-              (twelve days of failed backups surfaced only as `could not notify via target`
-              in a vzdump task log). ntfy code 40014 in the Job log means
-              NTFY_MESSAGE_SIZE_LIMIT=32k regressed to the 4096 default on the ntfy
-              Deployment (#1105) — `kubectl set env deployment/ntfy -n observability
-              NTFY_MESSAGE_SIZE_LIMIT=32k` then `kubectl rollout restart deployment/ntfy
-              -n observability`. Any other status or an exit 2: check `kubectl get pods -n
-              observability -l app=ntfy` and the Traefik ingressroute for ntfy.epaflix.com.
-              Exit 1 and exit 2 are both findings (#1108) — a canary that cannot verify must
-              never count as a clean run (#725). One failed run right after a deploy may be
-              transient; the alert needs the latest run to stay failed for 5m, and it clears
-              by itself once the next hourly run succeeds.
-
     - name: aaaa-tripwire
       interval: 60s
       rules:
@@ -1197,8 +1160,6 @@ spec:
               unless on (namespace, owner_name)
               max by (namespace, owner_name) (
                 kube_job_owner{namespace="servarr", owner_kind="CronJob", owner_name=~"cleanuparr-blocklist-drift|orphan-census|prowlarr-indexer-health|prowlarr-appsync-drift|cleanuparr-queuecleaner-health|blind-queue-check|qbt-stuck-torrent-check|torrent-hnr-check|torrent-tracker-check"}
-                or
-                kube_job_owner{namespace="observability", owner_kind="CronJob", owner_name="ntfy-canary-check"}
                 or
                 kube_job_owner{namespace="vaultwarden", owner_kind="CronJob", owner_name="vaultwarden-backup"}
                 or
@@ -1657,6 +1618,18 @@ spec:
           annotations:
             summary: "Vaultwarden is unavailable"
             description: "Vaultwarden /alive is unreachable or no replica has been available for 15 minutes. Check the Deployment and backup Job logs, including the vaultwarden.epaflix.com/backup-paused Deployment annotation if a backup left it at zero replicas. Restore runbook: 2-k3s/26.vaultwarden/OPERATIONS.md."
+
+    - name: ntfy
+      rules:
+        - alert: NtfyDown
+          expr: (max(probe_success{job="ntfy-probe"}) or vector(0)) == 0
+          for: 15m
+          labels:
+            severity: warning
+            component: observability
+          annotations:
+            summary: "ntfy is not answering"
+            description: "https://ntfy.epaflix.com/v1/health has failed or gone unprobed for 15 minutes. Jellysweep still posts to ntfy. Check kubectl -n observability get pods -l app=ntfy and the ntfy-internal IngressRoute."
 
     - name: k3s-api-vip
       rules:
