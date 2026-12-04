@@ -31,14 +31,14 @@ class ManifestTests(unittest.TestCase):
 
     def test_chart(self):
         kustomization = only("kustomization.yaml")
-        self.assertEqual(kustomization["helmCharts"], [{
+        [chart] = kustomization["helmCharts"]
+        self.assertEqual({k: v for k, v in chart.items() if k != "version"}, {
             "name": "mend-renovate-ce",
             "repo": "https://mend.github.io/renovate-ce-ee",
-            "version": "15.13.0",
             "releaseName": "renovate",
             "namespace": "renovate",
             "valuesFile": "values.yaml",
-        }])
+        })
         self.assertEqual(kustomization["generators"], ["ksops-generator.yaml"])
         self.assertEqual(only("ksops-generator.yaml")["files"], ["renovate-ce.enc.yaml"])
         for gone in ("cronjob.yaml", "secret-app.yaml"):

@@ -16,7 +16,7 @@ App `homelab-renovate` on the personal account, installed on `SpyrosPsarras/epaf
 - Repository permissions: Administration read, Checks write, Commit statuses write, Contents write, Dependabot alerts read, Issues write, Metadata read, Pull requests write, Workflows write.
 - Events: Check run, Check suite, Issues, Pull request, Push, Repository, Security advisory, Status.
 - Webhook: `https://renovate.epaflix.com/webhook`. Only that path is public (`ingressroute.yaml`); Renovate CE rejects deliveries without the webhook secret.
-- Vault item `github app - homelab-renovate`: fields `app-id`, `webhook-secret`, `license-key`, and the private key `.pem` attachment. `renovate-ce.enc.yaml` is built from it.
+- The homelab vault item for the App holds fields `app-id`, `webhook-secret`, `license-key` and the private key `.pem` attachment. `renovate-ce.enc.yaml` is built from it.
 
 To set up a new App, run the owner wizard kept in the handoffs folder (`renovate-ce-github-app.sh`), then rebuild `renovate-ce.enc.yaml` from the vault item with `vault run` and `sops -e`, without printing values.
 
