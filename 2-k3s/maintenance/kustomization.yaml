@@ -52,3 +52,11 @@ configMapGenerator:
     files:
       - files/seadexarr-run.py
       - files/seadexarr-import.py
+
+patches:
+  - target:
+      kind: CronJob
+    patch: |-
+      - op: add
+        path: /metadata/annotations/argocd.argoproj.io~1sync-options
+        value: Prune=false
