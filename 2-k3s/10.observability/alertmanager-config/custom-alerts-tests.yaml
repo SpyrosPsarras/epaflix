@@ -3599,7 +3599,7 @@ tests:
   - name: Renovate queue wait over 30 minutes fires after 5 minutes
     interval: 1m
     input_series:
-      - series: 'mend_renovate_queue_max_wait{type="requested"}'
+      - series: 'mend_renovate_queue_max_wait{queue="requested"}'
         values: '1801+60x20'
     alert_rule_test:
       - eval_time: 4m
@@ -3617,7 +3617,7 @@ tests:
   - name: Renovate short queue wait stays silent
     interval: 1m
     input_series:
-      - series: 'mend_renovate_queue_max_wait{type="requested"}'
+      - series: 'mend_renovate_queue_max_wait{queue="requested"}'
         values: '600x20'
     alert_rule_test:
       - eval_time: 15m

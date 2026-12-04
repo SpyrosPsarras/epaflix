@@ -56,6 +56,7 @@ class ManifestTests(unittest.TestCase):
         self.assertIs(renovate["mendRnvPrometheusMetricsEnabled"], True)
         self.assertEqual(renovate["mendRnvWorkerExecutionTimeout"], 30)
         self.assertIn({"name": "MEND_RNV_WEBHOOK_REQUEST_FOLLOW_UP", "value": "true"}, renovate["extraEnvVars"])
+        self.assertIn({"name": "RENOVATE_GIT_AUTHOR", "value": "Renovate Bot <renovate@epaflix.com>"}, renovate["extraEnvVars"])
         cache = self.values["cachePersistence"]
         self.assertEqual((cache["enabled"], cache["storageClass"]), (True, "truenas-iscsi"))
 
@@ -76,7 +77,6 @@ class ManifestTests(unittest.TestCase):
         self.assertTrue(source.startswith("module.exports = ") and source.endswith(";"))
         config = json.loads(source.removeprefix("module.exports = ").removesuffix(";"))
         self.assertEqual(config, {
-            "gitAuthor": "Renovate Bot <renovate@epaflix.com>",
             "platformCommit": "disabled",
             "ignorePrAuthor": True,
             "onboarding": False,
