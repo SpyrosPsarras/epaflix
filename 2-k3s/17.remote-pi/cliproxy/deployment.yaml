@@ -52,14 +52,15 @@ spec:
             # TEMP OVERRIDE (model-token-usage): fork build of abix5/pi-cliproxyapi-bridge that registers
             # the usage.handle sink and serves cumulative token counters per model ("models") and per
             # account ("accounts[].tokens") on the contract v2 usage document (consumed by the
-            # dms-cliproxy-quota widget).
+            # dms-cliproxy-quota widget). 0.13.0 saves those counters in plugins/pi-bridge-data, which
+            # the ha sidecar carries across failovers.
             # Revert to abix5/pi-cliproxyapi-bridge once upstream ships the usage sink (tracked in the
             # upstream-release-watch row; drop this comment and restore the # renovate: marker then).
             # Offered upstream as abix5/pi-cliproxyapi-bridge#3.
             # The # renovate: marker is deliberately absent: renovate would "downgrade" the fork to
             # upstream v0.9.1.
-            - "0.12.0"
-            - 2ee7087f759e7b3bab584e790d5b7d21d3235effe45f0ef3fff6e6b41f87bd7e
+            - "0.13.0"
+            - 83e55ea521b274bd296b1d7d365096a55d1a6d0677389f1ecbfd1d17e9ac3916
             - SpyrosPsarras/pi-cliproxyapi-bridge
           securityContext:
             allowPrivilegeEscalation: false
