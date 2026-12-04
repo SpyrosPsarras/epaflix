@@ -1,0 +1,18 @@
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: renovate-webhook
+  namespace: renovate
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - match: Host(`renovate.epaflix.com`) && Path(`/webhook`)
+      kind: Rule
+      middlewares:
+        - name: security-headers
+          namespace: traefik-system
+      services:
+        - name: renovate
+          port: 80
+  tls: {}
