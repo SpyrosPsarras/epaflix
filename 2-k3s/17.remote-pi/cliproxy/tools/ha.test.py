@@ -54,7 +54,9 @@ class FakeStore:
         self.saves = []
         self.owner = None
 
-    def load(self, token):
+    def load(self, token, still_leader):
+        if not still_leader():
+            raise ha.Fenced("lease deadline passed during restore")
         self.owner = token
         return dict(self.rows)
 
@@ -196,7 +198,7 @@ class HaTests(unittest.TestCase):
 
     def test_a_holder_that_cannot_restore_leaves_the_lease(self):
         class DownStore(FakeStore):
-            def load(self, token):
+            def load(self, token, still_leader):
                 raise OSError("database down")
         one = self.elector("pod-a", DownStore())
         with patch.object(ha, "port_open", lambda port: False):
@@ -207,12 +209,21 @@ class HaTests(unittest.TestCase):
         self.assertFalse(one.leader)
         self.assertGreater(one.paused_until, self.clock.now)
 
+    def test_a_restore_after_the_renew_deadline_does_not_claim_the_state(self):
+        store = FakeStore()
+        one = self.elector("pod-a", store)
+        one.tick()
+        self.clock.now += ha.RENEW_DEADLINE + 1
+        one.restore()
+        self.assertIsNone(store.owner)
+        self.assertFalse(ha.READY.exists())
+
     def test_an_old_holder_cannot_overwrite_state_after_a_new_restore(self):
         store = FakeStore()
         old, new = self.elector("pod-a", store), self.elector("pod-b", store)
         old.tick()
         old.restore()
-        new.leader = True
+        new.leader, new.last_renew = True, self.clock.now
         new.restore()
         (self.state / "quota-data" / "state.json").write_bytes(b"stale")
         old.sync()

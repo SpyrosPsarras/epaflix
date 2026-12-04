@@ -218,12 +218,18 @@ class Store:
         finally:
             connection.close()
 
-    def load(self, token):
+    def load(self, token, still_leader):
+        """Claim the state and read it. The claim commits only while our lease
+        renewal is within its deadline; a successor needs a full lease period
+        after that, so a slow restore cannot take the state from it."""
         def work(c):
             c.run("BEGIN")
             c.run(f"INSERT INTO {STATE_OWNER} (id, token) VALUES (1, :t) "
                   "ON CONFLICT (id) DO UPDATE SET token = EXCLUDED.token", t=token)
             rows = {path: bytes(content) for path, content in c.run(f"SELECT path, content FROM {STATE_TABLE}")}
+            if not still_leader():
+                c.run("ROLLBACK")
+                raise Fenced("lease deadline passed during restore")
             c.run("COMMIT")
             return rows
         return self.run(work)
@@ -355,7 +361,7 @@ class Elector:
     def restore(self):
         token = uuid.uuid4().hex
         try:
-            rows = self.store.load(token)
+            rows = self.store.load(token, lambda: self.leader and now() - self.last_renew < RENEW_DEADLINE)
         except Exception as error:
             log(f"restore failed, retrying: {error}")
             return
