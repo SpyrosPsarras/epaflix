@@ -1,4 +1,4 @@
-// Run with RENOVATE_ROOT pointing to the installed renovate package, at the newTag in 2-k3s/12.renovate/kustomization.yaml.
+// Run with RENOVATE_ROOT pointing to the installed renovate package, at the version the live Renovate CE pod reports (renovate --version).
 // Uses Renovate's actual extraction, versioning and rule application, without network access.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -22,6 +22,9 @@ const moving = new Set([
 const manual = new Set([
   'ghcr.io/fredrikburmester/streamystats-aio',
   'ghcr.io/seerr-team/seerr',
+  'judochinx/rangarr',
+  'ghcr.io/haveagitgat/tdarr',
+  'ghcr.io/haveagitgat/tdarr_node',
 ]);
 // Self-built overlay images (TEMP OVERRIDE entries): excluded from Renovate in
 // .github/renovate.json, so extraction must see exactly these names disabled.
@@ -46,7 +49,7 @@ for (const dep of deps) {
     const result = await applyPackageRules({ ...base, updateType }, 'test');
     const expected = !manual.has(dep.depName) && updateType !== 'major';
     assert.equal(result.automerge, expected, `${dep.depName}: ${updateType}`);
-    assert.equal(result.platformAutomerge, false, `${dep.depName}: ${updateType} must wait for the breaking-change check`);
+    assert.equal(result.platformAutomerge, platformAutomerge, `${dep.depName}: ${updateType}`);
   }
   console.log(`PASS ${dep.depName}: extraction and digest/patch/minor/major policy`);
 }

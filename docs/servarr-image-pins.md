@@ -35,7 +35,7 @@ Digest, patch and minor updates in this images block auto-merge on green CI, exc
 
 ## Scope and exceptions
 
-All twelve originally listed digest-only entries were assessed. CleanUparr and Jellyfin had persistent application config, so they were pinned rather than assumed safe. Jellyfin's k3s Deployment is pinned to k3s-worker-64 and keeps the same 12.4 image tag as its former TrueNAS compose. The registry resolved that tag to `sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771` on 2026-11-03; the kustomization pins it alongside the tag. Unpackerr, Bazarr Autotranslate and qBittorrent are also pinned without relying on an absence-of-migrations claim. Neutarr already has a release pin. Homarr and Sonarr2 are no longer in this checkout.
+All twelve originally listed digest-only entries were assessed. CleanUparr and Jellyfin had persistent application config, so they were pinned rather than assumed safe. Jellyfin's k3s Deployment is pinned to k3s-worker-64 and keeps the same 12.4 image tag as its former TrueNAS compose. The registry resolved that tag to `sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771` on 2026-11-03; the kustomization pins it alongside the tag. Unpackerr, Bazarr Autotranslate and qBittorrent are also pinned without relying on an absence-of-migrations claim. Rangarr has a release pin. Homarr and Sonarr2 are no longer in this checkout.
 
 | Entry with a special update policy | Evidence and policy |
 | --- | --- |
@@ -45,6 +45,7 @@ All twelve originally listed digest-only entries were assessed. CleanUparr and J
 | Lingarr | Self-built batch-contract overlay (`ghcr.io/spyrospsarras/lingarr`, upstream release 1.5.0 commit 1d451c6 + `images/lingarr/batch-contract.patch`) pinned by digest. Revert condition in the images block comment; excluded from Renovate, both the overlay image and the upstream base digest (`images/lingarr/Dockerfile` FROM - the upstream `:main` tag regressed twice, PRs #1368 and #1434). Update signal: upstream-release-watch row #270, baselined at release 1.5.0; the build guard fails closed on a commit/digest mismatch. |
 | Jellysweep | Self-built collection-members overlay (`ghcr.io/spyrospsarras/jellysweep`, `images/jellysweep/collection-direct-members.patch` for Jellyfin 12 over upstream source). `images/jellysweep/Dockerfile` builds release v0.16.2, commit `0dc52d3`, which includes #440. The Deployment pins tag `0dc52d3-collection-direct-members-e6203e1604a9b7b86a95a09d4afd8093498d1c84` and digest `sha256:3f2cbe8cef80883a264d0e2e6d56b62813672fd59b6de238231f0f051e087b70`. The Deployment requests `replicas: 1` and runs without dry-run. The overlay image and its upstream Dockerfile base are excluded from Renovate. Release watch #2060 checks both fixes before returning to upstream. |
 | Seerr | `ghcr.io/seerr-team/seerr:preview-new-oidc`, pinned to `sha256:6970dc3fbfa1d335583937f1bc85794266a8d8a4c5b348716fede906085fc540`, revision `b1312ccd8776de04420a825f23b3f2d9aab2f2f9` (2026-11-07). This is the image of seerr-team/seerr#2715. Release v3.5.1 has no OIDC code, and OIDC through Authentik is Seerr's only login. The pin replaced the unpinned `fallenbagel/jellyseerr:preview-OIDC` build from September 2025, which lacked the availability-sync fixes seerr-team/seerr#2302 and #2334. Every update needs review: take a `pg_dump` of the `jellyseerr` database first, because preview builds add database migrations without a rollback. Move to a release tag once a release contains OIDC. |
+| Rangarr | `judochinx/rangarr` is a 0.x release whose minor versions have broken its config before (0.2.0, 0.9.0). It is configured only through environment variables, and an unknown or renamed variable falls back to defaults without an error, which would raise the search rate. Every update needs review against its changelog. |
 | Streamystats AIO | Added since the original issue; owns PostgreSQL data. The current digest matches `latest` and commit `1a154af6e59b5f6a5407f1e18704cc6bd5ac15bf`, but none of the six published release tags, v2.18.0 through v2.20.0. Require review for every update until a matching release is adopted. |
 
 Paths in the table are relative to `2-k3s/08.servarr/` unless they start with `images/`. The evidence is scoped to these deployed configurations and source versions. Reassess an exception if it gains a database or persistent migration mechanism.
@@ -54,11 +55,12 @@ Paths in the table are relative to `2-k3s/08.servarr/` unless they start with `i
 Install the deployed Renovate version in a temporary directory, then run from the repository root:
 
 ```sh
-npm install --prefix /tmp/servarr-renovate --ignore-scripts --no-audit --no-fund "renovate@$(sed -n 's/^ *newTag: //p' 2-k3s/12.renovate/kustomization.yaml)"
-RENOVATE_ROOT=/tmp/servarr-renovate/node_modules/renovate node .github/hooks/test-servarr-renovate.mjs
+v=$(kubectl -n renovate exec deploy/renovate -- renovate --version) && [ -n "$v" ] &&
+  npm install --prefix /tmp/servarr-renovate --ignore-scripts --no-audit --no-fund "renovate@$v" &&
+  RENOVATE_ROOT=/tmp/servarr-renovate/node_modules/renovate node .github/hooks/test-servarr-renovate.mjs
 ```
 
-The check invokes Renovate's actual Kustomize extractor, versioning APIs, update classifier and ordered package rules. It checks valid digest-bearing dependencies, Sonarr 4 to 5 classification, patch discovery, automerge for digest, patch and minor updates but not majors, and the development-image exceptions. Registry tag-to-digest checks are separate because tags can legitimately be rebuilt after this change.
+The check invokes Renovate's actual Kustomize extractor, versioning APIs, update classifier and ordered package rules. It checks valid digest-bearing dependencies, Sonarr 4 to 5 classification, patch discovery, automerge for digest, patch and minor updates but not majors, and the manual-review exceptions (Seerr, Streamystats, Rangarr and Tdarr). Registry tag-to-digest checks are separate because tags can legitimately be rebuilt after this change.
 
 The issue's withdrawn `imagePullPolicy` item does not require a manifest change. A changed digest changes the pod template and starts a rollout regardless of pull policy.
 
