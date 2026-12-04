@@ -73,8 +73,12 @@ The bearer token is the payload's own ``authentik_core.token`` entry
 ``ak-blueprint-check-token`` - a service account this same blueprint
 provisions, holding add/change/delete on every model the blueprint manages,
 which is exactly what the endpoint's ``check_blueprint_perms`` demands of any
-caller.  It is extracted from the Secret the CronJob already reads: no second
-Secret, no extra k8s RBAC.  COROLLARY: a new model added to this blueprint
+caller, plus ``authentik_blueprints.add_blueprintinstance``: authentik's
+default ``ObjectPermissions`` maps every POST to the viewset model's add
+permission, and without it the endpoint answers a bare 403 that names no
+model (first seen when 2026.11.0 turned this layer on).  It is extracted
+from the Secret the CronJob already reads: no second Secret, no extra k8s
+RBAC.  COROLLARY: a new model added to this blueprint
 must also add that model's three permissions to the ``ak-blueprint-check``
 role, or layer 3 fails with 403 naming the missing model.  A 403
 ``Token invalid/expired`` means the payload's declared credential is not
