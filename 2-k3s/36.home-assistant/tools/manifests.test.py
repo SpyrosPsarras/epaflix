@@ -70,7 +70,6 @@ class ManifestTests(unittest.TestCase):
         images = documents("kustomization.yaml")[0]["images"]
         names = [image["name"] for image in images]
         self.assertIn("ghcr.io/home-assistant/home-assistant", names)
-        self.assertIn("ghcr.io/stakater/reloader", names)
         self.assertIn("ghcr.io/esphome/esphome", names)
         self.assertIn({"name": "ghcr.io/python-roborock/local_roborock_server", "newTag": "1.2.1@sha256:0f3d0dd05f14315273df5622d43008b2665c24b2fed79277822d4c9184eab158"}, images)
         for image in images:
@@ -452,15 +451,17 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual((probe["path"], probe["port"]), ("/", 8123))
 
     def test_reloader(self):
-        chart = next(c for c in documents("kustomization.yaml")[0]["helmCharts"] if c["name"] == "reloader")
-        self.assertEqual(chart["releaseName"], "reloader-home-assistant")
-        self.assertEqual(chart["namespace"], "home-assistant")
-        shared = next(c for c in yaml.safe_load((ROOT / "2-k3s/16.reloader/kustomization.yaml").read_text())["helmCharts"] if c["name"] == "reloader")
-        self.assertEqual((chart["repo"], chart["version"]), ("https://stakater.github.io/stakater-charts", shared["version"]))
-        self.assertIs(documents(chart["valuesFile"])[0]["reloader"]["watchGlobally"], False)
-        policy = resource("network-policy.yaml", "NetworkPolicy", "reloader")
+        self.assertNotIn("reloader", [chart["name"] for chart in documents("kustomization.yaml")[0].get("helmCharts", [])])
+        shared = ROOT / "2-k3s/16.reloader"
+        values = yaml.safe_load((shared / "values.yaml").read_text())["reloader"]
+        self.assertIs(values["watchGlobally"], False)
+        self.assertEqual(values["namespaces"], ["app-authentik", "argocd", "discord-media", "discord-windmill", "home-assistant", "observability", "remote-pi", "servarr", "traefik-system"])
+        self.assertEqual(set(values["deployment"]["resources"]), {"requests", "limits"})
+        rbac = yaml.safe_load((shared / "kustomization.yaml").read_text())["patches"]
+        self.assertIn({"kind": "Role", "name": "reloader-reloader-role"}, [patch["target"] for patch in rbac])
+        policy = next(doc for doc in yaml.safe_load_all((shared / "network-policy.yaml").read_text()) if doc)
         self.assertEqual(policy["spec"], {
-            "podSelector": {"matchLabels": {"app.kubernetes.io/instance": "reloader-home-assistant"}},
+            "podSelector": {"matchLabels": {"app.kubernetes.io/instance": "reloader"}},
             "policyTypes": ["Ingress", "Egress"],
             "ingress": [],
             "egress": [

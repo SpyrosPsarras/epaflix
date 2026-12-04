@@ -1,40 +1,34 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
+resources:
+  - namespace.yaml
+  - network-policy.yaml
+
 helmCharts:
   - name: reloader
     repo: https://stakater.github.io/stakater-charts
     version: "2.2.20"
-    releaseName: reloader-servarr
-    namespace: servarr
-    valuesFile: values/reloader-servarr-values.yaml
-  - name: reloader
-    repo: https://stakater.github.io/stakater-charts
-    version: "2.2.20"
-    releaseName: reloader-traefik-system
-    namespace: traefik-system
-    valuesFile: values/reloader-traefik-system-values.yaml
-  - name: reloader
-    repo: https://stakater.github.io/stakater-charts
-    version: "2.2.20"
-    releaseName: reloader-app-authentik
-    namespace: app-authentik
-    valuesFile: values/reloader-app-authentik-values.yaml
-  - name: reloader
-    repo: https://stakater.github.io/stakater-charts
-    version: "2.2.20"
-    releaseName: reloader-argocd
-    namespace: argocd
-    valuesFile: values/reloader-argocd-values.yaml
-  - name: reloader
-    repo: https://stakater.github.io/stakater-charts
-    version: "2.2.20"
-    releaseName: reloader-observability
-    namespace: observability
-    valuesFile: values/reloader-observability-values.yaml
-  - name: reloader
-    repo: https://stakater.github.io/stakater-charts
-    version: "2.2.20"
-    releaseName: reloader-remote-pi
-    namespace: remote-pi
-    valuesFile: values/reloader-remote-pi-values.yaml
+    releaseName: reloader
+    namespace: reloader
+    valuesFile: values.yaml
+
+images:
+  - name: ghcr.io/stakater/reloader
+    newTag: v1.4.25@sha256:db8b1818f5da373ab85c05b30220fcae80a9ac0532052e6d68a6a5999111f18f
+
+patches:
+  - target:
+      kind: Role
+      name: reloader-reloader-role
+    patch: |-
+      - op: test
+        path: /rules/2/resources
+        value: [cronjobs]
+      - op: test
+        path: /rules/3/resources
+        value: [jobs]
+      - op: remove
+        path: /rules/3
+      - op: remove
+        path: /rules/2

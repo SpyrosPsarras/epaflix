@@ -133,15 +133,12 @@ class AgentChecks:
         self.assertNotIn("grep", script)
 
     def test_reloader_watches_namespace(self):
-        kustomization = documents(f"{self.APP}/kustomization.yaml")[0]
-        release = next(chart for chart in kustomization["helmCharts"] if chart["releaseName"] == f"reloader-{self.NAMESPACE}")
-        self.assertEqual(release["namespace"], self.NAMESPACE)
-        values = documents(f"{self.APP}/{release['valuesFile']}")[0]["reloader"]
+        self.assertNotIn("reloader", [chart["name"] for chart in documents(f"{self.APP}/kustomization.yaml")[0].get("helmCharts", [])])
+        values = documents("../16.reloader/values.yaml")[0]["reloader"]
         self.assertIs(values["watchGlobally"], False)
         self.assertNotIn("custom_annotations", values)
+        self.assertIn(self.NAMESPACE, values["namespaces"])
         self.assertEqual(self.deployment["metadata"]["annotations"]["secret.reloader.stakater.com/reload"], self.RELOAD)
-        servarr = next(chart for chart in documents("../16.reloader/kustomization.yaml")[0]["helmCharts"] if chart["releaseName"] == "reloader-servarr")
-        self.assertEqual({k: release[k] for k in ("name", "repo", "version")}, {k: servarr[k] for k in ("name", "repo", "version")})
 
     def test_sticky_tmp(self):
         volumes = {volume["name"]: volume for volume in self.pod["volumes"]}
@@ -172,14 +169,6 @@ class AgentChecks:
             ("ipBlock", "0.0.0.0/0", tuple(public["except"]), (("TCP", 443),)),
         }
         self.assertEqual(peers(policy), expected | self.EXTRA_EGRESS)
-
-    def test_reloader_network_policy(self):
-        policy = resource(f"{self.APP}/network-policy.yaml", "NetworkPolicy", "reloader")
-        self.assertEqual(policy["spec"]["podSelector"], {"matchLabels": {"app.kubernetes.io/instance": f"reloader-{self.NAMESPACE}"}})
-        self.assertEqual(policy["spec"]["ingress"], [])
-        dns, api = policy["spec"]["egress"]
-        self.assertEqual(dns["to"][0]["podSelector"], {"matchLabels": {"k8s-app": "kube-dns"}})
-        self.assertEqual(api, {"to": [{"ipBlock": {"cidr": f"10.0.0.{n}/32"}} for n in (51, 52, 53)], "ports": [{"protocol": "TCP", "port": 6443}]})
 
     def test_openclaw_config(self):
         config = self.config

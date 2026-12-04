@@ -8,14 +8,6 @@ resources:
   - deployment.yaml
   - network-policy.yaml
 
-helmCharts:
-  - name: reloader
-    repo: https://stakater.github.io/stakater-charts
-    version: "2.2.20"
-    releaseName: reloader-discord-media
-    namespace: discord-media
-    valuesFile: reloader-values.yaml
-
 generators:
   - ksops-generator.yaml
 

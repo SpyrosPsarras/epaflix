@@ -40,8 +40,10 @@ The owner gives the `media` or `windmill` Discord role by hand in Discord, and r
 
 ## Namespaces
 
-- `discord-media`: the `#media` OpenClaw Gateway in container `gateway`, its state PVC, Secret `openclaw` and a Reloader.
-- `discord-windmill`: the `#windmill` Gateway in container `openclaw`, the `gh-token` sidecar that mints a 1-hour GitHub App token every 30 minutes, a clone of this repo on the PVC, Secrets `openclaw` and `github-app`, and a Reloader.
+The shared Reloader in `16.reloader` restarts the Gateways when their Secrets change.
+
+- `discord-media`: the `#media` OpenClaw Gateway in container `gateway`, its state PVC and Secret `openclaw`.
+- `discord-windmill`: the `#windmill` Gateway in container `openclaw`, the `gh-token` sidecar that mints a 1-hour GitHub App token every 30 minutes, a clone of this repo on the PVC and Secrets `openclaw` and `github-app`.
 
 Neither Gateway has a ServiceAccount token. A Gateway's NetworkPolicy allows DNS, CLIProxy, SearXNG, for `#media` the media apps, and any public address on 443 with private ranges excluded, which is how it reaches Discord and GitHub. NetworkPolicy cannot filter by hostname.
 
