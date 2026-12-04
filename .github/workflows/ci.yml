@@ -490,6 +490,7 @@ jobs:
           python3 2-k3s/17.remote-pi/search-guard/search-guard.test.py
           python3 2-k3s/13.t3code/one/files/t3-pi-settings.test.py
           python3 2-k3s/17.remote-pi/cliproxy/tools/client-backend.test.py -v
+          python3 2-k3s/17.remote-pi/cliproxy/tools/ha.test.py -v
           python3 2-k3s/13.t3code-homelab/tools/rbac.test.py -v
           python3 1-proxmox/ssh/gen-homelab-ssh.test.py
           python3 2-k3s/13.t3code/env/tools/private-config.test.py
