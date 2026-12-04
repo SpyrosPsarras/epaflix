@@ -12,6 +12,7 @@ resources:
   - cluster/postgres-pooler.yaml
   - backup/backup-schedule.yaml
   - databases/music.yaml
+  - databases/servarr.yaml
 
 generators:
   - ksops-generator.yaml
