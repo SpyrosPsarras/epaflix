@@ -108,7 +108,7 @@ Every `truenas-iscsi` volume is a zvol under `pithari/k8s/iscsi/vols` on the Tru
 
 ```sh
 k() { kubectl --context epaflix "$@"; }
-for a in app-of-apps authentik discord forgejo gh-runner home-assistant homelable paperless remote-pi servarr vaultwarden; do
+for a in app-of-apps authentik discord forgejo home-assistant homelable paperless remote-pi servarr vaultwarden; do
   k -n argocd patch application $a --type json -p '[{"op":"remove","path":"/spec/syncPolicy/automated"}]'
 done
 k -n vaultwarden patch cronjob vaultwarden-backup -p '{"spec":{"suspend":true}}'

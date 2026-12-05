@@ -36,6 +36,7 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("arc-namespace.yaml", load(RUNNER / "kustomization.yaml")["resources"])
         self.assertNotIn("deployment.yaml", load(RUNNER / "kustomization.yaml")["resources"])
         self.assertFalse((RUNNER / "deployment.yaml").exists())
+        self.assertFalse((RUNNER / "storage.yaml").exists())
 
     def test_scale_sets(self):
         for name in ("epaflix", "renovate"):

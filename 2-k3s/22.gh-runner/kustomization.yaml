@@ -4,7 +4,6 @@ kind: Kustomization
 resources:
   - namespace.yaml
   - arc-namespace.yaml
-  - storage.yaml
 
 helmCharts:
   - name: gha-runner-scale-set-controller
