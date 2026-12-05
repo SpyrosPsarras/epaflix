@@ -199,6 +199,6 @@ images:
   - name: qbittorrentofficial/qbittorrent-nox
     newTag: 5.3.1-1@sha256:e1f616788e97894585e831da5a104aa09c6d91526fd00d5d931fff047dc3d8bf
   - name: ghcr.io/spyrospsarras/airvpn-bluetit
-    digest: sha256:25f71559d43a35785125805a7b2fe05e8dea2e4d2502d9a1072ef5f77dc3b156
+    digest: sha256:3542f8478f8dd83af1723ec9b667a75161287431cba5888eb69458abc7abb59b
   - name: ghcr.io/spyrospsarras/vpn-picker
     digest: sha256:04c6a3d5459e1a317895428b7579866086d681587b8607379eeddfb26d5eba65
