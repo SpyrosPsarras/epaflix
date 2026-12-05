@@ -81,7 +81,6 @@ class ManifestTests(unittest.TestCase):
         config = json.loads(source.removeprefix("module.exports = ").removesuffix(";"))
         self.assertEqual(config, {
             "platformCommit": "disabled",
-            "ignorePrAuthor": True,
             "onboarding": False,
             "requireConfig": "required",
             "repositoryCache": "enabled",

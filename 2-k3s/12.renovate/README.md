@@ -8,11 +8,10 @@ Mend Renovate Community Edition (`mend-renovate-ce` Helm chart) runs Renovate fo
 - Renovate CE warns in its log when the node disk passes 90% (`mendRnvDiskUsageWarnThreshold`). The worker root disks sit at 70 to 80% in normal use and the NodeFilesystem alerts already cover them, so the default 70% only added noise.
 - PVC `renovate-cache` (`truenas-iscsi`) at `/tmp/renovate`: the SQLite job queue, the Renovate cache and the repository clone, so a job does not start from nothing. The rest of `/tmp` is RAM.
 - Commits keep the author `Renovate Bot <renovate@epaflix.com>`. Renovate CE passes the App bot as `gitAuthor` in `RENOVATE_CONFIG`, so the server-wide `config.js` value is ignored; the `RENOVATE_GIT_AUTHOR` env on the Deployment overrides it (`platformCommit: disabled`).
-- `ignorePrAuthor: true` lets the App take over PRs that the old PAT-based Renovate opened. Remove it once no open Renovate PR is authored by `SpyrosPsarras`.
 
 ## GitHub App
 
-App `homelab-renovate` on the personal account, installed on `SpyrosPsarras/epaflix` only, and an "Always allow" bypass actor on the `owner-only` ruleset so it can push `renovate/*`.
+App `epaflix-homelab-renovate` on the personal account, installed on `SpyrosPsarras/epaflix` only, and an "Always allow" bypass actor on the `owner-only` ruleset so it can push `renovate/*`.
 
 - Repository permissions: Administration read, Checks write, Commit statuses write, Contents write, Dependabot alerts read, Issues write, Metadata read, Pull requests write, Workflows write.
 - Events: Check run, Check suite, Issues, Pull request, Push, Repository, Security advisory, Status.
@@ -26,8 +25,6 @@ If webhooks seem lost, open the App's settings, Advanced, Recent deliveries. A d
 ## Automerge
 
 Renovate turns on GitHub auto-merge (`platformAutomerge`), so GitHub merges a Renovate PR as soon as the required checks pass. Renovate CE 15.13.0 does not act on check webhooks, so without this a green PR would wait for the hourly job. Renovate CE starts a job on a push to `main` only when the push changes a Renovate config file, so `.github/workflows/renovate-kick.yml` runs on every push to `main` on the in-cluster runner and asks the Jobs API (`/api/v1/repos/SpyrosPsarras%2Fepaflix/-/jobs/run`, cluster-internal, Actions secret `RENOVATE_CE_API_SECRET`) for a job. That job rebases the next PRs. While a job runs, the API only marks that job, which misses the push, so the workflow retries every 30 s until a new job is queued. The required check `renovate-breaking-change/hold` stays pending on PRs whose release notes flag a breaking change; add label `breaking-reviewed` to release one.
-
-Renovate CE ignores PR and issue events on PRs and issues it did not open itself, so the rebase checkbox on PRs opened by the old PAT only takes effect at the next job.
 
 ## Alerts
 
