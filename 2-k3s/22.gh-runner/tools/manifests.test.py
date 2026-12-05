@@ -44,6 +44,7 @@ class ManifestTests(unittest.TestCase):
             self.assertEqual((values["minRunners"], values["maxRunners"]), (0, 3))
             self.assertEqual(values["controllerServiceAccount"], {"namespace": "arc-systems", "name": "arc-gha-rs-controller"})
             self.assertEqual(runner_container(values)["name"], "runner")
+            self.assertIs(values["template"]["spec"]["automountServiceAccountToken"], False)
 
     def test_ssh_key_only_on_epaflix(self):
         epaflix = scale_set("epaflix")["template"]["spec"]

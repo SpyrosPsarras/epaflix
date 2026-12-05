@@ -8,6 +8,7 @@ controllerServiceAccount:
   name: arc-gha-rs-controller
 template:
   spec:
+    automountServiceAccountToken: false
     securityContext:
       runAsNonRoot: true
       runAsUser: 1001

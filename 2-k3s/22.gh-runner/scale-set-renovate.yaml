@@ -11,6 +11,7 @@ template:
     labels:
       epaflix.com/runner: renovate
   spec:
+    automountServiceAccountToken: false
     securityContext:
       runAsNonRoot: true
       runAsUser: 1001
