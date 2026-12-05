@@ -97,7 +97,7 @@ rackpeek-sync CronJob (repo homelab-live) ──┘
 
 ### Host allowlist
 
-takaros, evanthoulaki, patroklos, shypowder, pegaprox, pihole, pbs, jump-box, nick, k3s-master-51 to 53, k3s-worker-61 to 65, truenas.
+takaros, evanthoulaki, patroklos, shypowder, pihole, pbs, jump-box, nick, k3s-master-51 to 53, k3s-worker-61 to 65, truenas.
 
 Not scanned: the `t3code` SSH alias (the legacy pod), homepc, laptop, `laptop-ts`, vidar's insides. Vidar still appears as a guest from the Proxmox API.
 
@@ -115,7 +115,7 @@ RackPeek tells items apart by name only, ignoring upper/lower case. Every name g
 |---|---|---|---|
 | Server / Desktop | `hw/takaros` | takaros, evanthoulaki, patroklos, shypowder | none |
 | System `hypervisor` | `pve/takaros` | Proxmox on each host | its hardware |
-| System `vm` / `container` | `vm/truenas`, `lxc/pihole` | each VM and LXC (TrueNAS, nick, vidar, PBS, pihole, pegaprox, jump-box, k3s nodes) | its Proxmox system |
+| System `vm` / `container` | `vm/truenas`, `lxc/pihole` | each VM and LXC (TrueNAS, nick, vidar, PBS, pihole, jump-box, k3s nodes) | its Proxmox system |
 | System `cluster` | `k3s/epaflix` | k3s | the 8 node VMs |
 | System `other`, label `kind: argo-app` | `app/home-assistant` | each Argo app, and each namespace with no app | k3s |
 | Service | `home-assistant/deploy/home-assistant` | each Deployment, StatefulSet, DaemonSet, CronJob | its app |

@@ -15,7 +15,6 @@ The four Proxmox nodes in cluster `e-pavli` (patroklos, shypowder, takaros, evan
 
 - Moving guests between nodes. All guest disks are on node-local storage, TrueNAS uses raw disks and k3s-worker-64 has a PCI device, so guests shut down with the node and start again on boot (`onboot: 1` on all running guests).
 - Updating guests. The k3s VMs already use unattended-upgrades and kured. Other guests are out of scope.
-- PegaProx. It is being replaced by PDM, so nothing here depends on it.
 - Prometheus metrics for this job.
 
 ## Anti-goals
@@ -32,7 +31,7 @@ The four Proxmox nodes in cluster `e-pavli` (patroklos, shypowder, takaros, evan
   - patroklos: TrueNAS (VM 1200, startup order 50), k3s-master-52, PBS (LXC 1031).
   - shypowder: k3s-worker-64, nick, vidar.
   - takaros: k3s-master-51, k3s-worker-61, k3s-worker-62, jump-box (LXC). Template 9000 is stopped.
-  - evanthoulaki: k3s-master-53, k3s-worker-63, k3s-worker-65, pdm, pegaprox (LXC), Pi-hole (LXC).
+  - evanthoulaki: k3s-master-53, k3s-worker-63, k3s-worker-65, pdm, Pi-hole (LXC).
 - Rebooting patroklos takes TrueNAS down. 31 k3s volumes use `truenas-iscsi`, and the k3s nodes have `replacement_timeout = 600` s, so iSCSI I/O pauses rather than failing if TrueNAS returns within 10 minutes. patroklos took about 2 minutes to boot last time. How long TrueNAS takes to start is not measured.
 - Rebooting evanthoulaki takes Pi-hole down. Whether LAN clients have a second DNS server is not checked. Spyros accepted these outages when he chose nightly reboots for every node, patroklos included.
 - vzdump jobs started at 01:00 and 03:00 CET until 2026-12-03. The 03:00 job ran on evanthoulaki until 07:40-09:00 CET and on shypowder until about 06:50, so a 04:30 run would have been skipped most nights. Spyros chose to move the backups earlier: 21:00 and 22:00 CET. PBS (CT 1031) and its NFS datastore live on patroklos, so rebooting patroklos breaks any backup still running anywhere. PBS prune runs daily at 00:00 and verify at 06:00.
@@ -45,7 +44,6 @@ The four Proxmox nodes in cluster `e-pavli` (patroklos, shypowder, takaros, evan
 
 - **A1 (chosen): a script and systemd timer on every node, coordinated through `/etc/pve`.** It runs on the nodes, needs no new secret, and works while k3s is unhealthy, in which case it skips.
 - A2: a k3s CronJob that SSHes into the nodes. Rejected. It needs a root SSH key for all nodes stored in k3s, and it runs on the cluster it reboots.
-- A3: PegaProx scheduled rolling updates. Rejected. They migrate guests, which local storage and passthrough prevent, PegaProx docs say they use `apt upgrade` rather than `dist-upgrade`, they do not drain k3s, and PegaProx is being removed.
 
 ## Design (decided)
 
@@ -70,7 +68,7 @@ The four Proxmox nodes in cluster `e-pavli` (patroklos, shypowder, takaros, evan
 
 ## Left to the builder
 
-- Script language (bash, as in `1-proxmox/pegaprox`), file names, how to pick today's node and the marker layout in `/etc/pve`.
+- Script language (bash), file names, how to pick today's node and the marker layout in `/etc/pve`.
 - How to wait for and read guest-agent exec results.
 - How to tell which k3s nodes run on this node. VM names match k3s node names.
 - Whether to skip the reboot when the upgrade changed nothing that needs one. Rebooting after any change is acceptable.

@@ -33,7 +33,6 @@ spec:
         - ipBlock: {cidr: 192.168.10.11/32}
         - ipBlock: {cidr: 192.168.10.12/32}
         - ipBlock: {cidr: 192.168.10.13/32}
-        - ipBlock: {cidr: 192.168.10.21/32}
         - ipBlock: {cidr: 192.168.10.22/32}
         - ipBlock: {cidr: 192.168.10.32/32}
         - ipBlock: {cidr: 192.168.10.33/32}
