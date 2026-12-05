@@ -907,6 +907,15 @@ spec:
           annotations:
             summary: "Elevated 5xx rate on Traefik service {{ $labels.service }}"
             description: "Traefik backend {{ $labels.service }} is returning {{ $value | humanizePercentage }} 5xx over 5m (threshold 5%, min 0.1 req/s). Check the backend pod health and Traefik access logs (Grafana → Explore → Loki: {namespace=\"traefik-system\"})."
+        - alert: TraefikDown
+          expr: (max(kube_deployment_status_replicas_available{namespace="traefik-system",deployment="traefik"}) or vector(0)) == 0
+          for: 15m
+          labels:
+            severity: warning
+            component: traefik
+          annotations:
+            summary: "Traefik is unavailable"
+            description: "Traefik has no available replica or its Deployment is absent. Check the traefik Deployment in traefik-system."
 
     - name: servarr-qbittorrent
       interval: 60s
@@ -1666,3 +1675,318 @@ spec:
           annotations:
             summary: "Pi-hole {{ $labels.instance }} fails DNS probe {{ $labels.target }}"
             description: "The blackbox DNS probe {{ $labels.target }} against {{ $labels.instance }} has failed for 15 minutes. If this is 192.168.10.30, LAN DNS is down: check keepalived on the four Pi-hole CTs (ip -4 addr show eth0, journalctl -u keepalived). Otherwise one Pi-hole is out and the rest carry DNS: check pihole-FTL and unbound on that CT and /usr/local/sbin/pihole-check-dns. Runbook: 1-proxmox/pihole/README.md."
+        - alert: PiholePrimaryDown
+          expr: (count(count by (target) (probe_success{job="pihole-dns-probe",instance="192.168.10.32"} == 1)) or vector(0)) < 2
+          for: 15m
+          labels:
+            severity: info
+            component: dns
+          annotations:
+            summary: "Pi-hole 192.168.10.32 does not pass both DNS probes"
+            description: "The LAN or public DNS probe against 192.168.10.32 has failed or is missing for 15 minutes. Check pihole-FTL and unbound on that CT. Runbook: 1-proxmox/pihole/README.md."
+        - alert: PiholeTakarosDown
+          expr: (count(count by (target) (probe_success{job="pihole-dns-probe",instance="192.168.10.33"} == 1)) or vector(0)) < 2
+          for: 15m
+          labels:
+            severity: info
+            component: dns
+          annotations:
+            summary: "Pi-hole 192.168.10.33 does not pass both DNS probes"
+            description: "The LAN or public DNS probe against 192.168.10.33 has failed or is missing for 15 minutes. Check pihole-FTL and unbound on that CT. Runbook: 1-proxmox/pihole/README.md."
+        - alert: PiholeShypowderDown
+          expr: (count(count by (target) (probe_success{job="pihole-dns-probe",instance="192.168.10.34"} == 1)) or vector(0)) < 2
+          for: 15m
+          labels:
+            severity: info
+            component: dns
+          annotations:
+            summary: "Pi-hole 192.168.10.34 does not pass both DNS probes"
+            description: "The LAN or public DNS probe against 192.168.10.34 has failed or is missing for 15 minutes. Check pihole-FTL and unbound on that CT. Runbook: 1-proxmox/pihole/README.md."
+        - alert: PiholePatroklosDown
+          expr: (count(count by (target) (probe_success{job="pihole-dns-probe",instance="192.168.10.35"} == 1)) or vector(0)) < 2
+          for: 15m
+          labels:
+            severity: info
+            component: dns
+          annotations:
+            summary: "Pi-hole 192.168.10.35 does not pass both DNS probes"
+            description: "The LAN or public DNS probe against 192.168.10.35 has failed or is missing for 15 minutes. Check pihole-FTL and unbound on that CT. Runbook: 1-proxmox/pihole/README.md."
+
+    - name: app-availability
+      rules:
+        - alert: JellyfinDown
+          expr: (max(kube_deployment_status_replicas_available{namespace="servarr",deployment="jellyfin"}) or vector(0)) == 0
+          for: 15m
+          labels:
+            severity: warning
+            component: jellyfin
+          annotations:
+            summary: "Jellyfin is unavailable"
+            description: "Jellyfin has no available replica or its Deployment is absent. Check the jellyfin Deployment in servarr."
+        - alert: RadarrDown
+          expr: (max(kube_deployment_status_replicas_available{namespace="servarr",deployment="radarr"}) or vector(0)) == 0
+          for: 15m
+          labels:
+            severity: warning
+            component: radarr
+          annotations:
+            summary: "Radarr is unavailable"
+            description: "Radarr has no available replica or its Deployment is absent. Check the radarr Deployment in servarr."
+        - alert: SonarrDown
+          expr: (max(kube_deployment_status_replicas_available{namespace="servarr",deployment="sonarr"}) or vector(0)) == 0
+          for: 15m
+          labels:
+            severity: warning
+            component: sonarr
+          annotations:
+            summary: "Sonarr is unavailable"
+            description: "Sonarr has no available replica or its Deployment is absent. Check the sonarr Deployment in servarr."
+        - alert: ProwlarrDown
+          expr: (max(kube_deployment_status_replicas_available{namespace="servarr",deployment="prowlarr"}) or vector(0)) == 0
+          for: 15m
+          labels:
+            severity: warning
+            component: prowlarr
+          annotations:
+            summary: "Prowlarr is unavailable"
+            description: "Prowlarr has no available replica or its Deployment is absent. Check the prowlarr Deployment in servarr."
+        - alert: QbittorrentDown
+          expr: (max(kube_deployment_status_replicas_available{namespace="servarr",deployment="qbittorrent"}) or vector(0)) == 0
+          for: 15m
+          labels:
+            severity: warning
+            component: qbittorrent
+          annotations:
+            summary: "qBittorrent is unavailable"
+            description: "qBittorrent has no available replica or its Deployment is absent. Check the qbittorrent Deployment in servarr."
+        - alert: TdarrDown
+          expr: (max(kube_deployment_status_replicas_available{namespace="servarr",deployment="tdarr"}) or vector(0)) == 0
+          for: 15m
+          labels:
+            severity: warning
+            component: tdarr
+          annotations:
+            summary: "Tdarr is unavailable"
+            description: "Tdarr has no available replica or its Deployment is absent. Check the tdarr Deployment in servarr."
+        - alert: SeerrDown
+          expr: (max(kube_deployment_status_replicas_available{namespace="servarr",deployment="seerr"}) or vector(0)) == 0
+          for: 15m
+          labels:
+            severity: warning
+            component: seerr
+          annotations:
+            summary: "Seerr is unavailable"
+            description: "Seerr has no available replica or its Deployment is absent. Check the seerr Deployment in servarr."
+        - alert: BazarrDown
+          expr: (max(kube_deployment_status_replicas_available{namespace="servarr",deployment="bazarr"}) or vector(0)) == 0
+          for: 15m
+          labels:
+            severity: warning
+            component: bazarr
+          annotations:
+            summary: "Bazarr is unavailable"
+            description: "Bazarr has no available replica or its Deployment is absent. Check the bazarr Deployment in servarr."
+        - alert: CleanuparrDown
+          expr: (max(kube_deployment_status_replicas_available{namespace="servarr",deployment="cleanuparr"}) or vector(0)) == 0
+          for: 15m
+          labels:
+            severity: warning
+            component: cleanuparr
+          annotations:
+            summary: "Cleanuparr is unavailable"
+            description: "Cleanuparr has no available replica or its Deployment is absent. Check the cleanuparr Deployment in servarr."
+        - alert: JellysweepDown
+          expr: (max(kube_deployment_status_replicas_available{namespace="servarr",deployment="jellysweep"}) or vector(0)) == 0
+          for: 15m
+          labels:
+            severity: warning
+            component: jellysweep
+          annotations:
+            summary: "Jellysweep is unavailable"
+            description: "Jellysweep has no available replica or its Deployment is absent. Check the jellysweep Deployment in servarr."
+        - alert: LingarrDown
+          expr: (max(kube_deployment_status_replicas_available{namespace="servarr",deployment="lingarr"}) or vector(0)) == 0
+          for: 15m
+          labels:
+            severity: warning
+            component: lingarr
+          annotations:
+            summary: "Lingarr is unavailable"
+            description: "Lingarr has no available replica or its Deployment is absent. Check the lingarr Deployment in servarr."
+        - alert: HomeAssistantDown
+          expr: (max(kube_deployment_status_replicas_available{namespace="home-assistant",deployment="home-assistant"}) or vector(0)) == 0
+          for: 15m
+          labels:
+            severity: warning
+            component: home-assistant
+          annotations:
+            summary: "Home Assistant is unavailable"
+            description: "Home Assistant has no available replica or its Deployment is absent. Check the home-assistant Deployment in home-assistant."
+        - alert: EsphomeDown
+          expr: (max(kube_deployment_status_replicas_available{namespace="home-assistant",deployment="esphome"}) or vector(0)) == 0
+          for: 15m
+          labels:
+            severity: warning
+            component: esphome
+          annotations:
+            summary: "ESPHome is unavailable"
+            description: "ESPHome has no available replica or its Deployment is absent. Check the esphome Deployment in home-assistant."
+        - alert: ForgejoDown
+          expr: (max(kube_deployment_status_replicas_available{namespace="forgejo",deployment="forgejo"}) or vector(0)) == 0
+          for: 15m
+          labels:
+            severity: warning
+            component: forgejo
+          annotations:
+            summary: "Forgejo is unavailable"
+            description: "Forgejo has no available replica or its Deployment is absent. Check the forgejo Deployment in forgejo."
+        - alert: ArgocdServerDown
+          expr: (max(kube_deployment_status_replicas_available{namespace="argocd",deployment="argocd-server"}) or vector(0)) == 0
+          for: 15m
+          labels:
+            severity: warning
+            component: argocd-server
+          annotations:
+            summary: "Argo CD is unavailable"
+            description: "Argo CD has no available replica or its Deployment is absent. Check the argocd-server Deployment in argocd."
+        - alert: AuthentikServerDown
+          expr: (max(kube_deployment_status_replicas_available{namespace="app-authentik",deployment="authentik-server"}) or vector(0)) == 0
+          for: 15m
+          labels:
+            severity: warning
+            component: authentik-server
+          annotations:
+            summary: "Authentik is unavailable"
+            description: "Authentik has no available replica or its Deployment is absent. Check the authentik-server Deployment in app-authentik."
+        - alert: GrafanaDown
+          expr: (max(kube_deployment_status_replicas_available{namespace="observability",deployment="kube-prometheus-stack-grafana"}) or vector(0)) == 0
+          for: 15m
+          labels:
+            severity: warning
+            component: kube-prometheus-stack-grafana
+          annotations:
+            summary: "Grafana is unavailable"
+            description: "Grafana has no available replica or its Deployment is absent. Check the kube-prometheus-stack-grafana Deployment in observability."
+        - alert: SearxngDown
+          expr: (max(kube_deployment_status_replicas_available{namespace="searxng",deployment="searxng"}) or vector(0)) == 0
+          for: 15m
+          labels:
+            severity: warning
+            component: searxng
+          annotations:
+            summary: "SearXNG is unavailable"
+            description: "SearXNG has no available replica or its Deployment is absent. Check the searxng Deployment in searxng."
+        - alert: SpeedtestDown
+          expr: (max(kube_deployment_status_replicas_available{namespace="speedtest",deployment="speedtest"}) or vector(0)) == 0
+          for: 15m
+          labels:
+            severity: warning
+            component: speedtest
+          annotations:
+            summary: "Speedtest is unavailable"
+            description: "Speedtest has no available replica or its Deployment is absent. Check the speedtest Deployment in speedtest."
+        - alert: BreadDown
+          expr: (max(kube_deployment_status_replicas_available{namespace="bread",deployment="bread"}) or vector(0)) == 0
+          for: 15m
+          labels:
+            severity: warning
+            component: bread
+          annotations:
+            summary: "Bread is unavailable"
+            description: "Bread has no available replica or its Deployment is absent. Check the bread Deployment in bread."
+        - alert: DealFinderDown
+          expr: (max(kube_deployment_status_replicas_available{namespace="deal-finder",deployment="deal-finder"}) or vector(0)) == 0
+          for: 15m
+          labels:
+            severity: warning
+            component: deal-finder
+          annotations:
+            summary: "Deal finder is unavailable"
+            description: "Deal finder has no available replica or its Deployment is absent. Check the deal-finder Deployment in deal-finder."
+        - alert: FytoriumDown
+          expr: (max(kube_deployment_status_replicas_available{namespace="fytorium",deployment="fytorium"}) or vector(0)) == 0
+          for: 15m
+          labels:
+            severity: warning
+            component: fytorium
+          annotations:
+            summary: "Fytorium is unavailable"
+            description: "Fytorium has no available replica or its Deployment is absent. Check the fytorium Deployment in fytorium."
+        - alert: HomelableDown
+          expr: (max(kube_deployment_status_replicas_available{namespace="homelable",deployment="homelable"}) or vector(0)) == 0
+          for: 15m
+          labels:
+            severity: warning
+            component: homelable
+          annotations:
+            summary: "Homelable is unavailable"
+            description: "Homelable has no available replica or its Deployment is absent. Check the homelable Deployment in homelable."
+        - alert: OpenWebuiDown
+          expr: (max(kube_deployment_status_replicas_available{namespace="ai",deployment="open-webui"}) or vector(0)) == 0
+          for: 15m
+          labels:
+            severity: warning
+            component: open-webui
+          annotations:
+            summary: "Open WebUI is unavailable"
+            description: "Open WebUI has no available replica or its Deployment is absent. Check the open-webui Deployment in ai."
+        - alert: CpaManagerDown
+          expr: (max(kube_deployment_status_replicas_available{namespace="remote-pi",deployment="cpa-manager-plus"}) or vector(0)) == 0
+          for: 15m
+          labels:
+            severity: warning
+            component: cpa-manager-plus
+          annotations:
+            summary: "CPA Manager is unavailable"
+            description: "CPA Manager has no available replica or its Deployment is absent. Check the cpa-manager-plus Deployment in remote-pi."
+        - alert: RoborockDown
+          expr: (max(probe_success{job="tls-probe",instance="https://192.168.10.116:555/admin"}) or vector(0)) == 0
+          for: 15m
+          labels:
+            severity: info
+            component: roborock
+          annotations:
+            summary: "Roborock admin is unavailable"
+            description: "The blackbox probe of Roborock admin at https://192.168.10.116:555/admin has failed or is missing for 15 minutes."
+
+    - name: server-availability
+      rules:
+        - alert: PdmDown
+          expr: (max(probe_success{job="pdm-probe"}) or vector(0)) == 0
+          for: 15m
+          labels:
+            severity: warning
+            component: pdm
+          annotations:
+            summary: "PDM is unavailable"
+            description: "The blackbox probe of PDM at https://192.168.10.22:8443 has failed or is missing for 15 minutes."
+
+    - name: storage-availability
+      rules:
+        - alert: PbsDown
+          expr: (max(probe_success{job="pbs-probe"}) or vector(0)) == 0
+          for: 15m
+          labels:
+            severity: warning
+            component: pbs
+          annotations:
+            summary: "Proxmox Backup Server is unavailable"
+            description: "The blackbox probe of Proxmox Backup Server at https://192.168.10.31:8007 has failed or is missing for 15 minutes."
+        - alert: MinioDown
+          expr: (max(probe_success{job="minio-probe"}) or vector(0)) == 0
+          for: 15m
+          labels:
+            severity: warning
+            component: minio
+          annotations:
+            summary: "MinIO is unavailable"
+            description: "The blackbox probe of MinIO at 192.168.10.200:9001 has failed or is missing for 15 minutes."
+        - alert: TruenasDown
+          expr: (max(probe_success{job="tls-probe",instance="https://192.168.10.200:8443"}) or vector(0)) == 0
+          for: 15m
+          labels:
+            severity: info
+            component: truenas
+          annotations:
+            summary: "TrueNAS is unavailable"
+            description: "The blackbox probe of TrueNAS at https://192.168.10.200:8443 has failed or is missing for 15 minutes."

@@ -1,0 +1,26 @@
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: traefik-api-auth
+  namespace: overlook
+spec:
+  basicAuth:
+    secret: overlook-traefik-htpasswd
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: traefik-api
+  namespace: overlook
+spec:
+  entryPoints:
+    - traefik
+  routes:
+    - match: PathPrefix(`/api`)
+      kind: Rule
+      middlewares:
+        - name: traefik-api-auth
+      services:
+        - kind: TraefikService
+          name: api@internal

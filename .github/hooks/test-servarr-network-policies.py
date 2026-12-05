@@ -22,6 +22,10 @@ TRAEFIK = {
     "namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "traefik-system"}},
     "podSelector": {"matchLabels": {"app.kubernetes.io/name": "traefik"}},
 }
+OVERLOOK = {
+    "namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "overlook"}},
+    "podSelector": {"matchLabels": {"app": "overlook"}},
+}
 PROMETHEUS = {
     "namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "observability"}},
     "podSelector": {"matchLabels": {"app.kubernetes.io/name": "prometheus"}},
@@ -119,9 +123,15 @@ class ServarrNetworkPolicyTests(unittest.TestCase):
             "namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "discord-media"}},
             "podSelector": {"matchLabels": {"app.kubernetes.io/name": "openclaw"}},
         }
-        self.assertEqual(admitted(*pod_port("tdarr", 8265)), [TRAEFIK])
+        self.assertEqual(admitted(*pod_port("tdarr", 8265)), [TRAEFIK, OVERLOOK])
         self.assertEqual(admitted(*pod_port("tdarr", 8266)), [{"podSelector": {"matchLabels": {"app": "tdarr-node"}}}])
         self.assertEqual(admitted(*pod_port("tdarr", 8267)), [media_bot])
+
+    def test_overlook_reaches_its_sources(self):
+        for app, port in [("jellyfin", 8096), ("radarr", 7878), ("sonarr", 8989), ("prowlarr", 9696),
+                          ("qbittorrent", 8080), ("tdarr", 8265), ("seerr", 5055)]:
+            with self.subTest(app=app):
+                self.assertIn(OVERLOOK, admitted(*pod_port(app, port)))
 
     def test_routed_apps_admit_traefik(self):
         for route in kind("IngressRoute"):

@@ -21,6 +21,16 @@ spec:
       ports:
         - port: 8123
           protocol: TCP
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: overlook
+          podSelector:
+            matchLabels:
+              app: overlook
+      ports:
+        - port: 8123
+          protocol: TCP
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

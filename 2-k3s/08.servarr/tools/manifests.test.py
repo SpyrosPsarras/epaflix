@@ -202,6 +202,7 @@ class TdarrTests(unittest.TestCase):
         self.assertEqual(server["policyTypes"], ["Ingress"])
         self.assertCountEqual(server["ingress"], [
             {"from": [peer({"app.kubernetes.io/name": "traefik"}, "traefik-system")], "ports": [tcp(8265)]},
+            {"from": [peer({"app": "overlook"}, "overlook")], "ports": [tcp(8265)]},
             {"from": [peer({"app": "tdarr-node"})], "ports": [tcp(8266)]},
             {"from": [peer({"app.kubernetes.io/name": "openclaw"}, "discord-media")], "ports": [tcp(8267)]},
         ])

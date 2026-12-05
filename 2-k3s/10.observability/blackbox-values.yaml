@@ -113,6 +113,21 @@ serviceMonitor:
         action: replace
         targetLabel: job
         replacement: pihole-dns-probe
+      - sourceLabels: [__param_target]
+        regex: 'https://192\.168\.10\.22:8443'
+        action: replace
+        targetLabel: job
+        replacement: pdm-probe
+      - sourceLabels: [__param_target]
+        regex: 'https://192\.168\.10\.31:8007'
+        action: replace
+        targetLabel: job
+        replacement: pbs-probe
+      - sourceLabels: [__param_target]
+        regex: '192\.168\.10\.200:9001'
+        action: replace
+        targetLabel: job
+        replacement: minio-probe
   targets:
     - name: takaros
       url: https://192.168.10.10:8006
@@ -194,3 +209,10 @@ serviceMonitor:
     - name: pihole-35-public
       url: 192.168.10.35
       module: dns_public
+    - name: pdm
+      url: https://192.168.10.22:8443
+    - name: pbs
+      url: https://192.168.10.31:8007
+    - name: minio
+      url: 192.168.10.200:9001
+      module: tcp_connect

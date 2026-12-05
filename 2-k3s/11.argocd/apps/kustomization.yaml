@@ -22,6 +22,7 @@ resources:
   - app-immich.yaml
   - app-kube-vip.yaml
   - app-kured.yaml
+  - app-overlook.yaml
   - app-kube-vip-cloud-provider.yaml
   - app-maintenance.yaml
   - app-mcp-hub-homelab.yaml
