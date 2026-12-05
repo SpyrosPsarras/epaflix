@@ -19,6 +19,7 @@ spec:
       prune: false
     syncOptions:
       - ServerSideApply=true
+      - SkipDryRunOnMissingResource=true
   ignoreDifferences:
     - group: ""
       kind: PersistentVolumeClaim

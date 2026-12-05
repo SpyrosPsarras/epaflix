@@ -114,7 +114,7 @@ class ManifestTests(unittest.TestCase):
                 },
                 {
                     "namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "gh-runner"}},
-                    "podSelector": {"matchLabels": {"app.kubernetes.io/name": "gh-runner"}},
+                    "podSelector": {"matchLabels": {"epaflix.com/runner": "renovate"}},
                 },
             ],
             "ports": [{"port": 8080, "protocol": "TCP"}],
@@ -124,7 +124,7 @@ class ManifestTests(unittest.TestCase):
         workflow = yaml.safe_load((RENOVATE.parents[1] / ".github/workflows/renovate-kick.yml").read_text())
         self.assertEqual(workflow[True], {"push": {"branches": ["main"]}})
         job = workflow["jobs"]["kick"]
-        self.assertEqual(job["runs-on"], ["self-hosted", "epaflix"])
+        self.assertEqual(job["runs-on"], "arc-renovate")
         run = job["steps"][0]["run"]
         self.assertIn("http://renovate.renovate.svc.cluster.local/api/v1/repos/SpyrosPsarras%2Fepaflix/-/jobs/run", run)
         self.assertIn('"status":"running"', run)

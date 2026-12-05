@@ -1,0 +1,47 @@
+runnerScaleSetName: arc-epaflix
+githubConfigUrl: https://github.com/SpyrosPsarras/epaflix
+githubConfigSecret: arc-github-app
+minRunners: 0
+maxRunners: 3
+controllerServiceAccount:
+  namespace: arc-systems
+  name: arc-gha-rs-controller
+template:
+  spec:
+    securityContext:
+      runAsNonRoot: true
+      runAsUser: 1001
+      runAsGroup: 1001
+      fsGroup: 1001
+      seccompProfile:
+        type: RuntimeDefault
+    containers:
+      - name: runner
+        image: ghcr.io/actions/actions-runner
+        command:
+          - bash
+          - -c
+          - |
+            set -euo pipefail
+            install -d -m 700 /home/runner/.ssh
+            install -m 600 /keys/id_ed25519 /home/runner/.ssh/id_ed25519
+            ssh-keyscan -H 192.168.10.32 192.168.10.33 192.168.10.34 192.168.10.35 192.168.10.10 192.168.10.11 192.168.10.12 192.168.10.13 >> /home/runner/.ssh/known_hosts 2>/dev/null || true
+            exec /home/runner/run.sh
+        volumeMounts:
+          - name: ssh-key
+            mountPath: /keys
+            readOnly: true
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            cpu: "2"
+            memory: 2Gi
+    volumes:
+      - name: ssh-key
+        secret:
+          secretName: gh-runner-secrets
+          items:
+            - key: id_ed25519
+              path: id_ed25519
