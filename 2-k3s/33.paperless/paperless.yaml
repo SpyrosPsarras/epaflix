@@ -70,7 +70,7 @@ spec:
                 name: paperless-secrets
           env:
             - {name: PAPERLESS_URL, value: "https://paperless.epaflix.com"}
-            - {name: PAPERLESS_ALLOWED_HOSTS, value: "paperless.epaflix.com,localhost,paperless.paperless"}
+            - {name: PAPERLESS_ALLOWED_HOSTS, value: "paperless.epaflix.com,localhost,paperless.paperless,paperless"}
             # Renaming the cookies logs every browser out, so keep the prefix even though no clash was found.
             - {name: PAPERLESS_COOKIE_PREFIX, value: "paperless_"}
             - {name: PAPERLESS_REDIS, value: "redis://127.0.0.1:6379"}

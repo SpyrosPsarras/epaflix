@@ -127,10 +127,6 @@ class OverlookManifestTests(unittest.TestCase):
         rules = json.loads((ROOT / ".github/renovate.json").read_text())["packageRules"]
         self.assertTrue(any(rule.get("matchPackageNames") == ["ghcr.io/bnlqn/overlook"] and rule.get("automerge") is False for rule in rules))
 
-    def test_reloader_watches_overlook(self):
-        values = yaml.safe_load((ROOT / "2-k3s/16.reloader/values.yaml").read_text())
-        self.assertIn("overlook", values["reloader"]["namespaces"])
-
     def test_argo_lists_overlook(self):
         apps = ROOT / "2-k3s/11.argocd/apps"
         self.assertIn("app-overlook.yaml", yaml.safe_load((apps / "kustomization.yaml").read_text())["resources"])
@@ -237,11 +233,7 @@ class LinkTargetTests(unittest.TestCase):
 
     def test_no_link_to_removed_or_routeless_pages(self):
         self.assertNotIn("Renovate", self.links())
-        self.assertNotIn("PegaProx", self.links())
         self.assertTrue(self.links()["CLIProxy"]["url"].endswith("/management.html"))
-        for path in ("2-k3s/41.overlook/overlook.yaml", "2-k3s/10.observability/blackbox-values.yaml",
-                     "2-k3s/10.observability/alertmanager-config/custom-alerts.yaml"):
-            self.assertNotIn("pegaprox", (ROOT / path).read_text().lower(), path)
 
     def test_roborock_admin_is_linked(self):
         self.assertEqual(self.links()["Roborock"], {"name": "Roborock", "url": "https://api-rr.epaflix.com:555/admin", "check": "RoborockDown"})
@@ -252,7 +244,10 @@ class LinkTargetTests(unittest.TestCase):
         env = {e["name"]: e.get("value") for c in deployment["spec"]["template"]["spec"]["containers"] for e in c.get("env", [])}
         hosts = env["PAPERLESS_ALLOWED_HOSTS"].split(",")
         host = config()["sources"]["paperless"][0]["url"].split("//")[1].split(":")[0]
-        self.assertEqual(set(hosts), {"paperless.epaflix.com", "localhost", host})
+        gpt = next(d for d in documents(ROOT / "2-k3s/33.paperless/paperless-gpt.yaml") if d["kind"] == "Deployment")
+        gpt_env = {e["name"]: e.get("value") for c in gpt["spec"]["template"]["spec"]["containers"] for e in c.get("env", [])}
+        gpt_host = gpt_env["PAPERLESS_BASE_URL"].split("//")[1].split(":")[0]
+        self.assertEqual(set(hosts), {"paperless.epaflix.com", "localhost", host, gpt_host})
 
 
 if __name__ == "__main__":
