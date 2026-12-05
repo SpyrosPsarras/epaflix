@@ -1,6 +1,6 @@
 #requirements:
 #finviz==2.1.0
-#wmill==1.882.0
+#wmill==1.895.1
 
 import ast
 import csv
