@@ -1,0 +1,72 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: overlook
+  namespace: overlook
+  labels:
+    app: overlook
+  annotations:
+    secret.reloader.stakater.com/reload: overlook-keys
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: overlook
+  template:
+    metadata:
+      labels:
+        app: overlook
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: overlook
+          image: ghcr.io/bnlqn/overlook
+          args:
+            - -config
+            - /etc/overlook/overlook.yaml
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          envFrom:
+            - secretRef:
+                name: overlook-keys
+          env:
+            - name: TZ
+              value: Europe/Athens
+          ports:
+            - containerPort: 8080
+              name: http
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 10
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - name: config
+              mountPath: /etc/overlook
+              readOnly: true
+      volumes:
+        - name: config
+          configMap:
+            name: overlook-config

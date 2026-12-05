@@ -1,0 +1,147 @@
+sources:
+  prometheus:
+    - url: http://kube-prometheus-stack-prometheus.observability:9090
+      alertmanager: http://kube-prometheus-stack-alertmanager.observability:9093
+      areas:
+        proxmox: servers
+        node-disk: servers
+        cilium: servers
+        k3s-system-upgrade: servers
+        k3s-api-vip: servers
+        nvidia-gpu: servers
+        shypowder-pool-health: servers
+        server-availability: servers
+        truenas-memory: storage
+        truenas-pool-capacity: storage
+        truenas-pool-health: storage
+        kubernetes-storage-capacity: storage
+        loki-storage: storage
+        prometheus-storage: storage
+        postgres-backup: storage
+        storage-availability: storage
+        pihole: network
+        traefik: network
+        tls-certificates: network
+        aaaa-tripwire: network
+        app-availability: apps
+        slskd: apps
+        lidarr: apps
+        navidrome: apps
+        digarr: apps
+        paperless: apps
+        immich: apps
+        windmill: apps
+        vaultwarden: apps
+        ntfy: apps
+        home-assistant: apps
+        renovate: apps
+        argocd: apps
+        cliproxy: apps
+        llama-server: apps
+        cleanuparr-blocklist: apps
+        orphan-census: apps
+        sonarr-regrab-census: apps
+        configarr: apps
+        seadexarr: apps
+        prowlarr-indexer-health: apps
+        prowlarr-appsync-drift: apps
+        cleanuparr-queuecleaner-health: apps
+        blind-queue-check: apps
+        qbt-stuck-torrent-check: apps
+        torrent-hnr-check: apps
+        servarr-qbittorrent: apps
+        servarr-vpn-picker: apps
+  proxmox:
+    - url: https://takaros.epaflix.com:8006
+      token: overlook@pve!overlook
+      secret: ${PROXMOX_SECRET}
+  traefik:
+    - url: http://traefik-api.traefik-system:8080
+      user: overlook
+      password: ${TRAEFIK_PASSWORD}
+      link: https://traefik.epaflix.com
+  jellyfin:
+    - url: http://jellyfin.servarr:8096
+      key: ${JELLYFIN_KEY}
+  radarr:
+    - url: http://radarr.servarr:7878
+      key: ${RADARR_KEY}
+  sonarr:
+    - url: http://sonarr.servarr:8989
+      key: ${SONARR_KEY}
+  prowlarr:
+    - url: http://prowlarr.servarr:9696
+      key: ${PROWLARR_KEY}
+  qbittorrent:
+    - url: http://qbittorrent.servarr:8080
+      key: ${QBITTORRENT_KEY}
+  tdarr:
+    - url: http://tdarr.servarr:8265
+  seerr:
+    - url: http://seerr.servarr:5055
+      key: ${SEERR_KEY}
+      link: https://seerr.epaflix.com
+  homeassistant:
+    - url: http://home-assistant.home-assistant:8123
+      token: ${HOMEASSISTANT_TOKEN}
+      link: https://ha.epaflix.com
+  paperless:
+    - url: http://paperless.paperless:8000
+      token: ${PAPERLESS_TOKEN}
+  immich:
+    - url: http://immich-server.immich:2283
+      key: ${IMMICH_KEY}
+  github:
+    - repos: [SpyrosPsarras/epaflix]
+      bots: ["epaflix-homelab-renovate[bot]"]
+
+apps:
+  - {name: Jellyfin, url: "https://jellyfin.epaflix.com", icon: jellyfin.svg, check: JellyfinDown}
+  - {name: Seerr, url: "https://seerr.epaflix.com", icon: seerr.svg, check: SeerrDown}
+  - {name: Immich, url: "https://immich.epaflix.com", icon: immich.svg, check: ImmichServerDown}
+  - {name: Paperless, url: "https://paperless.epaflix.com", icon: paperless-ngx.svg, check: PaperlessDown}
+  - {name: Home Assistant, url: "https://ha.epaflix.com", icon: home-assistant.svg, check: HomeAssistantDown}
+  - {name: Navidrome, url: "https://navidrome.epaflix.com", check: NavidromeDown}
+  - {name: Open WebUI, url: "https://open-webui.epaflix.com", check: OpenWebuiDown}
+  - {name: SearXNG, url: "https://searxng.epaflix.com", check: SearxngDown}
+  - {name: Vaultwarden, url: "https://vaultwarden.epaflix.com", check: VaultwardenDown}
+  - {name: Speedtest, url: "https://speedtest.epaflix.com", check: SpeedtestDown}
+  - {name: Bread, url: "https://bread.epaflix.com", check: BreadDown}
+  - {name: Deals, url: "https://deals.epaflix.com", check: DealFinderDown}
+  - {name: Fytorium, url: "https://fytorium.epaflix.com", check: FytoriumDown}
+  - {name: Windmill, url: "https://windmill.epaflix.com", check: WindmillDown}
+  - {name: ntfy, url: "https://ntfy.epaflix.com", check: NtfyDown}
+
+tools:
+  - {name: Proxmox, url: "https://takaros.epaflix.com:8006", icon: proxmox.svg, check: ProxmoxHostDown}
+  - {name: PDM, url: "https://pdm.epaflix.com", check: PdmDown}
+  - {name: PegaProx, url: "https://pegaprox.epaflix.com", check: PegaproxDown}
+  - {name: Proxmox Backup Server, url: "https://192.168.10.31:8007", icon: proxmox-backup-server.svg, check: PbsDown}
+  - {name: TrueNAS, url: "https://truenas.epaflix.com", check: TruenasDown}
+  - {name: MinIO, url: "https://minio-console.epaflix.com", check: MinioDown}
+  - {name: Pi-hole primary, url: "https://192.168.10.32/admin", icon: pi-hole.svg, check: PiholePrimaryDown}
+  - {name: Pi-hole takaros, url: "https://192.168.10.33/admin", icon: pi-hole.svg, check: PiholeTakarosDown}
+  - {name: Pi-hole shypowder, url: "https://192.168.10.34/admin", icon: pi-hole.svg, check: PiholeShypowderDown}
+  - {name: Pi-hole patroklos, url: "https://192.168.10.35/admin", icon: pi-hole.svg, check: PiholePatroklosDown}
+  - {name: Traefik, url: "https://traefik.epaflix.com", icon: traefik-proxy.svg, check: TraefikDown}
+  - {name: Authentik, url: "https://auth.epaflix.com", check: AuthentikServerDown}
+  - {name: Argo CD, url: "https://argocd.epaflix.com", check: ArgocdServerDown}
+  - {name: Grafana, url: "https://grafana.epaflix.com", icon: grafana.svg, check: GrafanaDown}
+  - {name: Forgejo, url: "https://git.epaflix.com", icon: forgejo.svg, check: ForgejoDown}
+  - {name: Renovate, url: "https://renovate.epaflix.com", check: RenovateUnavailable}
+  - {name: Homelable, url: "https://homelable.epaflix.com", check: HomelableDown}
+  - {name: ESPHome, url: "https://esphome.epaflix.com", check: EsphomeDown}
+  - {name: Radarr, url: "https://radarr.epaflix.com", icon: radarr.svg, check: RadarrDown}
+  - {name: Sonarr, url: "https://sonarr.epaflix.com", icon: sonarr.svg, check: SonarrDown}
+  - {name: Prowlarr, url: "https://prowlarr.epaflix.com", icon: prowlarr.svg, check: ProwlarrDown}
+  - {name: qBittorrent, url: "https://qbittorrent.epaflix.com", icon: qbittorrent.svg, check: QbittorrentDown}
+  - {name: Tdarr, url: "https://tdarr.epaflix.com", icon: tdarr.svg, check: TdarrDown}
+  - {name: Bazarr, url: "https://bazarr.epaflix.com", check: BazarrDown}
+  - {name: Cleanuparr, url: "https://cleanuparr.epaflix.com", check: CleanuparrDown}
+  - {name: Jellysweep, url: "https://jellysweep.epaflix.com", check: JellysweepDown}
+  - {name: Lingarr, url: "https://lingarr.epaflix.com", check: LingarrDown}
+  - {name: Lidarr, url: "https://lidarr.epaflix.com", check: LidarrDown}
+  - {name: slskd, url: "https://slskd.epaflix.com", check: SlskdDown}
+  - {name: Digarr, url: "https://digarr.epaflix.com", check: DigarrDown}
+  - {name: CLIProxy, url: "https://cliproxy.epaflix.com", check: CLIProxyNoActivePod}
+  - {name: CPA Manager, url: "https://cpamp.epaflix.com", check: CpaManagerDown}
