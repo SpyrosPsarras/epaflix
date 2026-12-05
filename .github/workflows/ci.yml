@@ -467,7 +467,6 @@ jobs:
           python3 2-k3s/13.t3code/one/tools/manager-runtime.test.py -v
           python3 2-k3s/13.t3code/one/files/idle-rollout.test.py
           python3 2-k3s/13.t3code/one/files/pi-setup.test.py
-          bash 1-proxmox/pegaprox/pegaprox-auto-update.test.sh
           bash 1-proxmox/pihole/push.test.sh
           bash 1-proxmox/pihole/keepalived/check-dns.test.sh
           bash 1-proxmox/pihole/aaaa-tripwire.test.sh

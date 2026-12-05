@@ -1,6 +1,6 @@
 # PDM
 
-Proxmox Datacenter Manager for the `e-pavli` cluster and the backup server. VM 1022 `pdm` on evanthoulaki, `pdm.epaflix.com`, `192.168.10.22`. It replaced PegaProx. See `docs/superpowers/specs/2026-11-26-pdm-design.md`.
+Proxmox Datacenter Manager for the `e-pavli` cluster and the backup server. VM 1022 `pdm` on evanthoulaki, `pdm.epaflix.com`, `192.168.10.22`. See `docs/superpowers/specs/2026-11-26-pdm-design.md`.
 
 ## VM
 
