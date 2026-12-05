@@ -27,7 +27,7 @@ generators:
 
 images:
   - name: docker.io/eceasy/cli-proxy-api
-    newTag: v8.0.80@sha256:0695ae8721d623ed31179369fc7127d469f10a14a37a49c366e82a16383662f8
+    newTag: v8.1.11@sha256:17eeaa3cd165f5ea7898b5e0b9fefd63a3c6ee4eaa9d6b1b49a3dbf8adfc0c39
   - name: docker.io/seakee/cpa-manager-plus
     newTag: v1.14.10@sha256:0e803f21d51aceea7b752686417bf57f40678d8068fe102ba23cb2a3afb414e1
 
