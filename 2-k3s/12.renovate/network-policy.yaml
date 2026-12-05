@@ -28,7 +28,7 @@ spec:
               kubernetes.io/metadata.name: gh-runner
           podSelector:
             matchLabels:
-              app.kubernetes.io/name: gh-runner
+              epaflix.com/runner: renovate
       ports:
         - port: 8080
           protocol: TCP

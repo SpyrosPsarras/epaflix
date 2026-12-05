@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   kick:
-    runs-on: [self-hosted, epaflix]
+    runs-on: arc-renovate
     timeout-minutes: 35
     steps:
       - name: Ask Renovate CE to run a job
