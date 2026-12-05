@@ -3633,3 +3633,962 @@ tests:
       - eval_time: 15m
         alertname: RenovateQueueStuck
         exp_alerts: []
+  - name: App availability fires when replicas are 0
+    interval: 1m
+    input_series:
+      - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="jellyfin"}'
+        values: '0x20'
+      - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="radarr"}'
+        values: '0x20'
+      - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="sonarr"}'
+        values: '0x20'
+      - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="prowlarr"}'
+        values: '0x20'
+      - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="qbittorrent"}'
+        values: '0x20'
+      - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="tdarr"}'
+        values: '0x20'
+      - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="seerr"}'
+        values: '0x20'
+      - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="bazarr"}'
+        values: '0x20'
+      - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="cleanuparr"}'
+        values: '0x20'
+      - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="jellysweep"}'
+        values: '0x20'
+      - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="lingarr"}'
+        values: '0x20'
+      - series: 'kube_deployment_status_replicas_available{namespace="home-assistant",deployment="home-assistant"}'
+        values: '0x20'
+      - series: 'kube_deployment_status_replicas_available{namespace="home-assistant",deployment="esphome"}'
+        values: '0x20'
+      - series: 'kube_deployment_status_replicas_available{namespace="forgejo",deployment="forgejo"}'
+        values: '0x20'
+      - series: 'kube_deployment_status_replicas_available{namespace="argocd",deployment="argocd-server"}'
+        values: '0x20'
+      - series: 'kube_deployment_status_replicas_available{namespace="app-authentik",deployment="authentik-server"}'
+        values: '0x20'
+      - series: 'kube_deployment_status_replicas_available{namespace="observability",deployment="kube-prometheus-stack-grafana"}'
+        values: '0x20'
+      - series: 'kube_deployment_status_replicas_available{namespace="searxng",deployment="searxng"}'
+        values: '0x20'
+      - series: 'kube_deployment_status_replicas_available{namespace="speedtest",deployment="speedtest"}'
+        values: '0x20'
+      - series: 'kube_deployment_status_replicas_available{namespace="bread",deployment="bread"}'
+        values: '0x20'
+      - series: 'kube_deployment_status_replicas_available{namespace="deal-finder",deployment="deal-finder"}'
+        values: '0x20'
+      - series: 'kube_deployment_status_replicas_available{namespace="fytorium",deployment="fytorium"}'
+        values: '0x20'
+      - series: 'kube_deployment_status_replicas_available{namespace="homelable",deployment="homelable"}'
+        values: '0x20'
+      - series: 'kube_deployment_status_replicas_available{namespace="ai",deployment="open-webui"}'
+        values: '0x20'
+      - series: 'kube_deployment_status_replicas_available{namespace="remote-pi",deployment="cpa-manager-plus"}'
+        values: '0x20'
+      - series: 'kube_deployment_status_replicas_available{namespace="traefik-system",deployment="traefik"}'
+        values: '0x20'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: JellyfinDown
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: JellyfinDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: jellyfin
+            exp_annotations:
+              summary: "Jellyfin is unavailable"
+              description: "Jellyfin has no available replica or its Deployment is absent. Check the jellyfin Deployment in servarr."
+      - eval_time: 14m
+        alertname: RadarrDown
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: RadarrDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: radarr
+            exp_annotations:
+              summary: "Radarr is unavailable"
+              description: "Radarr has no available replica or its Deployment is absent. Check the radarr Deployment in servarr."
+      - eval_time: 14m
+        alertname: SonarrDown
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: SonarrDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: sonarr
+            exp_annotations:
+              summary: "Sonarr is unavailable"
+              description: "Sonarr has no available replica or its Deployment is absent. Check the sonarr Deployment in servarr."
+      - eval_time: 14m
+        alertname: ProwlarrDown
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: ProwlarrDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: prowlarr
+            exp_annotations:
+              summary: "Prowlarr is unavailable"
+              description: "Prowlarr has no available replica or its Deployment is absent. Check the prowlarr Deployment in servarr."
+      - eval_time: 14m
+        alertname: QbittorrentDown
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: QbittorrentDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: qbittorrent
+            exp_annotations:
+              summary: "qBittorrent is unavailable"
+              description: "qBittorrent has no available replica or its Deployment is absent. Check the qbittorrent Deployment in servarr."
+      - eval_time: 14m
+        alertname: TdarrDown
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: TdarrDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: tdarr
+            exp_annotations:
+              summary: "Tdarr is unavailable"
+              description: "Tdarr has no available replica or its Deployment is absent. Check the tdarr Deployment in servarr."
+      - eval_time: 14m
+        alertname: SeerrDown
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: SeerrDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: seerr
+            exp_annotations:
+              summary: "Seerr is unavailable"
+              description: "Seerr has no available replica or its Deployment is absent. Check the seerr Deployment in servarr."
+      - eval_time: 14m
+        alertname: BazarrDown
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: BazarrDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: bazarr
+            exp_annotations:
+              summary: "Bazarr is unavailable"
+              description: "Bazarr has no available replica or its Deployment is absent. Check the bazarr Deployment in servarr."
+      - eval_time: 14m
+        alertname: CleanuparrDown
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: CleanuparrDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: cleanuparr
+            exp_annotations:
+              summary: "Cleanuparr is unavailable"
+              description: "Cleanuparr has no available replica or its Deployment is absent. Check the cleanuparr Deployment in servarr."
+      - eval_time: 14m
+        alertname: JellysweepDown
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: JellysweepDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: jellysweep
+            exp_annotations:
+              summary: "Jellysweep is unavailable"
+              description: "Jellysweep has no available replica or its Deployment is absent. Check the jellysweep Deployment in servarr."
+      - eval_time: 14m
+        alertname: LingarrDown
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: LingarrDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: lingarr
+            exp_annotations:
+              summary: "Lingarr is unavailable"
+              description: "Lingarr has no available replica or its Deployment is absent. Check the lingarr Deployment in servarr."
+      - eval_time: 14m
+        alertname: HomeAssistantDown
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: HomeAssistantDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: home-assistant
+            exp_annotations:
+              summary: "Home Assistant is unavailable"
+              description: "Home Assistant has no available replica or its Deployment is absent. Check the home-assistant Deployment in home-assistant."
+      - eval_time: 14m
+        alertname: EsphomeDown
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: EsphomeDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: esphome
+            exp_annotations:
+              summary: "ESPHome is unavailable"
+              description: "ESPHome has no available replica or its Deployment is absent. Check the esphome Deployment in home-assistant."
+      - eval_time: 14m
+        alertname: ForgejoDown
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: ForgejoDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: forgejo
+            exp_annotations:
+              summary: "Forgejo is unavailable"
+              description: "Forgejo has no available replica or its Deployment is absent. Check the forgejo Deployment in forgejo."
+      - eval_time: 14m
+        alertname: ArgocdServerDown
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: ArgocdServerDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: argocd-server
+            exp_annotations:
+              summary: "Argo CD is unavailable"
+              description: "Argo CD has no available replica or its Deployment is absent. Check the argocd-server Deployment in argocd."
+      - eval_time: 14m
+        alertname: AuthentikServerDown
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: AuthentikServerDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: authentik-server
+            exp_annotations:
+              summary: "Authentik is unavailable"
+              description: "Authentik has no available replica or its Deployment is absent. Check the authentik-server Deployment in app-authentik."
+      - eval_time: 14m
+        alertname: GrafanaDown
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: GrafanaDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: kube-prometheus-stack-grafana
+            exp_annotations:
+              summary: "Grafana is unavailable"
+              description: "Grafana has no available replica or its Deployment is absent. Check the kube-prometheus-stack-grafana Deployment in observability."
+      - eval_time: 14m
+        alertname: SearxngDown
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: SearxngDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: searxng
+            exp_annotations:
+              summary: "SearXNG is unavailable"
+              description: "SearXNG has no available replica or its Deployment is absent. Check the searxng Deployment in searxng."
+      - eval_time: 14m
+        alertname: SpeedtestDown
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: SpeedtestDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: speedtest
+            exp_annotations:
+              summary: "Speedtest is unavailable"
+              description: "Speedtest has no available replica or its Deployment is absent. Check the speedtest Deployment in speedtest."
+      - eval_time: 14m
+        alertname: BreadDown
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: BreadDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: bread
+            exp_annotations:
+              summary: "Bread is unavailable"
+              description: "Bread has no available replica or its Deployment is absent. Check the bread Deployment in bread."
+      - eval_time: 14m
+        alertname: DealFinderDown
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: DealFinderDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: deal-finder
+            exp_annotations:
+              summary: "Deal finder is unavailable"
+              description: "Deal finder has no available replica or its Deployment is absent. Check the deal-finder Deployment in deal-finder."
+      - eval_time: 14m
+        alertname: FytoriumDown
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: FytoriumDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: fytorium
+            exp_annotations:
+              summary: "Fytorium is unavailable"
+              description: "Fytorium has no available replica or its Deployment is absent. Check the fytorium Deployment in fytorium."
+      - eval_time: 14m
+        alertname: HomelableDown
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: HomelableDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: homelable
+            exp_annotations:
+              summary: "Homelable is unavailable"
+              description: "Homelable has no available replica or its Deployment is absent. Check the homelable Deployment in homelable."
+      - eval_time: 14m
+        alertname: OpenWebuiDown
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: OpenWebuiDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: open-webui
+            exp_annotations:
+              summary: "Open WebUI is unavailable"
+              description: "Open WebUI has no available replica or its Deployment is absent. Check the open-webui Deployment in ai."
+      - eval_time: 14m
+        alertname: CpaManagerDown
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: CpaManagerDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: cpa-manager-plus
+            exp_annotations:
+              summary: "CPA Manager is unavailable"
+              description: "CPA Manager has no available replica or its Deployment is absent. Check the cpa-manager-plus Deployment in remote-pi."
+      - eval_time: 14m
+        alertname: TraefikDown
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: TraefikDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: traefik
+            exp_annotations:
+              summary: "Traefik is unavailable"
+              description: "Traefik has no available replica or its Deployment is absent. Check the traefik Deployment in traefik-system."
+  - name: App availability fires when the deployment is absent
+    interval: 1m
+    input_series: []
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: JellyfinDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: jellyfin
+            exp_annotations:
+              summary: "Jellyfin is unavailable"
+              description: "Jellyfin has no available replica or its Deployment is absent. Check the jellyfin Deployment in servarr."
+      - eval_time: 15m
+        alertname: RadarrDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: radarr
+            exp_annotations:
+              summary: "Radarr is unavailable"
+              description: "Radarr has no available replica or its Deployment is absent. Check the radarr Deployment in servarr."
+      - eval_time: 15m
+        alertname: SonarrDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: sonarr
+            exp_annotations:
+              summary: "Sonarr is unavailable"
+              description: "Sonarr has no available replica or its Deployment is absent. Check the sonarr Deployment in servarr."
+      - eval_time: 15m
+        alertname: ProwlarrDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: prowlarr
+            exp_annotations:
+              summary: "Prowlarr is unavailable"
+              description: "Prowlarr has no available replica or its Deployment is absent. Check the prowlarr Deployment in servarr."
+      - eval_time: 15m
+        alertname: QbittorrentDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: qbittorrent
+            exp_annotations:
+              summary: "qBittorrent is unavailable"
+              description: "qBittorrent has no available replica or its Deployment is absent. Check the qbittorrent Deployment in servarr."
+      - eval_time: 15m
+        alertname: TdarrDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: tdarr
+            exp_annotations:
+              summary: "Tdarr is unavailable"
+              description: "Tdarr has no available replica or its Deployment is absent. Check the tdarr Deployment in servarr."
+      - eval_time: 15m
+        alertname: SeerrDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: seerr
+            exp_annotations:
+              summary: "Seerr is unavailable"
+              description: "Seerr has no available replica or its Deployment is absent. Check the seerr Deployment in servarr."
+      - eval_time: 15m
+        alertname: BazarrDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: bazarr
+            exp_annotations:
+              summary: "Bazarr is unavailable"
+              description: "Bazarr has no available replica or its Deployment is absent. Check the bazarr Deployment in servarr."
+      - eval_time: 15m
+        alertname: CleanuparrDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: cleanuparr
+            exp_annotations:
+              summary: "Cleanuparr is unavailable"
+              description: "Cleanuparr has no available replica or its Deployment is absent. Check the cleanuparr Deployment in servarr."
+      - eval_time: 15m
+        alertname: JellysweepDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: jellysweep
+            exp_annotations:
+              summary: "Jellysweep is unavailable"
+              description: "Jellysweep has no available replica or its Deployment is absent. Check the jellysweep Deployment in servarr."
+      - eval_time: 15m
+        alertname: LingarrDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: lingarr
+            exp_annotations:
+              summary: "Lingarr is unavailable"
+              description: "Lingarr has no available replica or its Deployment is absent. Check the lingarr Deployment in servarr."
+      - eval_time: 15m
+        alertname: HomeAssistantDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: home-assistant
+            exp_annotations:
+              summary: "Home Assistant is unavailable"
+              description: "Home Assistant has no available replica or its Deployment is absent. Check the home-assistant Deployment in home-assistant."
+      - eval_time: 15m
+        alertname: EsphomeDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: esphome
+            exp_annotations:
+              summary: "ESPHome is unavailable"
+              description: "ESPHome has no available replica or its Deployment is absent. Check the esphome Deployment in home-assistant."
+      - eval_time: 15m
+        alertname: ForgejoDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: forgejo
+            exp_annotations:
+              summary: "Forgejo is unavailable"
+              description: "Forgejo has no available replica or its Deployment is absent. Check the forgejo Deployment in forgejo."
+      - eval_time: 15m
+        alertname: ArgocdServerDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: argocd-server
+            exp_annotations:
+              summary: "Argo CD is unavailable"
+              description: "Argo CD has no available replica or its Deployment is absent. Check the argocd-server Deployment in argocd."
+      - eval_time: 15m
+        alertname: AuthentikServerDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: authentik-server
+            exp_annotations:
+              summary: "Authentik is unavailable"
+              description: "Authentik has no available replica or its Deployment is absent. Check the authentik-server Deployment in app-authentik."
+      - eval_time: 15m
+        alertname: GrafanaDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: kube-prometheus-stack-grafana
+            exp_annotations:
+              summary: "Grafana is unavailable"
+              description: "Grafana has no available replica or its Deployment is absent. Check the kube-prometheus-stack-grafana Deployment in observability."
+      - eval_time: 15m
+        alertname: SearxngDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: searxng
+            exp_annotations:
+              summary: "SearXNG is unavailable"
+              description: "SearXNG has no available replica or its Deployment is absent. Check the searxng Deployment in searxng."
+      - eval_time: 15m
+        alertname: SpeedtestDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: speedtest
+            exp_annotations:
+              summary: "Speedtest is unavailable"
+              description: "Speedtest has no available replica or its Deployment is absent. Check the speedtest Deployment in speedtest."
+      - eval_time: 15m
+        alertname: BreadDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: bread
+            exp_annotations:
+              summary: "Bread is unavailable"
+              description: "Bread has no available replica or its Deployment is absent. Check the bread Deployment in bread."
+      - eval_time: 15m
+        alertname: DealFinderDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: deal-finder
+            exp_annotations:
+              summary: "Deal finder is unavailable"
+              description: "Deal finder has no available replica or its Deployment is absent. Check the deal-finder Deployment in deal-finder."
+      - eval_time: 15m
+        alertname: FytoriumDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: fytorium
+            exp_annotations:
+              summary: "Fytorium is unavailable"
+              description: "Fytorium has no available replica or its Deployment is absent. Check the fytorium Deployment in fytorium."
+      - eval_time: 15m
+        alertname: HomelableDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: homelable
+            exp_annotations:
+              summary: "Homelable is unavailable"
+              description: "Homelable has no available replica or its Deployment is absent. Check the homelable Deployment in homelable."
+      - eval_time: 15m
+        alertname: OpenWebuiDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: open-webui
+            exp_annotations:
+              summary: "Open WebUI is unavailable"
+              description: "Open WebUI has no available replica or its Deployment is absent. Check the open-webui Deployment in ai."
+      - eval_time: 15m
+        alertname: CpaManagerDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: cpa-manager-plus
+            exp_annotations:
+              summary: "CPA Manager is unavailable"
+              description: "CPA Manager has no available replica or its Deployment is absent. Check the cpa-manager-plus Deployment in remote-pi."
+      - eval_time: 15m
+        alertname: TraefikDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: traefik
+            exp_annotations:
+              summary: "Traefik is unavailable"
+              description: "Traefik has no available replica or its Deployment is absent. Check the traefik Deployment in traefik-system."
+  - name: App availability stays silent when healthy
+    interval: 1m
+    input_series:
+      - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="jellyfin"}'
+        values: '1x30'
+      - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="radarr"}'
+        values: '1x30'
+      - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="sonarr"}'
+        values: '1x30'
+      - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="prowlarr"}'
+        values: '1x30'
+      - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="qbittorrent"}'
+        values: '1x30'
+      - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="tdarr"}'
+        values: '1x30'
+      - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="seerr"}'
+        values: '1x30'
+      - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="bazarr"}'
+        values: '1x30'
+      - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="cleanuparr"}'
+        values: '1x30'
+      - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="jellysweep"}'
+        values: '1x30'
+      - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="lingarr"}'
+        values: '1x30'
+      - series: 'kube_deployment_status_replicas_available{namespace="home-assistant",deployment="home-assistant"}'
+        values: '1x30'
+      - series: 'kube_deployment_status_replicas_available{namespace="home-assistant",deployment="esphome"}'
+        values: '1x30'
+      - series: 'kube_deployment_status_replicas_available{namespace="forgejo",deployment="forgejo"}'
+        values: '1x30'
+      - series: 'kube_deployment_status_replicas_available{namespace="argocd",deployment="argocd-server"}'
+        values: '1x30'
+      - series: 'kube_deployment_status_replicas_available{namespace="app-authentik",deployment="authentik-server"}'
+        values: '1x30'
+      - series: 'kube_deployment_status_replicas_available{namespace="observability",deployment="kube-prometheus-stack-grafana"}'
+        values: '1x30'
+      - series: 'kube_deployment_status_replicas_available{namespace="searxng",deployment="searxng"}'
+        values: '1x30'
+      - series: 'kube_deployment_status_replicas_available{namespace="speedtest",deployment="speedtest"}'
+        values: '1x30'
+      - series: 'kube_deployment_status_replicas_available{namespace="bread",deployment="bread"}'
+        values: '1x30'
+      - series: 'kube_deployment_status_replicas_available{namespace="deal-finder",deployment="deal-finder"}'
+        values: '1x30'
+      - series: 'kube_deployment_status_replicas_available{namespace="fytorium",deployment="fytorium"}'
+        values: '1x30'
+      - series: 'kube_deployment_status_replicas_available{namespace="homelable",deployment="homelable"}'
+        values: '1x30'
+      - series: 'kube_deployment_status_replicas_available{namespace="ai",deployment="open-webui"}'
+        values: '1x30'
+      - series: 'kube_deployment_status_replicas_available{namespace="remote-pi",deployment="cpa-manager-plus"}'
+        values: '1x30'
+      - series: 'kube_deployment_status_replicas_available{namespace="traefik-system",deployment="traefik"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: JellyfinDown
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: RadarrDown
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: SonarrDown
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: ProwlarrDown
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: QbittorrentDown
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: TdarrDown
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: SeerrDown
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: BazarrDown
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: CleanuparrDown
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: JellysweepDown
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: LingarrDown
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: HomeAssistantDown
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: EsphomeDown
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: ForgejoDown
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: ArgocdServerDown
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: AuthentikServerDown
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: GrafanaDown
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: SearxngDown
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: SpeedtestDown
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: BreadDown
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: DealFinderDown
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: FytoriumDown
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: HomelableDown
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: OpenWebuiDown
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: CpaManagerDown
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: TraefikDown
+        exp_alerts: []
+  - name: Availability probes fire when they fail
+    interval: 1m
+    input_series:
+      - series: 'probe_success{job="pdm-probe",instance="https://192.168.10.22:8443"}'
+        values: '0x20'
+      - series: 'probe_success{job="pegaprox-probe",instance="https://192.168.10.21:5000"}'
+        values: '0x20'
+      - series: 'probe_success{job="pbs-probe",instance="https://192.168.10.31:8007"}'
+        values: '0x20'
+      - series: 'probe_success{job="minio-probe",instance="192.168.10.200:9000"}'
+        values: '0x20'
+      - series: 'probe_success{job="tls-probe",instance="https://192.168.10.200:8443"}'
+        values: '0x20'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: PdmDown
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: PdmDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: pdm
+            exp_annotations:
+              summary: "PDM is unavailable"
+              description: "The blackbox probe of PDM at https://192.168.10.22:8443 has failed or is missing for 15 minutes."
+      - eval_time: 14m
+        alertname: PegaproxDown
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: PegaproxDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: pegaprox
+            exp_annotations:
+              summary: "PegaProx is unavailable"
+              description: "The blackbox probe of PegaProx at https://192.168.10.21:5000 has failed or is missing for 15 minutes."
+      - eval_time: 14m
+        alertname: PbsDown
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: PbsDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: pbs
+            exp_annotations:
+              summary: "Proxmox Backup Server is unavailable"
+              description: "The blackbox probe of Proxmox Backup Server at https://192.168.10.31:8007 has failed or is missing for 15 minutes."
+      - eval_time: 14m
+        alertname: MinioDown
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: MinioDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: minio
+            exp_annotations:
+              summary: "MinIO is unavailable"
+              description: "The blackbox probe of MinIO at 192.168.10.200:9000 has failed or is missing for 15 minutes."
+      - eval_time: 14m
+        alertname: TruenasDown
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: TruenasDown
+        exp_alerts:
+          - exp_labels:
+              severity: info
+              component: truenas
+            exp_annotations:
+              summary: "TrueNAS is unavailable"
+              description: "The blackbox probe of TrueNAS at https://192.168.10.200:8443 has failed or is missing for 15 minutes."
+  - name: Availability probes fire when they are missing
+    interval: 1m
+    input_series: []
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: PdmDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: pdm
+            exp_annotations:
+              summary: "PDM is unavailable"
+              description: "The blackbox probe of PDM at https://192.168.10.22:8443 has failed or is missing for 15 minutes."
+      - eval_time: 15m
+        alertname: PegaproxDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: pegaprox
+            exp_annotations:
+              summary: "PegaProx is unavailable"
+              description: "The blackbox probe of PegaProx at https://192.168.10.21:5000 has failed or is missing for 15 minutes."
+      - eval_time: 15m
+        alertname: PbsDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: pbs
+            exp_annotations:
+              summary: "Proxmox Backup Server is unavailable"
+              description: "The blackbox probe of Proxmox Backup Server at https://192.168.10.31:8007 has failed or is missing for 15 minutes."
+      - eval_time: 15m
+        alertname: MinioDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: minio
+            exp_annotations:
+              summary: "MinIO is unavailable"
+              description: "The blackbox probe of MinIO at 192.168.10.200:9000 has failed or is missing for 15 minutes."
+      - eval_time: 15m
+        alertname: TruenasDown
+        exp_alerts:
+          - exp_labels:
+              severity: info
+              component: truenas
+            exp_annotations:
+              summary: "TrueNAS is unavailable"
+              description: "The blackbox probe of TrueNAS at https://192.168.10.200:8443 has failed or is missing for 15 minutes."
+  - name: Availability probes stay silent when they pass
+    interval: 1m
+    input_series:
+      - series: 'probe_success{job="pdm-probe",instance="https://192.168.10.22:8443"}'
+        values: '1x30'
+      - series: 'probe_success{job="pegaprox-probe",instance="https://192.168.10.21:5000"}'
+        values: '1x30'
+      - series: 'probe_success{job="pbs-probe",instance="https://192.168.10.31:8007"}'
+        values: '1x30'
+      - series: 'probe_success{job="minio-probe",instance="192.168.10.200:9000"}'
+        values: '1x30'
+      - series: 'probe_success{job="tls-probe",instance="https://192.168.10.200:8443"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: PdmDown
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: PegaproxDown
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: PbsDown
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: MinioDown
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: TruenasDown
+        exp_alerts: []
+  - name: Pi-hole dot fails when one probe fails
+    interval: 1m
+    input_series:
+      - series: 'probe_success{job="pihole-dns-probe",instance="192.168.10.33",target="pihole-33-lan"}'
+        values: '1x20'
+      - series: 'probe_success{job="pihole-dns-probe",instance="192.168.10.33",target="pihole-33-public"}'
+        values: '0x20'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: PiholeTakarosDown
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: PiholeTakarosDown
+        exp_alerts:
+          - exp_labels:
+              severity: info
+              component: dns
+            exp_annotations:
+              summary: "Pi-hole 192.168.10.33 does not pass both DNS probes"
+              description: "The LAN or public DNS probe against 192.168.10.33 has failed or is missing for 15 minutes. Check pihole-FTL and unbound on that CT. Runbook: 1-proxmox/pihole/README.md."
+  - name: Pi-hole dot fails when one probe disappears
+    interval: 1m
+    input_series:
+      - series: 'probe_success{job="pihole-dns-probe",instance="192.168.10.34",target="pihole-34-lan"}'
+        values: '1x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: PiholeShypowderDown
+        exp_alerts:
+          - exp_labels:
+              severity: info
+              component: dns
+            exp_annotations:
+              summary: "Pi-hole 192.168.10.34 does not pass both DNS probes"
+              description: "The LAN or public DNS probe against 192.168.10.34 has failed or is missing for 15 minutes. Check pihole-FTL and unbound on that CT. Runbook: 1-proxmox/pihole/README.md."
+  - name: Pi-hole dots stay silent when both probes pass
+    interval: 1m
+    input_series:
+      - series: 'probe_success{job="pihole-dns-probe",instance="192.168.10.32",target="pihole-32-lan"}'
+        values: '1x30'
+      - series: 'probe_success{job="pihole-dns-probe",instance="192.168.10.32",target="pihole-32-public"}'
+        values: '1x30'
+      - series: 'probe_success{job="pihole-dns-probe",instance="192.168.10.33",target="pihole-33-lan"}'
+        values: '1x30'
+      - series: 'probe_success{job="pihole-dns-probe",instance="192.168.10.33",target="pihole-33-public"}'
+        values: '1x30'
+      - series: 'probe_success{job="pihole-dns-probe",instance="192.168.10.34",target="pihole-34-lan"}'
+        values: '1x30'
+      - series: 'probe_success{job="pihole-dns-probe",instance="192.168.10.34",target="pihole-34-public"}'
+        values: '1x30'
+      - series: 'probe_success{job="pihole-dns-probe",instance="192.168.10.35",target="pihole-35-lan"}'
+        values: '1x30'
+      - series: 'probe_success{job="pihole-dns-probe",instance="192.168.10.35",target="pihole-35-public"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: PiholePrimaryDown
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: PiholeTakarosDown
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: PiholeShypowderDown
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: PiholePatroklosDown
+        exp_alerts: []
