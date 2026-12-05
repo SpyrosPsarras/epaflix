@@ -52,7 +52,7 @@ sources:
         servarr-qbittorrent: apps
         servarr-vpn-picker: apps
   proxmox:
-    - url: https://takaros.epaflix.com:8006
+    - url: https://evanthoulaki.epaflix.com:8006
       token: overlook@pve!overlook
       secret: ${PROXMOX_SECRET}
   traefik:
@@ -113,9 +113,8 @@ apps:
   - {name: ntfy, url: "https://ntfy.epaflix.com", check: NtfyDown}
 
 tools:
-  - {name: Proxmox, url: "https://takaros.epaflix.com:8006", icon: proxmox.svg, check: ProxmoxHostDown}
+  - {name: Proxmox, url: "https://evanthoulaki.epaflix.com:8006", icon: proxmox.svg, check: ProxmoxHostDown}
   - {name: PDM, url: "https://pdm.epaflix.com", check: PdmDown}
-  - {name: PegaProx, url: "https://pegaprox.epaflix.com", check: PegaproxDown}
   - {name: Proxmox Backup Server, url: "https://192.168.10.31:8007", icon: proxmox-backup-server.svg, check: PbsDown}
   - {name: TrueNAS, url: "https://truenas.epaflix.com", check: TruenasDown}
   - {name: MinIO, url: "https://minio-console.epaflix.com", check: MinioDown}
@@ -128,9 +127,9 @@ tools:
   - {name: Argo CD, url: "https://argocd.epaflix.com", check: ArgocdServerDown}
   - {name: Grafana, url: "https://grafana.epaflix.com", icon: grafana.svg, check: GrafanaDown}
   - {name: Forgejo, url: "https://git.epaflix.com", icon: forgejo.svg, check: ForgejoDown}
-  - {name: Renovate, url: "https://renovate.epaflix.com", check: RenovateUnavailable}
   - {name: Homelable, url: "https://homelable.epaflix.com", check: HomelableDown}
   - {name: ESPHome, url: "https://esphome.epaflix.com", check: EsphomeDown}
+  - {name: Roborock, url: "https://api-rr.epaflix.com:555/admin", check: RoborockDown}
   - {name: Radarr, url: "https://radarr.epaflix.com", icon: radarr.svg, check: RadarrDown}
   - {name: Sonarr, url: "https://sonarr.epaflix.com", icon: sonarr.svg, check: SonarrDown}
   - {name: Prowlarr, url: "https://prowlarr.epaflix.com", icon: prowlarr.svg, check: ProwlarrDown}
@@ -143,5 +142,5 @@ tools:
   - {name: Lidarr, url: "https://lidarr.epaflix.com", check: LidarrDown}
   - {name: slskd, url: "https://slskd.epaflix.com", check: SlskdDown}
   - {name: Digarr, url: "https://digarr.epaflix.com", check: DigarrDown}
-  - {name: CLIProxy, url: "https://cliproxy.epaflix.com", check: CLIProxyNoActivePod}
+  - {name: CLIProxy, url: "https://cliproxy.epaflix.com/management.html", check: CLIProxyNoActivePod}
   - {name: CPA Manager, url: "https://cpamp.epaflix.com", check: CpaManagerDown}

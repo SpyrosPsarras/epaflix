@@ -4378,11 +4378,11 @@ tests:
     input_series:
       - series: 'probe_success{job="pdm-probe",instance="https://192.168.10.22:8443"}'
         values: '0x20'
-      - series: 'probe_success{job="pegaprox-probe",instance="https://192.168.10.21:5000"}'
-        values: '0x20'
       - series: 'probe_success{job="pbs-probe",instance="https://192.168.10.31:8007"}'
         values: '0x20'
-      - series: 'probe_success{job="minio-probe",instance="192.168.10.200:9000"}'
+      - series: 'probe_success{job="minio-probe",instance="192.168.10.200:9001"}'
+        values: '0x20'
+      - series: 'probe_success{job="tls-probe",instance="https://192.168.10.116:555/admin"}'
         values: '0x20'
       - series: 'probe_success{job="tls-probe",instance="https://192.168.10.200:8443"}'
         values: '0x20'
@@ -4399,18 +4399,6 @@ tests:
             exp_annotations:
               summary: "PDM is unavailable"
               description: "The blackbox probe of PDM at https://192.168.10.22:8443 has failed or is missing for 15 minutes."
-      - eval_time: 14m
-        alertname: PegaproxDown
-        exp_alerts: []
-      - eval_time: 15m
-        alertname: PegaproxDown
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              component: pegaprox
-            exp_annotations:
-              summary: "PegaProx is unavailable"
-              description: "The blackbox probe of PegaProx at https://192.168.10.21:5000 has failed or is missing for 15 minutes."
       - eval_time: 14m
         alertname: PbsDown
         exp_alerts: []
@@ -4434,7 +4422,19 @@ tests:
               component: minio
             exp_annotations:
               summary: "MinIO is unavailable"
-              description: "The blackbox probe of MinIO at 192.168.10.200:9000 has failed or is missing for 15 minutes."
+              description: "The blackbox probe of MinIO at 192.168.10.200:9001 has failed or is missing for 15 minutes."
+      - eval_time: 14m
+        alertname: RoborockDown
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: RoborockDown
+        exp_alerts:
+          - exp_labels:
+              severity: info
+              component: roborock
+            exp_annotations:
+              summary: "Roborock admin is unavailable"
+              description: "The blackbox probe of Roborock admin at https://192.168.10.116:555/admin has failed or is missing for 15 minutes."
       - eval_time: 14m
         alertname: TruenasDown
         exp_alerts: []
@@ -4461,15 +4461,6 @@ tests:
               summary: "PDM is unavailable"
               description: "The blackbox probe of PDM at https://192.168.10.22:8443 has failed or is missing for 15 minutes."
       - eval_time: 15m
-        alertname: PegaproxDown
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              component: pegaprox
-            exp_annotations:
-              summary: "PegaProx is unavailable"
-              description: "The blackbox probe of PegaProx at https://192.168.10.21:5000 has failed or is missing for 15 minutes."
-      - eval_time: 15m
         alertname: PbsDown
         exp_alerts:
           - exp_labels:
@@ -4486,7 +4477,16 @@ tests:
               component: minio
             exp_annotations:
               summary: "MinIO is unavailable"
-              description: "The blackbox probe of MinIO at 192.168.10.200:9000 has failed or is missing for 15 minutes."
+              description: "The blackbox probe of MinIO at 192.168.10.200:9001 has failed or is missing for 15 minutes."
+      - eval_time: 15m
+        alertname: RoborockDown
+        exp_alerts:
+          - exp_labels:
+              severity: info
+              component: roborock
+            exp_annotations:
+              summary: "Roborock admin is unavailable"
+              description: "The blackbox probe of Roborock admin at https://192.168.10.116:555/admin has failed or is missing for 15 minutes."
       - eval_time: 15m
         alertname: TruenasDown
         exp_alerts:
@@ -4501,11 +4501,11 @@ tests:
     input_series:
       - series: 'probe_success{job="pdm-probe",instance="https://192.168.10.22:8443"}'
         values: '1x30'
-      - series: 'probe_success{job="pegaprox-probe",instance="https://192.168.10.21:5000"}'
-        values: '1x30'
       - series: 'probe_success{job="pbs-probe",instance="https://192.168.10.31:8007"}'
         values: '1x30'
-      - series: 'probe_success{job="minio-probe",instance="192.168.10.200:9000"}'
+      - series: 'probe_success{job="minio-probe",instance="192.168.10.200:9001"}'
+        values: '1x30'
+      - series: 'probe_success{job="tls-probe",instance="https://192.168.10.116:555/admin"}'
         values: '1x30'
       - series: 'probe_success{job="tls-probe",instance="https://192.168.10.200:8443"}'
         values: '1x30'
@@ -4514,13 +4514,13 @@ tests:
         alertname: PdmDown
         exp_alerts: []
       - eval_time: 20m
-        alertname: PegaproxDown
-        exp_alerts: []
-      - eval_time: 20m
         alertname: PbsDown
         exp_alerts: []
       - eval_time: 20m
         alertname: MinioDown
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: RoborockDown
         exp_alerts: []
       - eval_time: 20m
         alertname: TruenasDown
@@ -4560,6 +4560,25 @@ tests:
             exp_annotations:
               summary: "Pi-hole 192.168.10.34 does not pass both DNS probes"
               description: "The LAN or public DNS probe against 192.168.10.34 has failed or is missing for 15 minutes. Check pihole-FTL and unbound on that CT. Runbook: 1-proxmox/pihole/README.md."
+  - name: Pi-hole dot fails when a probe fails while another exporter pod repeats the passing one
+    interval: 1m
+    input_series:
+      - series: 'probe_success{job="pihole-dns-probe",instance="192.168.10.32",target="pihole-32-lan",pod="a"}'
+        values: '1x20'
+      - series: 'probe_success{job="pihole-dns-probe",instance="192.168.10.32",target="pihole-32-lan",pod="b"}'
+        values: '1x20'
+      - series: 'probe_success{job="pihole-dns-probe",instance="192.168.10.32",target="pihole-32-public"}'
+        values: '0x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: PiholePrimaryDown
+        exp_alerts:
+          - exp_labels:
+              severity: info
+              component: dns
+            exp_annotations:
+              summary: "Pi-hole 192.168.10.32 does not pass both DNS probes"
+              description: "The LAN or public DNS probe against 192.168.10.32 has failed or is missing for 15 minutes. Check pihole-FTL and unbound on that CT. Runbook: 1-proxmox/pihole/README.md."
   - name: Pi-hole dots stay silent when both probes pass
     interval: 1m
     input_series:

@@ -1676,7 +1676,7 @@ spec:
             summary: "Pi-hole {{ $labels.instance }} fails DNS probe {{ $labels.target }}"
             description: "The blackbox DNS probe {{ $labels.target }} against {{ $labels.instance }} has failed for 15 minutes. If this is 192.168.10.30, LAN DNS is down: check keepalived on the four Pi-hole CTs (ip -4 addr show eth0, journalctl -u keepalived). Otherwise one Pi-hole is out and the rest carry DNS: check pihole-FTL and unbound on that CT and /usr/local/sbin/pihole-check-dns. Runbook: 1-proxmox/pihole/README.md."
         - alert: PiholePrimaryDown
-          expr: (count(probe_success{job="pihole-dns-probe",instance="192.168.10.32"} == 1) or vector(0)) < 2
+          expr: (count(count by (target) (probe_success{job="pihole-dns-probe",instance="192.168.10.32"} == 1)) or vector(0)) < 2
           for: 15m
           labels:
             severity: info
@@ -1685,7 +1685,7 @@ spec:
             summary: "Pi-hole 192.168.10.32 does not pass both DNS probes"
             description: "The LAN or public DNS probe against 192.168.10.32 has failed or is missing for 15 minutes. Check pihole-FTL and unbound on that CT. Runbook: 1-proxmox/pihole/README.md."
         - alert: PiholeTakarosDown
-          expr: (count(probe_success{job="pihole-dns-probe",instance="192.168.10.33"} == 1) or vector(0)) < 2
+          expr: (count(count by (target) (probe_success{job="pihole-dns-probe",instance="192.168.10.33"} == 1)) or vector(0)) < 2
           for: 15m
           labels:
             severity: info
@@ -1694,7 +1694,7 @@ spec:
             summary: "Pi-hole 192.168.10.33 does not pass both DNS probes"
             description: "The LAN or public DNS probe against 192.168.10.33 has failed or is missing for 15 minutes. Check pihole-FTL and unbound on that CT. Runbook: 1-proxmox/pihole/README.md."
         - alert: PiholeShypowderDown
-          expr: (count(probe_success{job="pihole-dns-probe",instance="192.168.10.34"} == 1) or vector(0)) < 2
+          expr: (count(count by (target) (probe_success{job="pihole-dns-probe",instance="192.168.10.34"} == 1)) or vector(0)) < 2
           for: 15m
           labels:
             severity: info
@@ -1703,7 +1703,7 @@ spec:
             summary: "Pi-hole 192.168.10.34 does not pass both DNS probes"
             description: "The LAN or public DNS probe against 192.168.10.34 has failed or is missing for 15 minutes. Check pihole-FTL and unbound on that CT. Runbook: 1-proxmox/pihole/README.md."
         - alert: PiholePatroklosDown
-          expr: (count(probe_success{job="pihole-dns-probe",instance="192.168.10.35"} == 1) or vector(0)) < 2
+          expr: (count(count by (target) (probe_success{job="pihole-dns-probe",instance="192.168.10.35"} == 1)) or vector(0)) < 2
           for: 15m
           labels:
             severity: info
@@ -1939,6 +1939,15 @@ spec:
           annotations:
             summary: "CPA Manager is unavailable"
             description: "CPA Manager has no available replica or its Deployment is absent. Check the cpa-manager-plus Deployment in remote-pi."
+        - alert: RoborockDown
+          expr: (max(probe_success{job="tls-probe",instance="https://192.168.10.116:555/admin"}) or vector(0)) == 0
+          for: 15m
+          labels:
+            severity: info
+            component: roborock
+          annotations:
+            summary: "Roborock admin is unavailable"
+            description: "The blackbox probe of Roborock admin at https://192.168.10.116:555/admin has failed or is missing for 15 minutes."
 
     - name: server-availability
       rules:
@@ -1951,15 +1960,6 @@ spec:
           annotations:
             summary: "PDM is unavailable"
             description: "The blackbox probe of PDM at https://192.168.10.22:8443 has failed or is missing for 15 minutes."
-        - alert: PegaproxDown
-          expr: (max(probe_success{job="pegaprox-probe"}) or vector(0)) == 0
-          for: 15m
-          labels:
-            severity: warning
-            component: pegaprox
-          annotations:
-            summary: "PegaProx is unavailable"
-            description: "The blackbox probe of PegaProx at https://192.168.10.21:5000 has failed or is missing for 15 minutes."
 
     - name: storage-availability
       rules:
@@ -1980,7 +1980,7 @@ spec:
             component: minio
           annotations:
             summary: "MinIO is unavailable"
-            description: "The blackbox probe of MinIO at 192.168.10.200:9000 has failed or is missing for 15 minutes."
+            description: "The blackbox probe of MinIO at 192.168.10.200:9001 has failed or is missing for 15 minutes."
         - alert: TruenasDown
           expr: (max(probe_success{job="tls-probe",instance="https://192.168.10.200:8443"}) or vector(0)) == 0
           for: 15m

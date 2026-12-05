@@ -56,13 +56,13 @@ Spyros wants one place to look for everything in epaflix. A rough overview of wh
 - PBS at `192.168.10.31:8007`, self-signed, datastore `VMs-NFS`.
 - Four Pi-holes at `192.168.10.32`–`.35`, named `pihole.epaflix.lan` and `pihole-<node>.epaflix.lan` today, self-signed. `PiholeDnsProbeFailed` covers five addresses, the VIP `.30` and the four, with a LAN and a public DNS probe per node.
 - qBittorrent 5.3.1 seeds its one `WebUI\APIKey` from a Secret; Cleanuparr uses the same key.
-- Paperless accepts `http://paperless:8000` in-cluster; paperless-gpt already calls it. Regular login is off (`PAPERLESS_DISABLE_REGULAR_LOGIN`), so a local user cannot sign in to make a token.
+- Paperless 3.5 accepts only the `PAPERLESS_URL` host and `localhost` (HTTP 400 `DisallowedHost` otherwise), so `PAPERLESS_ALLOWED_HOSTS` must add `paperless.paperless` for Overlook. Regular login is off (`PAPERLESS_DISABLE_REGULAR_LOGIN`), so a local user cannot sign in to make a token.
 - Jellyfin API keys have full admin rights. Tdarr has no key and accepts full control from anyone who reaches 8265.
 - Renovate runs on GitHub only, for `SpyrosPsarras/epaflix`, as `epaflix-homelab-renovate[bot]`. The repo auto-merges non-major updates. Forgejo has no Actions runners.
 - The hub accepts only service names in `PATHS` (`23.mcp-hub/files/hub_services.py`), with byte copies kept by `13.t3code/one/tools/sync-shared.sh`. An unknown name stops the hub. `instances/README.md` requires each upstream to enforce its own authentication; a backend without it needs an authenticated gateway, and ordinary clients must not reach its raw port. `instances/google/gateway.py` is that pattern.
 - Reloader has `watchGlobally: false` and a fixed namespace list.
 - Namespaces with NetworkPolicies among the sources: `servarr`, `paperless`, `home-assistant`, `immich`. Exact-content tests: `08.servarr/tools/manifests.test.py`, `36.home-assistant/tools/manifests.test.py`, `.github/hooks/test-servarr-network-policies.py`.
-- Per-app rules follow `max(kube_deployment_status_replicas_available{...}) == 0 or absent(...)`, `for: 15m`, `severity: warning`, tested in `custom-alerts-tests.yaml`. About 18 apps have one. Blackbox targets live in `10.observability/blackbox-values.yaml`; PDM, MinIO, PBS and PegaProx have none. The default module `https_certificate` accepts 302, 401, 403 and 404, and a target without its own `job` relabel lands in `job="tls-probe"`, which `TLSProbeFailed` and the expiry rules in `tls-alerts.yaml` select. PDM and PegaProx sit behind Authentik forward auth.
+- Per-app rules follow `max(kube_deployment_status_replicas_available{...}) == 0 or absent(...)`, `for: 15m`, `severity: warning`, tested in `custom-alerts-tests.yaml`. About 18 apps have one. Blackbox targets live in `10.observability/blackbox-values.yaml`; PDM, MinIO and PBS have none. The default module `https_certificate` accepts 302, 401, 403 and 404, and a target without its own `job` relabel lands in `job="tls-probe"`, which `TLSProbeFailed` and the expiry rules in `tls-alerts.yaml` select. PDM and PegaProx sit behind Authentik forward auth.
 - Every internal hostname needs an `address=` line in `1-proxmox/pihole/dnsmasq.d/10-epaflix.conf` pointing at `192.168.10.102` and a `local-zone` in `unbound.conf.d/no-aaaa-leak.conf`, applied with `push.sh`.
 
 ## Design
@@ -70,14 +70,14 @@ Spyros wants one place to look for everything in epaflix. A rough overview of wh
 ### Order of changes
 
 1. **Overlook** (this design), without Pi-hole and without MCP. The Pi-holes appear as links with dots.
-2. **Pi-hole certificates**, a separate design and PR: publicly trusted certificates and `.com` names for the four Pi-holes, each name resolving to that Pi-hole's own IP.
+2. **Pi-hole and PBS certificates**, a separate design and PR: publicly trusted certificates and `.com` names for the four Pi-holes and PBS, each name resolving to its own IP; then the PBS source.
 3. **Pi-hole source**: four `pihole` entries over HTTPS, each with its own `name`, the app passwords and the egress rule.
 4. **MCP through the hub** (below): hub code, gateway, owner staging, revision bumps.
 
 ### Deployment (`2-k3s/41.overlook`)
 
 - Namespace `overlook`. Service `overlook` on TCP 8080. One Deployment, one replica, image `ghcr.io/bnlqn/overlook` pinned by tag and digest in `kustomization.yaml` `images:`.
-- `configMapGenerator` builds a ConfigMap from `overlook.yaml` and PBS's `pbs.pem`, mounted read-only at `/etc/overlook`. The hash suffix restarts the pod on change.
+- `configMapGenerator` builds a ConfigMap from `overlook.yaml`, mounted read-only at `/etc/overlook`. The hash suffix restarts the pod on change.
 - Keys come from Secret `overlook-keys` (ksops, `secrets.enc.yaml`) through `envFrom`, with `secret.reloader.stakater.com/reload: overlook-keys`. `overlook` is added to Reloader's namespace list in `16.reloader/values.yaml`. Every `${VAR}` must exist in the Secret before the first sync.
 - Pod: `runAsNonRoot`, uid 65532, `readOnlyRootFilesystem`, drop all capabilities, `allowPrivilegeEscalation: false`, `seccompProfile: RuntimeDefault`, `automountServiceAccountToken: false`, `enableServiceLinks: false`. Probes `httpGet /`. `TZ` set to the cluster's zone.
 - `app-overlook.yaml` in `2-k3s/11.argocd/apps`, listed in that folder's `kustomization.yaml`.
@@ -97,8 +97,8 @@ Spyros wants one place to look for everything in epaflix. A rough overview of wh
 | Adapter | Target | Key and least privilege |
 | --- | --- | --- |
 | `prometheus` | `kube-prometheus-stack-prometheus.observability:9090` and the Alertmanager Service | None. Main check engine. `areas:` maps rule groups to areas; the `general.rules` group, which holds Watchdog, maps to no area. |
-| `proxmox` | `https://<node>.epaflix.com:8006`, one host | Token of `overlook@pve`, `PVEAuditor` on `/`, `--privsep 0`. No `ca`. |
-| `pbs` | `https://192.168.10.31:8007`, datastore `VMs-NFS` | Token of `overlook@pbs`, `DatastoreAudit` on `/datastore/VMs-NFS` for user and token. `ca: pbs.pem`, `server_name` from the certificate. |
+| `proxmox` | `https://evanthoulaki.epaflix.com:8006`, the host pve-exporter and `ProxmoxHostDown` watch | Token of `overlook@pve`, `PVEAuditor` on `/`, `--privsep 0`. No `ca`. |
+| `pbs` | Change 2, after PBS has a publicly trusted certificate | Token of `overlook@pbs`, `DatastoreAudit` on `/datastore/VMs-NFS` for user and token. |
 | `traefik` | IngressRoute on the `traefik` entrypoint with `PathPrefix(/api)`, a `basicAuth` middleware and a ClusterIP Service on that port; `link: https://traefik.epaflix.com` | The basic-auth password in `overlook-keys` and as an htpasswd Secret beside the middleware, through a ksops generator. Not reachable from outside the cluster; any pod with the password can read it. |
 | `jellyfin` | `jellyfin.servarr:8096` | A Jellyfin API key made for Overlook (full admin, R1). |
 | `radarr`, `sonarr`, `prowlarr` | `radarr.servarr:7878`, `sonarr.servarr:8989`, `prowlarr.servarr:9696` | Each app's only API key (admin). |
@@ -106,7 +106,7 @@ Spyros wants one place to look for everything in epaflix. A rough overview of wh
 | `tdarr` | `tdarr.servarr:8265` | None (full control from the pod, R1). |
 | `seerr` | `seerr.servarr:5055`, link to its public name | Seerr's API key. |
 | `homeassistant` | `home-assistant.home-assistant:8123`, `link: https://ha.epaflix.com` | Long-lived token of a non-admin user `overlook`. |
-| `paperless` | `http://paperless.paperless:8000` | Token of user `overlook`: Admin on, Superuser off, only `view_paperlesstask` and `view_global_statistics`. Regular login is off, so the token is created inside the pod with Paperless's management command. |
+| `paperless` | `http://paperless.paperless:8000`, added to `PAPERLESS_ALLOWED_HOSTS` | Token of user `overlook`: Admin on, Superuser off, only `view_paperlesstask` and `view_global_statistics`. Regular login is off, so the token is created inside the pod with Paperless's management command. |
 | `immich` | Immich server Service | Key from an admin account with only `server.statistics`, `server.storage`, `server.about`, `server.versionCheck`, `queue.read`, `adminUser.read`. |
 | `github` | `repos: [SpyrosPsarras/epaflix]` | None (public). `bots: ["epaflix-homelab-renovate[bot]"]`, checked against the API. |
 | `pihole` ×4 | Change 3 | One app password per Pi-hole. |
@@ -123,7 +123,7 @@ Left out, as links only:
 - `apps:` holds user-facing apps and `tools:` holds admin tools, limited to those with a web page, including ones Overlook cannot read (TrueNAS, Vaultwarden, Argo CD, Authentik, PDM, MinIO, Forgejo, Lidarr, Bazarr, Navidrome, homelable and similar). Overlook does not link to itself.
 - Each link's `check:` names a rule that watches only that app.
 - New rules in `custom-alerts.yaml` for every link without one: the deployment pattern for Deployments, a StatefulSet variant for StatefulSets, and a per-target blackbox rule for apps outside the cluster. `severity: warning` and a `component` label like the existing rules, with failure and missing-series tests in `custom-alerts-tests.yaml`.
-- New blackbox targets probe the backend, not the Authentik-protected URL: PDM `https://192.168.10.22:8443`, PBS `https://192.168.10.31:8007`, MinIO `192.168.10.200:9000` (`tcp_connect`), and PegaProx's backend if it is still linked. Each gets its own `job` relabel, as `ntfy-probe` does, so none joins `tls-probe`.
+- New blackbox targets probe the backend, not the Authentik-protected URL: PDM `https://192.168.10.22:8443`, PBS `https://192.168.10.31:8007`, MinIO's console `192.168.10.200:9001` (`tcp_connect`). PegaProx was removed on main (#2676) and is not linked. Each gets its own `job` relabel, as `ntfy-probe` does, so none joins `tls-probe`.
 - The four per-Pi-hole rules select by `instance`, turn the dot non-green when either of that node's probes fails or disappears, and use `severity: info`, so they do not repeat `PiholeDnsProbeFailed`'s notification. If `inhibit_rules` inhibits info alerts, a down Pi-hole reads failing rather than down; accepted.
 
 ### NetworkPolicies
@@ -152,7 +152,7 @@ Overlook's snapshot, including hostnames and problems, reaches whatever model th
 - **R3.** "What's wrong" always lists Watchdog, and InfoInhibitor whenever an info alert fires, so the homelab state never reads "up". Info alerts show as problems or as failing, depending on `inhibit_rules`. Loki log alerts do not show.
 - **R4.** Overlook is v0.x. Renovate updates wait for review because a renamed key stops the pod.
 - **R5.** Overlook is down whenever k3s is down.
-- **R6.** A regenerated PBS certificate drops the PBS source until `pbs.pem` is updated.
+- **R6.** Until change 2, PBS shows only as a link with a dot; Proxmox VE still shows its backup runs.
 - **R7.** New per-app rules add Discord alerts.
 - **R8.** Check rows link to Prometheus's in-cluster address, which a browser cannot open.
 - **R9.** The Prometheus Service balances two replicas, so the week view can differ slightly between reads.

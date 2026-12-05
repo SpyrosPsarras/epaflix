@@ -196,5 +196,49 @@ class OverlookExposureTests(unittest.TestCase):
         self.assertIn('local-zone: "overlook.epaflix.com." static\n', (pihole / "unbound.conf.d/no-aaaa-leak.conf").read_text())
 
 
+class LinkTargetTests(unittest.TestCase):
+    def links(self):
+        return {link["name"]: link for link in config()["apps"] + config()["tools"]}
+
+    def test_proxmox_source_link_and_dot_watch_one_host(self):
+        exporter = documents(ROOT / "2-k3s/10.observability/pve-exporter/servicemonitor.yaml")[0]
+        ip = exporter["spec"]["endpoints"][0]["params"]["target"][0]
+        blackbox = yaml.safe_load((ROOT / "2-k3s/10.observability/blackbox-values.yaml").read_text())
+        host = next(t["hostname"] for t in blackbox["serviceMonitor"]["targets"] if t["url"] == f"https://{ip}:8006")
+        link = self.links()["Proxmox"]
+        self.assertEqual(link["check"], "ProxmoxHostDown")
+        self.assertEqual(link["url"], f"https://{host}:8006")
+        self.assertEqual(config()["sources"]["proxmox"][0]["url"], f"https://{host}:8006")
+
+    def test_minio_dot_probes_the_console_port(self):
+        proxy = documents(ROOT / "2-k3s/05.traefik-deployment/ingress/minio-proxy.yaml")
+        route = next(d for d in proxy if d["kind"] == "IngressRoute" and any("minio-console" in r["match"] for r in d["spec"]["routes"]))
+        port = next(r for r in route["spec"]["routes"] if "minio-console" in r["match"])["services"][0]["port"]
+        blackbox = yaml.safe_load((ROOT / "2-k3s/10.observability/blackbox-values.yaml").read_text())
+        target = next(t for t in blackbox["serviceMonitor"]["targets"] if t["name"] == "minio")
+        self.assertEqual(target["url"], f"192.168.10.200:{port}")
+        relabel = next(r for r in blackbox["serviceMonitor"]["defaults"]["additionalRelabeling"] if r.get("replacement") == "minio-probe")
+        self.assertTrue(re.fullmatch(relabel["regex"], target["url"]))
+
+    def test_no_link_to_removed_or_routeless_pages(self):
+        self.assertNotIn("Renovate", self.links())
+        self.assertNotIn("PegaProx", self.links())
+        self.assertTrue(self.links()["CLIProxy"]["url"].endswith("/management.html"))
+        for path in ("2-k3s/41.overlook/overlook.yaml", "2-k3s/10.observability/blackbox-values.yaml",
+                     "2-k3s/10.observability/alertmanager-config/custom-alerts.yaml"):
+            self.assertNotIn("pegaprox", (ROOT / path).read_text().lower(), path)
+
+    def test_roborock_admin_is_linked(self):
+        self.assertEqual(self.links()["Roborock"], {"name": "Roborock", "url": "https://api-rr.epaflix.com:555/admin", "check": "RoborockDown"})
+
+    def test_paperless_accepts_overlook_host(self):
+        paperless = documents(ROOT / "2-k3s/33.paperless/paperless.yaml")
+        deployment = next(d for d in paperless if d["kind"] == "Deployment" and d["metadata"]["name"] == "paperless")
+        env = {e["name"]: e.get("value") for c in deployment["spec"]["template"]["spec"]["containers"] for e in c.get("env", [])}
+        hosts = env["PAPERLESS_ALLOWED_HOSTS"].split(",")
+        host = config()["sources"]["paperless"][0]["url"].split("//")[1].split(":")[0]
+        self.assertEqual(set(hosts), {"paperless.epaflix.com", "localhost", host})
+
+
 if __name__ == "__main__":
     unittest.main()
