@@ -22,7 +22,6 @@ renovate:
   config: |
     module.exports = {
       "platformCommit": "disabled",
-      "ignorePrAuthor": true,
       "onboarding": false,
       "requireConfig": "required",
       "repositoryCache": "enabled",
