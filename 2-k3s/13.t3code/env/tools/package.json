@@ -10,7 +10,7 @@
     "@jangmanj/pi-mcp-ext": "github:SpyrosPsarras/pi-mcp-ext#926ae3d9ef5c4897be7a90f52b414799581fa0a0",
     "@juicesharp/rpiv-ask-user-question": "2.16.0",
     "@juicesharp/rpiv-todo": "2.16.0",
-    "@openai/codex": "0.172.0",
+    "@openai/codex": "0.173.0",
     "@spences10/pi-redact": "0.1.0",
     "not-enough-retry": "0.4.0",
     "pi-cliproxyapi-provider": "0.16.30",
