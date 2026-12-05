@@ -139,5 +139,52 @@ class OverlookManifestTests(unittest.TestCase):
         self.assertEqual(app["spec"]["destination"]["namespace"], "overlook")
 
 
+class OverlookExposureTests(unittest.TestCase):
+    def route(self, name):
+        return resource("ingress.yaml", "IngressRoute", name)["spec"]
+
+    def test_page_route_excludes_mcp_and_requires_login(self):
+        spec = self.route("overlook-https")
+        rule = spec["routes"][0]
+        self.assertEqual(spec["entryPoints"], ["internal"])
+        self.assertIn("Host(`overlook.epaflix.com`)", rule["match"])
+        self.assertIn("!PathPrefix(`/mcp`)", rule["match"])
+        self.assertIn({"name": "authentik-forwardauth", "namespace": "traefik-system"}, rule["middlewares"])
+        self.assertEqual(rule["services"], [{"name": "overlook", "port": 8080}])
+
+    def test_outpost_route_outranks_page_route(self):
+        outpost = self.route("overlook-outpost-https")["routes"][0]
+        page = self.route("overlook-https")["routes"][0]
+        self.assertIn("PathPrefix(`/outpost.goauthentik.io/`)", outpost["match"])
+        self.assertGreater(outpost["priority"], page["priority"])
+        self.assertEqual(outpost["services"], [{"name": "authentik-server", "namespace": "app-authentik", "port": 80}])
+
+    def test_icon_route_is_exact_path(self):
+        rule = self.route("overlook-icon-https")["routes"][0]
+        self.assertEqual(rule["match"], "Host(`overlook.epaflix.com`) && Path(`/apple-touch-icon.png`)")
+        self.assertNotIn("authentik-forwardauth", [m["name"] for m in rule.get("middlewares", [])])
+
+    def test_traefik_api_is_cluster_only(self):
+        route = resource("traefik-api.yaml", "IngressRoute", "traefik-api")["spec"]
+        self.assertEqual(route["entryPoints"], ["traefik"])
+        rule = route["routes"][0]
+        self.assertEqual(rule["match"], "PathPrefix(`/api`)")
+        self.assertEqual(rule["middlewares"], [{"name": "traefik-api-auth"}])
+        self.assertEqual(rule["services"], [{"kind": "TraefikService", "name": "api@internal"}])
+        auth = resource("traefik-api.yaml", "Middleware", "traefik-api-auth")["spec"]
+        self.assertEqual(auth, {"basicAuth": {"secret": "overlook-traefik-htpasswd"}})
+        traefik = ROOT / "2-k3s/05.traefik-deployment"
+        service = next(d for d in documents(traefik / "ingress/traefik-api-service.yaml") if d["kind"] == "Service")
+        self.assertEqual(service["spec"]["type"], "ClusterIP")
+        self.assertEqual(service["spec"]["ports"], [{"name": "traefik", "port": 8080, "targetPort": 8080, "protocol": "TCP"}])
+        self.assertIn("ingress/traefik-api-service.yaml", yaml.safe_load((traefik / "kustomization.yaml").read_text())["resources"])
+        self.assertIn("traefik-api.yaml", yaml.safe_load((APP / "kustomization.yaml").read_text())["resources"])
+
+    def test_dns_records_present(self):
+        pihole = ROOT / "1-proxmox/pihole"
+        self.assertIn("address=/overlook.epaflix.com/192.168.10.102\n", (pihole / "dnsmasq.d/10-epaflix.conf").read_text())
+        self.assertIn('local-zone: "overlook.epaflix.com." static\n', (pihole / "unbound.conf.d/no-aaaa-leak.conf").read_text())
+
+
 if __name__ == "__main__":
     unittest.main()

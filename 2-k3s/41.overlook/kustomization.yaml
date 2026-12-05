@@ -6,6 +6,8 @@ resources:
   - deployment.yaml
   - service.yaml
   - network-policy.yaml
+  - ingress.yaml
+  - traefik-api.yaml
 
 generators:
   - ksops-generator.yaml
