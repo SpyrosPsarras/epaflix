@@ -139,6 +139,21 @@ class OverlookManifestTests(unittest.TestCase):
         self.assertEqual(app["spec"]["destination"]["namespace"], "overlook")
 
 
+class SecretTests(unittest.TestCase):
+    def test_secret_holds_exactly_keys(self):
+        keys = resource("secrets.enc.yaml", "Secret", "overlook-keys")
+        self.assertEqual(keys["metadata"]["namespace"], "overlook")
+        self.assertEqual(set(keys["stringData"]), KEYS)
+        self.assertIn("sops", keys)
+        auth = resource("traefik-htpasswd.enc.yaml", "Secret", "overlook-traefik-htpasswd")
+        self.assertEqual(auth["metadata"]["namespace"], "overlook")
+        self.assertEqual(set(auth["stringData"]), {"users"})
+        self.assertIn("sops", auth)
+        for secret in (keys, auth):
+            for value in secret["stringData"].values():
+                self.assertTrue(value.startswith("ENC[AES256_GCM,"))
+
+
 class SourceAdmissionTests(unittest.TestCase):
     def test_paperless_and_immich_admit_overlook(self):
         overlook = peer("overlook", {"app": "overlook"})
