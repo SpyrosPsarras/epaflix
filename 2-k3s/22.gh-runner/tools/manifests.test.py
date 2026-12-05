@@ -34,6 +34,8 @@ class ManifestTests(unittest.TestCase):
         self.assertIs(charts[0]["includeCRDs"], True)
         self.assertEqual([c.get("valuesFile") for c in charts[1:]], ["scale-set-epaflix.yaml", "scale-set-renovate.yaml"])
         self.assertIn("arc-namespace.yaml", load(RUNNER / "kustomization.yaml")["resources"])
+        self.assertNotIn("deployment.yaml", load(RUNNER / "kustomization.yaml")["resources"])
+        self.assertFalse((RUNNER / "deployment.yaml").exists())
 
     def test_scale_sets(self):
         for name in ("epaflix", "renovate"):

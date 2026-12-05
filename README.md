@@ -120,7 +120,6 @@ scale() {
   k -n app-authentik scale deploy authentik-worker --replicas=$1
   for n in discord-media discord-windmill; do k -n $n scale deploy openclaw --replicas=$1; done
   k -n forgejo scale deploy forgejo --replicas=$1
-  k -n gh-runner scale deploy gh-runner --replicas=$1
   k -n home-assistant scale deploy esphome home-assistant roborock --replicas=$1
   k -n homelable scale deploy homelable --replicas=$1
   k -n paperless scale deploy paperless paperless-gpt --replicas=$1
