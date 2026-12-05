@@ -97,7 +97,6 @@ Spyros wants one place to look for everything in epaflix. A rough overview of wh
 | Adapter | Target | Key and least privilege |
 | --- | --- | --- |
 | `prometheus` | `kube-prometheus-stack-prometheus.observability:9090` and the Alertmanager Service | None. Main check engine. `areas:` maps rule groups to areas; the `general.rules` group, which holds Watchdog, maps to no area. |
-| `grafana` | `kube-prometheus-stack-grafana` in `observability`, `link: https://grafana.epaflix.com` | Service account, role Viewer, only if Grafana manages rules of its own; otherwise link only. |
 | `proxmox` | `https://<node>.epaflix.com:8006`, one host | Token of `overlook@pve`, `PVEAuditor` on `/`, `--privsep 0`. No `ca`. |
 | `pbs` | `https://192.168.10.31:8007`, datastore `VMs-NFS` | Token of `overlook@pbs`, `DatastoreAudit` on `/datastore/VMs-NFS` for user and token. `ca: pbs.pem`, `server_name` from the certificate. |
 | `traefik` | IngressRoute on the `traefik` entrypoint with `PathPrefix(/api)`, a `basicAuth` middleware and a ClusterIP Service on that port; `link: https://traefik.epaflix.com` | The basic-auth password in `overlook-keys` and as an htpasswd Secret beside the middleware, through a ksops generator. Not reachable from outside the cluster; any pod with the password can read it. |
@@ -135,7 +134,7 @@ Left out, as links only:
 
 ### Keys
 
-`sops set` takes a JSON value, so the wizard and the copy step JSON-encode each one. Owner steps, through a hidden-input wizard that writes each value with `sops set --value-stdin`, so no key appears on screen, in chat, in shell history or in a process listing: Proxmox and PBS tokens, the Home Assistant token, the Paperless token, the Immich key, the Jellyfin key, the Grafana token if used, and the Traefik basic-auth password (the password in `overlook-keys`, its bcrypt hash in the htpasswd Secret). Paperless's token command prints the token, so its output is piped straight into `sops set`. Keys that already exist in other SOPS files (Radarr, Sonarr, Prowlarr, Seerr, qBittorrent) are copied by the agent through a private temp file and `sops set --value-file`, never printed.
+Owner steps, through a wizard: Spyros creates each key and saves it in a vault item; the agent moves it into SOPS with `vault run` through a private temp file and `sops encrypt`, so no key appears in chat, shell history, a log or a process listing: Proxmox and PBS tokens, the Home Assistant token, the Paperless token, the Immich key, the Jellyfin key. The agent generates the Traefik basic-auth password inside the command that writes it (the password in `overlook-keys`, its bcrypt hash in the htpasswd Secret). Grafana is a link only: no Grafana-managed rules exist in git. Keys that already exist in other SOPS files (Radarr, Sonarr, Prowlarr, Seerr, qBittorrent) are copied by the agent through a private temp file and `sops set --value-file`, never printed.
 
 ### MCP through the hub (change 4)
 
