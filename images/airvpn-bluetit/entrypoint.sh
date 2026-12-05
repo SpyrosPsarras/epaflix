@@ -37,6 +37,7 @@ dbus-daemon --system --fork
 busybox syslogd -n -O /dev/stdout &
 
 rm -f /etc/airvpn/bluetit.lock
+rm -f /etc/airvpn/iptables-save.txt /etc/airvpn/ip6tables-save.txt /etc/airvpn/systemdns.airvpnbackup
 
 for dev in $(ip -o link show type wireguard 2>/dev/null | awk -F'[:@ ]+' '{print $2}'); do
   case "$dev" in

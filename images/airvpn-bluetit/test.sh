@@ -134,4 +134,19 @@ if ! echo "$out" | grep -q "ENTRYPOINT_EXIT=1"; then
 fi
 echo "ok"
 
+echo "== 9. backup files left by a killed Bluetit do not block the lock on restart =="
+out=$(docker run --rm --cap-add NET_ADMIN \
+  -e AIRVPN_USERNAME= -e AIRVPN_PASSWORD= -e BLUETIT_CONFIG=/tmp/lock.conf \
+  --entrypoint sh "$IMAGE" -c '
+    printf "airvpntype wireguard\nnetworklockpersist iptables\nallowprivatenetwork yes\nallowping yes\nairipv6 no\nignorednspush yes\nairkey Default\n" > /tmp/lock.conf
+    for f in iptables-save.txt ip6tables-save.txt systemdns.airvpnbackup; do echo stale > /etc/airvpn/$f; done
+    /entrypoint.sh & sleep 12' 2>&1)
+if echo "$out" | grep -q "did not exit gracefully"; then
+  echo "FAIL: Bluetit refused to start over the previous run's backup files"; echo "$out"; exit 1
+fi
+if ! echo "$out" | grep -q "Enabling persistent network filter and lock"; then
+  echo "FAIL: the persistent network lock was not armed"; echo "$out"; exit 1
+fi
+echo "ok"
+
 echo "ALL CHECKS PASSED"
