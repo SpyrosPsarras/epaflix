@@ -515,7 +515,7 @@ spec:
           env:
             - name: TIBBER_PULSE_MQTT_VERSION
               # renovate: datasource=github-releases depName=mrhedstrom/ha-tibber-pulse-mqtt
-              value: "0.4.7"
+              value: "0.5.0"
             - name: TIBBER_PULSE_MQTT_SHA256
               value: "a3b5daf5eaf14cdcf5b82699b549f3eea0c6470e68ea9c5977d65e283b3f8a55"
             - name: ZAPTEC_VERSION
