@@ -1,0 +1,25 @@
+apiVersion: v1
+kind: Secret
+metadata:
+    name: arc-github-app
+    namespace: gh-runner
+type: Opaque
+stringData:
+    github_app_id: ENC[AES256_GCM,data:4CUQiTkeFg==,iv:tvqu4uJt/bqrG/hO+wxh1l8fFvIlpfMsogUL35lr478=,tag:kVUzx4ZnAPD/bNfcwHAotg==,type:str]
+    github_app_installation_id: ENC[AES256_GCM,data:3j5KuDN9Q+ap,iv:DaHuoy1gadNImHnMH30glbN6WOOYv/syXSx4V9+iY/E=,tag:zLZXHkiFh2qgQTURLWR9sA==,type:str]
+    github_app_private_key: ENC[AES256_GCM,data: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,iv:I79Gc5aN/6CwUX2nWmS8ovZ5Das2/2x1M/2wAal4MMI=,tag:yQQVJeVrolXHsm55RyS7HA==,type:str]
+sops:
+    age:
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBUK0tYZkRqOXpqbk5ra3V2
+            VHVwczR1cG9zbjZZZUNyd1QyTXdiNVpKNVIwCkgweXNKUDhjRDRwdjJkZ05mNEZw
+            djJVNUFpL3l3NUNRTGZTbGNtYis5QjgKLS0tIG5qUDhtYmhvYlY4dTVoRTRNYnVG
+            cm5sZ3c5K2cvTGIrcWtCN2s3L2hOdE0KyMBW906z3yGGgsIjdmTlgOzTauD6CUzU
+            fQfftrPM8l4/JrSdOMWwcR+BNzSl/ctIszg/HjTxOH3euo4t0VzHlw==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1586thf5vkcdf5lcn3zwjpu8ltkwyq8efrhj8lr0vdrrt9k5f3qgsxeg7gx
+    encrypted_regex: ^(data|stringData)$
+    lastmodified: "2026-12-05T08:52:22Z"
+    mac: ENC[AES256_GCM,data:VG0kwFMOJDf89kltCqmcNYX7l+g2LpWlKme829+w/nSpb58fzIPPAyqFl//vT4cmVdsclSV15PiWogS+KhlmmwgYkIfCb0smfvOE3O07OrW18LzcDDnW2nEdaPQjD0WlDPvfk0mE629auPhtvTUHL+F6vTai7P0w0logUk6x7pg=,iv:y7dOpSWwxpCSK4GqVRd/zcZXl3CIEFq9llPvstKHbTI=,tag:syWIGOf3YAPYFSnppa+qhQ==,type:str]
+    version: 3.13.3
