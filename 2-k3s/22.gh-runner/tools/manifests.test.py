@@ -67,6 +67,10 @@ class ManifestTests(unittest.TestCase):
         app = load(ROOT / "2-k3s/11.argocd/apps/app-gh-runner.yaml")
         self.assertIn("SkipDryRunOnMissingResource=true", app["spec"]["syncPolicy"]["syncOptions"])
 
+    def test_runner_secret_keeps_only_the_ssh_key(self):
+        doc = load(RUNNER / "runner-secrets.enc.yaml")
+        self.assertEqual(set(doc["stringData"]), {"id_ed25519"})
+
     def test_app_secret_encrypted(self):
         self.assertIn("arc-github-app.enc.yaml", load(RUNNER / "ksops-generator.yaml")["files"])
         doc = load(RUNNER / "arc-github-app.enc.yaml")

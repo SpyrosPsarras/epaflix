@@ -386,7 +386,7 @@
       "extractVersionTemplate": "^v?(?<version>.+)$"
     },
     {
-      "description": "Keep the pinned PROMTOOL_VERSION in ci.yml (the validate job's alert rule tests) fresh. Marker is an inline trailing comment '# renovate: datasource=... depName=...' on the PROMTOOL_VERSION= line. prometheus/prometheus github-releases tags are vX.Y.Z and the leading v is stripped automatically, as for helm. Like the HELM_VERSION manager, the branch it computes cannot be pushed until the PAT gets workflow scope (#486).",
+      "description": "Keep the pinned PROMTOOL_VERSION in ci.yml (the validate job's alert rule tests) fresh. Marker is an inline trailing comment '# renovate: datasource=... depName=...' on the PROMTOOL_VERSION= line. prometheus/prometheus github-releases tags are vX.Y.Z and the leading v is stripped automatically, as for helm.",
       "customType": "regex",
       "managerFilePatterns": ["/^\\.github/workflows/ci\\.yml$/"],
       "matchStrings": [
@@ -395,7 +395,7 @@
       "versioningTemplate": "semver"
     },
     {
-      "description": "Keep every pinned HELM_VERSION fresh: ci.yml (workflow-level env), upstream-release-watch.yml (the renderer used by shape-probe rows, #290) and 2-k3s/13.t3code/versions.env (the t3code runtime image's cluster tooling, kept at the gate's version). Marker is an inline trailing comment '# renovate: datasource=... depName=...' on the HELM_VERSION= line. Split out from a single shared regex manager (was kustomize+helm) because one regex manager carries only one extractVersionTemplate, and kustomize needs one while helm does not — helm/helm github-releases auto-strips the leading v, so no extractVersion here. #222/#220. Uses managerFilePatterns, the correct native field on the deployed Renovate — the bot runs the version set via the images: override in 2-k3s/12.renovate/kustomization.yaml, not the stale 39.264.0 literal in cronjob.yaml (that literal is dead, see #486). This manager extracts helm/helm fine on every run; the branch just never becomes a PR, because it touches .github/workflows/ and the PAT lacks the workflow scope to push that diff — root cause tracked in #486.",
+      "description": "Keep every pinned HELM_VERSION fresh: ci.yml (workflow-level env), upstream-release-watch.yml (the renderer used by shape-probe rows, #290) and 2-k3s/13.t3code/versions.env (the t3code runtime image's cluster tooling, kept at the gate's version). Marker is an inline trailing comment '# renovate: datasource=... depName=...' on the HELM_VERSION= line. Split from kustomize because one regex manager carries only one extractVersionTemplate; helm/helm github-releases auto-strips the leading v. #222/#220.",
       "customType": "regex",
       "managerFilePatterns": ["/^\\.github/workflows/ci\\.yml$/", "/^\\.github/workflows/upstream-release-watch\\.yml$/", "/^2-k3s/13\\.t3code/versions\\.env$/"],
       "matchStrings": [
@@ -404,7 +404,7 @@
       "versioningTemplate": "semver"
     },
     {
-      "description": "Keep the pinned KUSTOMIZE_VERSION in ci.yml (workflow-level env) and 2-k3s/13.t3code/versions.env (the t3code runtime image, env/Dockerfile) fresh. Marker is an inline trailing comment '# renovate: datasource=... depName=...' on the KUSTOMIZE_VERSION= line. Split out from the shared helm+kustomize regex manager (#222/#220): kustomize github-releases tags are 'kustomize/vX.Y.Z', so extractVersion strips that prefix — without it the bump would be silently no-op or wrong. One regex manager carries only one extractVersionTemplate, hence the split from helm. Uses managerFilePatterns, the correct native field on the deployed Renovate — same as the HELM_VERSION manager above, the bot runs the version in the kustomization.yaml images: override, and the branch this manager computes gets its push rejected for missing workflow PAT scope, not a config problem — see #486.",
+      "description": "Keep the pinned KUSTOMIZE_VERSION in ci.yml (workflow-level env) and 2-k3s/13.t3code/versions.env (the t3code runtime image, env/Dockerfile) fresh. Marker is an inline trailing comment '# renovate: datasource=... depName=...' on the KUSTOMIZE_VERSION= line. kustomize github-releases tags are 'kustomize/vX.Y.Z', so extractVersion strips that prefix; one regex manager carries only one extractVersionTemplate, hence the split from helm (#222/#220).",
       "customType": "regex",
       "managerFilePatterns": ["/^\\.github/workflows/ci\\.yml$/", "/^2-k3s/13\\.t3code/versions\\.env$/"],
       "matchStrings": [
@@ -434,7 +434,7 @@
       "extractVersionTemplate": "^v?(?<version>.+)$"
     },
     {
-      "description": "Keep the pinned AIRVPN_SUITE_VERSION in images/airvpn-bluetit/Dockerfile fresh. Renovate only ever sees the image tag we publish ourselves (ghcr.io/spyrospsarras/airvpn-bluetit), so without this regex manager nothing would ever report the vendored 2.1.0 tarball as stale. The bump also needs AIRVPN_SUITE_SHA512 updated by hand from AirVPN's published checksum - Renovate cannot compute that, see images/airvpn-bluetit/README.md. Uses managerFilePatterns, the correct native field on the deployed Renovate. The bot runs the version set via the images: override in 2-k3s/12.renovate/kustomization.yaml, not the stale 39.264.0 literal in cronjob.yaml below — that literal was never what actually ran, and this manager (like the other two above) extracted fine the whole time (#486). This file isn't under .github/workflows/, so it doesn't hit the workflow-scope push rejection that blocks the ci.yml managers. Datasource is the custom.airvpn-suite-x86_64 entry below, not gitlab-tags: AirVPN/AirVPN-Suite has no upstream git tags or GitLab releases at all (verified via the GitLab API) - versions only ever show up as tarball filenames under binary/ on master, see #487.",
+      "description": "Keep the pinned AIRVPN_SUITE_VERSION in images/airvpn-bluetit/Dockerfile fresh. Renovate only sees the image tag we publish ourselves (ghcr.io/spyrospsarras/airvpn-bluetit), so without this manager nothing would report the vendored tarball as stale. The bump also needs AIRVPN_SUITE_SHA512 updated by hand from AirVPN's published checksum, see images/airvpn-bluetit/README.md. Datasource is the custom.airvpn-suite-x86_64 entry below: AirVPN/AirVPN-Suite has no git tags or GitLab releases, versions only show up as tarball filenames under binary/ on master (#487).",
       "customType": "regex",
       "managerFilePatterns": ["/^images/airvpn-bluetit/Dockerfile$/"],
       "matchStrings": [
