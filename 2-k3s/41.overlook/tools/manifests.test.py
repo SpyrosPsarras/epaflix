@@ -139,6 +139,16 @@ class OverlookManifestTests(unittest.TestCase):
         self.assertEqual(app["spec"]["destination"]["namespace"], "overlook")
 
 
+class SourceAdmissionTests(unittest.TestCase):
+    def test_paperless_and_immich_admit_overlook(self):
+        overlook = peer("overlook", {"app": "overlook"})
+        for path, name, port in [("2-k3s/33.paperless/network-policy.yaml", "paperless-ingress", 8000),
+                                 ("2-k3s/39.immich/network-policy.yaml", "immich-server-ingress", 2283)]:
+            policy = next(d for d in documents(ROOT / path) if d["kind"] == "NetworkPolicy" and d["metadata"]["name"] == name)
+            with self.subTest(policy=name):
+                self.assertIn({"from": [overlook], "ports": [tcp(port)]}, policy["spec"]["ingress"])
+
+
 class OverlookExposureTests(unittest.TestCase):
     def route(self, name):
         return resource("ingress.yaml", "IngressRoute", name)["spec"]

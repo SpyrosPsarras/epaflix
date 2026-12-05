@@ -455,7 +455,7 @@ class ManifestTests(unittest.TestCase):
         shared = ROOT / "2-k3s/16.reloader"
         values = yaml.safe_load((shared / "values.yaml").read_text())["reloader"]
         self.assertIs(values["watchGlobally"], False)
-        self.assertEqual(values["namespaces"], ["app-authentik", "argocd", "discord-media", "discord-windmill", "home-assistant", "observability", "remote-pi", "servarr", "traefik-system"])
+        self.assertEqual(values["namespaces"], ["app-authentik", "argocd", "discord-media", "discord-windmill", "home-assistant", "observability", "overlook", "remote-pi", "servarr", "traefik-system"])
         self.assertEqual(set(values["deployment"]["resources"]), {"requests", "limits"})
         rbac = yaml.safe_load((shared / "kustomization.yaml").read_text())["patches"]
         self.assertIn({"kind": "Role", "name": "reloader-reloader-role"}, [patch["target"] for patch in rbac])
@@ -625,6 +625,12 @@ class ManifestTests(unittest.TestCase):
             "from": [{
                 "namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "traefik-system"}},
                 "podSelector": {"matchLabels": {"app.kubernetes.io/name": "traefik"}},
+            }],
+            "ports": [{"port": 8123, "protocol": "TCP"}],
+        }, {
+            "from": [{
+                "namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "overlook"}},
+                "podSelector": {"matchLabels": {"app": "overlook"}},
             }],
             "ports": [{"port": 8123, "protocol": "TCP"}],
         }])

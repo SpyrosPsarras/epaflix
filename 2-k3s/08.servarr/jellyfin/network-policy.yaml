@@ -31,3 +31,13 @@ spec:
       ports:
         - port: 8096
           protocol: TCP
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: overlook
+          podSelector:
+            matchLabels:
+              app: overlook
+      ports:
+        - port: 8096
+          protocol: TCP
