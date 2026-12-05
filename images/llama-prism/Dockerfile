@@ -3,7 +3,7 @@
 # CUDA 12.8 build needs a driver for CUDA 12.8 or newer and includes Turing
 # (RTX 20) kernels since prism-b12220. Move the release and its checksum
 # together by hand.
-FROM nvidia/cuda:12.8.1-runtime-ubuntu24.04@sha256:ebef3c171eeef0298e4eb2e4be843105edf3b8b0ac45e0b43acee358e8046867
+FROM nvidia/cuda:12.9.2-runtime-ubuntu24.04@sha256:6d2a0dabc50c3bf14d27fc66822b6b1f94a325807ace17bd1997762307790587
 
 LABEL org.opencontainers.image.source=https://github.com/SpyrosPsarras/epaflix
 
