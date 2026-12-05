@@ -115,12 +115,14 @@ spec:
             httpGet:
               path: /accounts/login/
               port: http
+              httpHeaders: [{name: Host, value: paperless.epaflix.com}]
             periodSeconds: 10
             failureThreshold: 90
           readinessProbe:
             httpGet:
               path: /accounts/login/
               port: http
+              httpHeaders: [{name: Host, value: paperless.epaflix.com}]
             periodSeconds: 30
             timeoutSeconds: 5
           # TCP only, so a long OCR job that slows HTTP answers does not restart the pod.
