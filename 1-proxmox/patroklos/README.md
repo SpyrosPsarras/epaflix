@@ -76,23 +76,11 @@ zpool trim -w -r 64M rpool
 zpool set autotrim=on rpool
 ```
 
-## TrueNAS apps disk
+## ssd-raid storage
 
-The TrueNAS `apps` pool, which holds TrueNAS's own apps under `apps/ix-apps`, is one virtual disk: VM 1200 `scsi5`, serial `APPSSSD0`, 100G. It lives on storage `ssd-raid`, an LVM volume group on the evanthoulaki SSD RAID 5 (3 × 240 GB, P440ar logical drive 1). evanthoulaki shares that drive over iSCSI as `iqn.2026-11.com.epaflix:evanthoulaki.ssd-raid5` on `10.0.0.11:3260`. Its LIO ACL lists the initiators of shypowder and patroklos. `ssd-iscsi` and `ssd-raid` are enabled on those two nodes, and `ssd-raid` has `shared 1`. shypowder uses the same volume group for the k3s-worker-64 disk.
+Storage `ssd-raid` is an LVM volume group on the evanthoulaki SSD RAID 5 (3 × 240 GB, P440ar logical drive 1). evanthoulaki shares that drive over iSCSI as `iqn.2026-11.com.epaflix:evanthoulaki.ssd-raid5` on `10.0.0.11:3260`. Its LIO ACL lists the initiators of shypowder and patroklos. `ssd-iscsi` and `ssd-raid` are enabled on those two nodes, and `ssd-raid` has `shared 1`. Its only disk is the k3s-worker-64 disk on shypowder.
 
-While evanthoulaki or the 10G link is down, the `apps` pool is offline. The democratic-csi zvols moved to `pithari` on 2026-11-23, so iSCSI PVCs no longer depend on evanthoulaki. If patroklos boots while the target is unreachable, Proxmox cannot activate `scsi5`, so expect VM 1200 to stay stopped until it is back.
-
-On 2026-11-07 the disk moved off `rpool` with `qm disk move 1200 scsi5 ssd-raid --delete 1` while TrueNAS was running. The 60G copy took 18 minutes. `rpool` went from 82.8G to 42.0G allocated.
-
-To grow the disk:
-
-```sh
-qm disk resize 1200 scsi5 <size>     # on patroklos
-sgdisk -e /dev/<dev>                 # on TrueNAS: move the backup GPT header to the new end
-midclt call -j pool.expand <pool-id> # on TrueNAS: grow partition 1 and the pool
-```
-
-Replace `<dev>` with the disk whose serial is `APPSSSD0` in `lsblk -o NAME,SERIAL` (`sdf` on 2026-11-07), and `<pool-id>` with the `apps` ID from `midclt call pool.query` (`2`). Without `sgdisk -e`, `pool.expand` fails with "Could not change partition 1's type code to BF01!" and writes nothing.
+TrueNAS (VM 1200) has no disk there anymore. Its `apps` pool, a 100G disk on `ssd-raid`, was removed on 2026-12-06 after TrueNAS apps moved to `mpara-tank-lan/ix-apps`, so TrueNAS no longer depends on evanthoulaki.
 
 ## Re-sector used SAS drives
 
