@@ -13,7 +13,7 @@
     "@openai/codex": "0.173.0",
     "@spences10/pi-redact": "0.1.0",
     "not-enough-retry": "0.4.0",
-    "pi-cliproxyapi-provider": "0.16.30",
+    "pi-cliproxyapi-provider": "0.16.31",
     "pi-t3code-sticky-prefix": "0.1.2",
     "superpowers": "github:obra/superpowers#v7.0.2",
     "t3": "0.1.15-nightly.20261205.5786"
