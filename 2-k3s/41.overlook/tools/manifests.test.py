@@ -235,6 +235,22 @@ class LinkTargetTests(unittest.TestCase):
         self.assertNotIn("Renovate", self.links())
         self.assertTrue(self.links()["CLIProxy"]["url"].endswith("/management.html"))
 
+    def test_check_links_open_in_a_browser(self):
+        link = config()["sources"]["prometheus"][0]["link"]
+        host = link.split("//")[1]
+        self.assertEqual(link, f"https://{host}")
+        routes = documents(ROOT / "2-k3s/10.observability/ingress/prometheus-ingressroute.yaml")
+        page = next(d for d in routes if d["metadata"]["name"] == "prometheus-https")["spec"]
+        self.assertEqual(page["entryPoints"], ["internal"])
+        self.assertIn(f"Host(`{host}`)", page["routes"][0]["match"])
+        self.assertIn({"name": "authentik-forwardauth", "namespace": "traefik-system"}, page["routes"][0]["middlewares"])
+        outpost = next(d for d in routes if d["metadata"]["name"] == "prometheus-outpost-https")["spec"]["routes"][0]
+        self.assertIn("PathPrefix(`/outpost.goauthentik.io/`)", outpost["match"])
+        self.assertIn("ingress/prometheus-ingressroute.yaml", yaml.safe_load((ROOT / "2-k3s/10.observability/kustomization.yaml").read_text())["resources"])
+        pihole = ROOT / "1-proxmox/pihole"
+        self.assertIn(f"address=/{host}/192.168.10.102\n", (pihole / "dnsmasq.d/10-epaflix.conf").read_text())
+        self.assertIn(f'local-zone: "{host}." static\n', (pihole / "unbound.conf.d/no-aaaa-leak.conf").read_text())
+
     def test_roborock_admin_is_linked(self):
         self.assertEqual(self.links()["Roborock"], {"name": "Roborock", "url": "https://api-rr.epaflix.com:555/admin", "check": "RoborockDown"})
 

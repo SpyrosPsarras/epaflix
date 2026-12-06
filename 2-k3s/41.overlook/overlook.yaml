@@ -2,6 +2,7 @@ sources:
   prometheus:
     - url: http://kube-prometheus-stack-prometheus.observability:9090
       alertmanager: http://kube-prometheus-stack-alertmanager.observability:9093
+      link: https://prometheus.epaflix.com
       areas:
         proxmox: servers
         node-disk: servers

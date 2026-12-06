@@ -7,6 +7,7 @@ resources:
   - alertmanager-config/tls-alerts.yaml
   - alertmanager-config/loki-log-alerts.yaml
   - ingress/grafana-ingressroute.yaml
+  - ingress/prometheus-ingressroute.yaml
   - pve-exporter/service.yaml
   - pve-exporter/deployment.yaml
   - pve-exporter/servicemonitor.yaml
