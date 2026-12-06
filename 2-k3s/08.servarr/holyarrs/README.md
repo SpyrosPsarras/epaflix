@@ -4,13 +4,13 @@ HolyArrs 1.3.27 replaces Sonarr, Radarr, Bazarr, Seerr, Cleanuparr, Unpackerr, R
 
 ## Access
 
-`https://seerr.epaflix.com` routes to HolyArrs (`_shared/ingress/public-routes.yaml`), so Seerr's users keep their address. They sign in with Authentik through the OAuth2 provider and application `holyarrs` in `07.authentik-deployment/authentik-iac-blueprint.enc.yaml`, which admits `Servarr users` and `authentik Admins`. Joining is on: a new person in those groups gets a member account, and `authentik Admins` get the admin role. The local owner `owner` has the password in the vault item `HolyArrs owner` and in `_shared/secrets/holyarrs.enc.yaml`.
+`https://seerr.epaflix.com` routes to HolyArrs (`_shared/ingress/public-routes.yaml`), so Seerr's users keep their address. They sign in with Authentik through the OAuth2 provider and application `holyarrs` in `07.authentik-deployment/authentik-iac-blueprint.enc.yaml`, which admits `Servarr users` and `authentik Admins`. Joining is on: a new person in those groups gets a member account, and `authentik Admins` get the admin role. The local owner `owner` has its password in the vault and in `_shared/secrets/holyarrs.enc.yaml`.
 
-HolyArrs matches a returning person by the Authentik user UUID (`sub_mode: user_uuid`), never by email. The 8 Seerr people with an Authentik account, and the owner, were linked to their UUIDs before the cutover, so they land in their imported accounts with their requests. Keep `sub_mode` at `user_uuid`, or those links stop matching.
+HolyArrs matches a returning person by the Authentik user UUID (`sub_mode: user_uuid`), never by email. All 9 imported Seerr people and the owner were linked to their UUIDs before the cutover, so they land in their imported accounts with their requests. Keep `sub_mode` at `user_uuid`, or those links stop matching.
 
 ## State
 
-`holyarrs-config-pithari` is bound by `volumeName` to the iSCSI volume the import was staged on. It holds the SQLite databases and the master key `/config/holyarrs.key`, which opens the stored passwords and keys and is not in backups. HolyArrs mounts `servarr-media` at `/media`, the same single mount Sonarr used, so imports hardlink. Copies across separate mounts hung on the TrueNAS NFS 4.2 export during the trial.
+`holyarrs-config-pithari` names by `volumeName` the iSCSI volume the import was staged on (`Retain`). Before the first sync that volume must be free: the staging claim deleted and the volume's `claimRef` pointed at `servarr/holyarrs-config-pithari`, or the claim stays Pending. A revert prunes the claim but keeps the volume, so re-applying needs the same `claimRef` step. It holds the SQLite databases and the master key `/config/holyarrs.key`, which opens the stored passwords and keys and is not in backups. HolyArrs mounts `servarr-media` at `/media`, the same single mount Sonarr used, so imports hardlink. Copies across separate mounts hung on the TrueNAS NFS 4.2 export during the trial.
 
 ## Safety settings
 
@@ -21,7 +21,7 @@ HolyArrs matches a returning person by the Authentik user UUID (`sub_mode: user_
 
 ## What is paused
 
-These CronJobs are suspended because they call Sonarr, Radarr, Cleanuparr or Jellysweep: `configarr`, `blind-queue-check`, `cleanuparr-policy`, `cleanuparr-queuecleaner-health`, `lingarr-arr-key-drift-check`, `orphan-census`, `seadexarr`, `seadexarr-import`, `sonarr-alias-search`, `sonarr-regrab-census`, `camping-megatv-download`, `gntm-star-download`, `first-dates-star-download` and `jellysweep-order-executor`. The Down alerts of the scaled apps stay quiet while their Deployment asks for 0 replicas, and the Rangarr log alerts are removed. The Discord media agent, the Tdarr notify proxy and Overlook still point at Sonarr and Radarr and fail until this is reverted or they are moved to HolyArrs.
+These CronJobs are suspended because they call Sonarr, Radarr, Cleanuparr or Jellysweep: `configarr`, `blind-queue-check`, `cleanuparr-policy`, `cleanuparr-queuecleaner-health`, `lingarr-arr-key-drift-check`, `orphan-census`, `seadexarr`, `seadexarr-import`, `sonarr-alias-search`, `sonarr-regrab-census`, `camping-megatv-download`, `gntm-star-download`, `first-dates-star-download` and `jellysweep-order-executor`. The Down alerts of the scaled apps stay quiet while their Deployment asks for 0 replicas, and the Rangarr log alerts are removed. The Discord media agent, the Tdarr notify proxy, Overlook's Sonarr and Radarr rows and Lingarr's own library sync still point at Sonarr and Radarr and fail until this is reverted or they are moved to HolyArrs. HolyArrs uses Lingarr only through its translation API, which works without them.
 
 ## Rollback
 

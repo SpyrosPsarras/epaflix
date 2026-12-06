@@ -98,7 +98,7 @@ sources:
 
 apps:
   - {name: Jellyfin, url: "https://jellyfin.epaflix.com", icon: jellyfin.svg, check: JellyfinDown}
-  - {name: Seerr, url: "https://seerr.epaflix.com", icon: seerr.svg, check: SeerrDown}
+  - {name: Seerr, url: "https://seerr.epaflix.com", icon: seerr.svg, check: HolyArrsDown}
   - {name: Immich, url: "https://immich.epaflix.com", icon: immich.svg, check: ImmichServerDown}
   - {name: Paperless, url: "https://paperless.epaflix.com", icon: paperless-ngx.svg, check: PaperlessDown}
   - {name: Home Assistant, url: "https://ha.epaflix.com", icon: home-assistant.svg, check: HomeAssistantDown}
