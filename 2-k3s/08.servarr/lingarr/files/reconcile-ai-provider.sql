@@ -5,7 +5,7 @@
 -- silently repoints translations at whatever the UI last left behind.
 --
 -- cliproxy-free serves or-free: Antigravity via main cliproxy, in order:
--- gemini-3.8-flash-high, claude-opus-4-6-thinking, claude-sonnet-4-6,
+-- gemini-3.8-flash-tiered, gemini-3-flash,
 -- then Groq and Gemini free as fallback. lingarr retries 429s
 -- client-side (max_retries, retry_delay), keeping ONE service, endpoint and model.
 -- The Lingarr key must be in main cliproxy's live api-keys list via the
@@ -136,6 +136,6 @@ BEGIN
     RAISE EXCEPTION 'AI provider pins incomplete: % of 5 settings hold the wanted values', n;
   END IF;
 
-  RAISE NOTICE 'AI provider pinned: or-free -> Antigravity gemini-3.8-flash-high, claude-opus-4-6-thinking, claude-sonnet-4-6; Groq/Gemini free fallback';
+  RAISE NOTICE 'AI provider pinned: or-free -> Antigravity gemini-3.8-flash-tiered, gemini-3-flash; Groq/Gemini free fallback';
 END
 $$;

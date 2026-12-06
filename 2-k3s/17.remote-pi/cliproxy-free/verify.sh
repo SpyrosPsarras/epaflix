@@ -86,9 +86,8 @@ def _zero_cost(u):
     if re.fullmatch(r"gemini-[0-9.]+-flash", u): return True  # AI Studio free-tier flash
     return False
 ANTIGRAVITY = {
-    "antigravity": "gemini-3.8-flash-high",
-    "antigravity-opus": "claude-opus-4-6-thinking",
-    "antigravity-sonnet": "claude-sonnet-4-6",
+    "antigravity": "gemini-3.8-flash-tiered",
+    "antigravity-flash": "gemini-3-flash",
 }
 _outside = [u for provider, u in pairs if not (
     u == ANTIGRAVITY[provider] if provider in ANTIGRAVITY

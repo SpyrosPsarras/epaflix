@@ -101,9 +101,15 @@ payload:
 # (gemini), 102-118s (nex). To add a model: pass batch-repro.sh 3/3 first, then
 # add it as an entry with the same alias (CLIProxyAPI pools the alias).
 openai-compatibility:
-  # Pool tiers: antigravity at 40, antigravity-opus at 30, antigravity-sonnet at 20,
+  # Pool tiers: antigravity at 40, antigravity-flash at 30,
   # groq and gemini at 10 (round-robin within a tier), disabled openrouter at 0.
   # Each Antigravity model has its own entry so a quota 429 does not bench the others.
+  #
+  # 2026-12-06: main cliproxy's Antigravity catalog no longer lists
+  # gemini-3.8-flash-high, claude-opus-4-6-thinking or claude-sonnet-4-6 (400
+  # "unknown provider for model" since 2026-12-01; last 200 on 2026-11-25), and
+  # it offers no Claude model at all. gemini-3.8-flash-tiered and gemini-3-flash
+  # passed batch-repro 3/3 each through main cliproxy (9-10s and 2.5s per batch).
   #
   # nex is disabled as of 2026-09-21: during cooldown windows it served
   # malformed batches (OpenRouter 400 json_validate_failed - bare array,
@@ -150,34 +156,22 @@ openai-compatibility:
     api-key-entries:
       - api-key: "__LINGARR_API_KEY__"
     models:
-      - name: "gemini-3.8-flash-high"
+      - name: "gemini-3.8-flash-tiered"
         alias: "or-free"
-        display-name: "Antigravity Gemini 3.8 Flash high (lingarr)"
+        display-name: "Antigravity Gemini 3.8 Flash tiered (lingarr)"
         max-context-length: 1048576
 
-  - name: "antigravity-opus"
+  - name: "antigravity-flash"
     priority: 30
     request-retry: 3
     base-url: "http://cliproxy.remote-pi.svc.cluster.local:8317/v1"
     api-key-entries:
       - api-key: "__LINGARR_API_KEY__"
     models:
-      - name: "claude-opus-4-6-thinking"
+      - name: "gemini-3-flash"
         alias: "or-free"
-        display-name: "Antigravity Claude Opus 4.6 thinking (lingarr)"
-        max-context-length: 200000
-
-  - name: "antigravity-sonnet"
-    priority: 20
-    request-retry: 3
-    base-url: "http://cliproxy.remote-pi.svc.cluster.local:8317/v1"
-    api-key-entries:
-      - api-key: "__LINGARR_API_KEY__"
-    models:
-      - name: "claude-sonnet-4-6"
-        alias: "or-free"
-        display-name: "Antigravity Claude Sonnet 4.6 (lingarr)"
-        max-context-length: 200000
+        display-name: "Antigravity Gemini 3 Flash (lingarr)"
+        max-context-length: 1048576
 
   # Groq free plan.
   - name: "groq"
