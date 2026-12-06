@@ -4,31 +4,28 @@
 
 **Goal:** Nightly restic backups of 23 `truenas-iscsi` volumes to MinIO, TrueNAS replicas of Immich and MinIO on the other pool, alerts, an off-site recovery kit, and tested restores.
 
-**Architecture:** A table and renderer in `2-k3s/_volume-backup/` write one CronJob per volume into each app's directory. Live rows mount read-only with no API token; stop rows scale their Deployment through `/scale`, write a checksum manifest, copy, and resume. TrueNAS local replication covers Immich and MinIO. A laptop script writes an `age -p` recovery kit for Google Drive.
+**Architecture:** A table and renderer in `2-k3s/_volume-backup/` write each app's backup objects into its directory. Live rows copy read-only with no API token; stop rows scale their Deployment through `/scale`, write a manifest, copy, verify and resume. A weekly per-namespace job checks and prunes without mounting volumes. TrueNAS replicates Immich and MinIO and checks replica and Drive sync freshness. A laptop script writes an `age -p` recovery kit.
 
-**Tech Stack:** restic (busybox `sh`), kubectl, kustomize + ksops, Argo CD, PrometheusRule + promtool, Python 3 + PyYAML, bash, TrueNAS `midclt`, age, Bitwarden CLI, rclone, Silo.
+**Tech Stack:** restic (busybox `sh`), kubectl, kustomize + ksops, Argo CD, PrometheusRule + promtool, Python 3 + PyYAML, Docker (tests), bash, TrueNAS `midclt`, age, Bitwarden CLI, rclone, Silo.
 
-**Spec:** `docs/superpowers/specs/2026-12-06-volume-backups-design.md` (draft 4)
+**Spec:** `docs/superpowers/specs/2026-12-06-volume-backups-design.md` (draft 5). Field values below come from it.
 
 ## Global Constraints
 
 - Never read, mount, query or copy anything in `t3code-work`, `mcp-hub-work`, `t3code`. Kubernetes queries name namespaces; no `-A`.
-- No secret value or vault item name in git, logs, argv or chat. Scripts take item names from environment variables and print none.
-- Bucket `volume-backups`; repo `s3:https://minio.epaflix.com/volume-backups/<namespace>/<pvc>`; restic `--host <namespace> --tag <pvc> --exclude <mount>/lost+found`; any non-zero restic exit fails the job.
-- CronJob `backup-<pvc>`: explicit namespace, label `app.kubernetes.io/component: volume-backup`, `timeZone: Etc/UTC`, `concurrencyPolicy: Forbid`, `startingDeadlineSeconds: 900`, `backoffLimit: 0`, `activeDeadlineSeconds: 1800`, `terminationGracePeriodSeconds: 120`.
-- Pod: `restic/restic` and `alpine/kubectl` pinned by digest in each kustomization's `images:`; PVC `readOnly` in volume and mount; required podAffinity to the app pod; no hostPath; no `fsGroup`; `readOnlyRootFilesystem`; drop ALL; `TMPDIR`, `HOME`, `RESTIC_CACHE_DIR` on an emptyDir.
-- Live rows: `automountServiceAccountToken: false`, no RoleBinding. Stop rows: Role `get`,`patch` on `deployments/scale` with one `resourceNames` entry, `list` on pods.
-- Starts 02:00-03:40 UTC; ≤ 3 starts per 10 min; stop rows ≥ 10 min from other rows in the namespace and from CronJobs calling their app.
-- Sunday: `check --read-data`, then `forget --keep-daily 14 --keep-weekly 8 --keep-monthly 12 --prune` only after a passing check, after the app is back.
-- Pushing, opening the PR, merging, Argo syncs and TrueNAS changes need the owner's yes.
+- Secret values never in git, logs, argv or chat. Vault item names never in git or chat; scripts take them from environment variables.
+- Repository `s3:https://minio.epaflix.com/volume-backups/<namespace>/<pvc>`, `--host <namespace> --tag <pvc>`, `--exclude <mount>/lost+found`; snapshots tagged `verified` only after a clean run; restores and retention use only `verified`.
+- CronJob fields, pod confinement, reader modes, stop-mode steps 1-7, start-time rules and maintenance exactly as in the spec "Design" section.
+- Images `restic/restic` and `alpine/kubectl` pinned by digest in each owning kustomization's `images:`.
+- Pushing, opening PRs, merging, Argo syncs and TrueNAS changes need the owner's yes.
 
 ## Review Focus
 
-1. A TERM during the copy must scale the app back. Test: Task 2 `test_term_during_copy_resumes_app`.
-2. An app pod reappearing during the copy (Argo, manual scale) must fail the job. Test: Task 2 `test_app_reappearing_fails_job`.
-3. A new `truenas-iscsi` PVC in any non-work namespace without a job or exemption must alert. Test: Task 3 `Unbacked truenas-iscsi volume alerts in any non-work namespace`.
-4. An app left at 0 replicas must alert. Test: Task 3 `Stop-app Deployment at zero alerts after 45 minutes`.
-5. Unreadable files must fail the job, not pass quietly. Test: Task 2 `test_restic_exit_3_fails_job`.
+1. A TERM during hashing or restic must resume the app. Test: Task 2 `test_term_during_hash_resumes_app`, `test_term_during_restic_resumes_app`.
+2. A spec change or pod during the copy must forget the snapshot and fail. Test: Task 2 `test_generation_change_forgets_snapshot`.
+3. Exit 3 must fail and leave no `verified` snapshot. Test: Task 2 `test_restic_exit_3_fails_and_forgets`.
+4. A new `truenas-iscsi` PVC in any non-work namespace without a job or exemption must alert. Test: Task 3 `Unbacked truenas-iscsi volume alerts in any non-work namespace`.
+5. A stop-app Deployment with no available replica must alert. Test: Task 3 `Stop-app Deployment unavailable alerts after 45 minutes`.
 
 ---
 
@@ -36,95 +33,94 @@
 
 **Files:** Create `2-k3s/_volume-backup/minio-setup.sh`, `2-k3s/_volume-backup/minio-setup.test.py`
 
-**Interfaces:** Produces bucket `volume-backups`, policy `volume-backups-rw`, MinIO user named by the vault login's username.
-
-- [ ] **Step 1: Write the failing test:** `test_missing_item_env_exits_2` (unset `MINIO_ADMIN_ITEM` or `VOLUME_BACKUP_ITEM` → exit 2, message names the variable); `test_policy_is_bucket_scoped` (`--print-policy` emits JSON whose only resources are `arn:aws:s3:::volume-backups` and `/*` with actions `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject`, `s3:ListBucket`, `s3:GetBucketLocation`, `s3:ListBucketMultipartUploads`, `s3:ListMultipartUploadParts`, `s3:AbortMultipartUpload`).
+- [ ] **Step 1: Write the failing test** `test_policy_is_bucket_scoped`: `minio-setup.sh --print-policy` emits JSON whose only resources are `arn:aws:s3:::volume-backups` and `/*`, with actions `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject`, `s3:ListBucket`, `s3:GetBucketLocation`, `s3:ListBucketMultipartUploads`, `s3:ListMultipartUploadParts`, `s3:AbortMultipartUpload`.
 - [ ] **Step 2: Run** `python3 2-k3s/_volume-backup/minio-setup.test.py -v`. Expected: FAIL.
-- [ ] **Step 3: Implement** from `2-k3s/25.fytorium/minio-setup.sh` (bw lookup, `mc.Dockerfile` by path, fixed failure message), item names from the two env vars, no dry-run lines that print item names. Versioning suspended, anonymous none, policy attached once.
+- [ ] **Step 3: Implement** from `2-k3s/25.fytorium/minio-setup.sh`: `bw` lookups by `MINIO_ADMIN_ITEM` and `VOLUME_BACKUP_ITEM`, `mc.Dockerfile` by path, secret key to `mc admin user add` on stdin only, versioning suspended, anonymous none, policy attached once, fixed failure message, no output naming items.
 - [ ] **Step 4: Run the test.** Expected: PASS. Add it to `.github/workflows/ci.yml` beside the other `python3 ... -v` tests.
-- [ ] **Step 5: Create the vault item** after reading `2-k3s/13.t3code/env/vault-writes.md`: one login in collection `homelab`, generated access key as username, secret key as password, restic password as custom field `restic-password`, all generated inside the `vault create` command. Tell the owner only that the item exists in `homelab`, by purpose.
+- [ ] **Step 5: Create the vault item** after reading `2-k3s/13.t3code/env/vault-writes.md`: in one `sh -c`, generate the 20-character access key, 40-character secret key and 40-character restic password, build the item JSON (login in collection `homelab`, restic password as hidden custom field `restic-password`) and pass it with `vault create --input-env VAULT_DOCUMENT`. Tell the owner the item exists, by purpose.
 - [ ] **Step 6: Commit** `feat(backup): MinIO setup for volume backups`; copy the script to `~/handoffs/`.
-- [ ] **Step 7: Owner step** on `laptop-ts`: run the script with `bw` unlocked and both env vars set. Wait for "MinIO ready".
+- [ ] **Step 7: Owner steps** on `laptop-ts`: put the Silo root credentials from `/mnt/mpara-tank-lan/silo/silo.env` into a vault login; run the script with `bw` unlocked and both env vars set. Wait for "MinIO ready".
 
 ### Task 2: Table, renderer, jobs and plumbing
 
 **Files:**
-- Create in `2-k3s/_volume-backup/`: `volumes.yaml`, `render.py`, `template/` (CronJob, stop-mode ServiceAccount/Role/RoleBinding, NetworkPolicy), `backup.sh`, `tools/render.test.py`, `tools/backup.test.sh`, `README.md`
-- Create (rendered) `volume-backup.yaml` and `volume-backup.enc.yaml` in `07.authentik-deployment/`, `08.servarr/_shared/backup/` (Secret in `08.servarr/_shared/secrets/`), `17.remote-pi/cpamanager/`, `35.discord/media/`, `35.discord/windmill/`, `36.home-assistant/`, `38.forgejo/`, `40.homelable/`; `backup.sh` goes into a ConfigMap generated in each of those kustomizations
-- Modify: the owning kustomizations (`07.authentik-deployment`, `08.servarr`, `17.remote-pi`, `35.discord/media`, `35.discord/windmill`, `36.home-assistant`, `38.forgejo`, `40.homelable`) and their existing ksops generators (`08.servarr/_shared/secrets/ksops-generator.yaml`, `17.remote-pi/cpamanager/ksops-generator.yaml`, each other directory's `ksops-generator.yaml`); `2-k3s/11.argocd/apps/app-servarr.yaml` (replace the broad replicas ignore with the named stop-app Deployments, add `RespectIgnoreDifferences=true`), `app-discord.yaml`, `app-remote-pi.yaml`, `app-homelable.yaml` (same, for theirs); `.github/hooks/test-servarr-network-policies.py` (allow `volume-backup`); `.github/workflows/ci.yml` (`render.py --check`, `render.test.py`, `backup.test.sh`); `README.md` "Storage maintenance" (suspend and drain `backup-*` before TrueNAS work)
+- Create in `2-k3s/_volume-backup/`: `volumes.yaml`, `render.py`, `template/` (backup CronJob, maintenance CronJob, stop RBAC, NetworkPolicy, script ConfigMap), `backup.sh`, `maintenance.sh`, `tools/render.test.py`, `tools/backup.test.sh`, `README.md`
+- Create (rendered) `volume-backup.yaml` and `volume-backup.enc.yaml` in `07.authentik-deployment/`, `08.servarr/_shared/backup/` (Secret in `08.servarr/_shared/secrets/`), `17.remote-pi/cpamanager/`, `35.discord/media/`, `35.discord/windmill/`, `36.home-assistant/`, `38.forgejo/`, `40.homelable/`
+- Modify: owning kustomizations (`07.authentik-deployment`, `08.servarr`, `17.remote-pi`, `35.discord/media`, `35.discord/windmill`, `36.home-assistant`, `38.forgejo`, `40.homelable`) and their existing ksops generators; `2-k3s/11.argocd/apps/app-servarr.yaml`, `app-discord.yaml`, `app-remote-pi.yaml`, `app-homelable.yaml`; `.github/hooks/test-servarr-network-policies.py` (allow `volume-backup`); `.github/workflows/ci.yml` (`render.py --check`, `render.test.py`, `backup.test.sh`); `README.md` "Storage maintenance"; `2-k3s/08.servarr/navidrome/README.md`
 
-**Interfaces:**
-- Produces: rows `{namespace, pvc, selector, mode: live|stop, deployment, replicas, runAsUser, runAsGroup, start, conflicts: [cron expr]}`, `exempt: [{namespace, pvc, reason}]`; `render.py [--check]`; `backup.sh` driven by env `MODE`, `MOUNT`, `DEPLOYMENT`, `REPLICAS`, `SELECTOR`, `PVC`.
+**Interfaces:** rows `{namespace, pvc, selector, mode, deployment, replicas, stopWaitSeconds, reader: app|root-read, runAsUser, runAsGroup, start, callers: [{cron, timeZone}]}`, `exempt: [{namespace, pvc, reason}]`; `render.py [--check]`; `backup.sh` env `MODE`, `MOUNT`, `PVC`, `DEPLOYMENT`, `REPLICAS`, `SELECTOR`, `STOP_WAIT`; `maintenance.sh` env `NAMESPACE`, `PVCS`.
 
-- [ ] **Step 1: Write the table** from the spec survey (13 live, 10 stop, 8 exempt). Selectors from each app's pod labels (authentik: the worker pod). `runAsUser` from the pod's security context, else the mount root's owner; `runAsGroup` = the app's `fsGroup` where set. `replicas` from git. `conflicts`: every CronJob in the namespace that calls the stop row's app (`rg` the namespace's CronJobs for the service name).
-- [ ] **Step 2: Write the failing tests.** `tools/render.test.py`:
-  - `test_jobs_are_confined`: per CronJob, exactly one PVC volume, read-only in volume and mount; no hostPath; no `fsGroup`; `readOnlyRootFilesystem`; podAffinity equals the row selector; live rows have `automountServiceAccountToken: false` and no RoleBinding names their pod's ServiceAccount; images carry digests after kustomize `images:`.
-  - `test_stop_role_scope`: Role rules are exactly `deployments/scale` `get`,`patch` with `resourceNames: [<deployment>]` and `pods` `list`.
-  - `test_schedule_window`: starts in 02:00-03:40, ≤ 3 per 10 min, stop rows ≥ 10 min from same-namespace rows and from `conflicts`, names ≤ 52.
-  - `test_namespace_plumbing`: each table namespace has a Secret file with a `sops` block and a NetworkPolicy with no ingress, egress only kube-dns 53, Traefik 8443 and (stop namespaces) 10.0.0.51-53:6443.
-  - `test_argo_replica_ignores`: the four Applications ignore `/spec/replicas` for exactly their stop-app Deployments and set `RespectIgnoreDifferences=true`.
-  `tools/backup.test.sh` runs `backup.sh` under busybox `sh` with fake `kubectl` and `restic` on `PATH`:
-  - `test_live_backup_runs_restic_once`; `test_restic_exit_3_fails_job`;
-  - `test_stop_resumes_after_backup_before_maintenance` (call log order: scale 0, restic backup, scale `REPLICAS`, then check/forget on Sunday);
-  - `test_term_during_copy_resumes_app` (fake restic sleeps; send TERM; scale `REPLICAS` called within 70 s; exit non-zero);
-  - `test_app_reappearing_fails_job` (fake `kubectl get pods` returns a pod after backup; job exits non-zero, app resumed);
-  - `test_wrong_starting_replicas_fails_without_scaling`;
-  - `test_manifest_lists_hash_owner_mode` (manifest lines for fixture files).
-- [ ] **Step 3: Run both.** Expected: FAIL.
-- [ ] **Step 4: Implement** `render.py` (deterministic, `--check`), the template, and `backup.sh` (POSIX `sh`, `shellcheck -s sh` clean): stop mode per spec steps 1-7 with `kubectl get|patch --subresource=scale`, every `kubectl` call through a `timeout` wrapper, restic in the background with `wait`, trap on EXIT/TERM/INT that resumes when paused.
-- [ ] **Step 5: Build the Secrets.** Per namespace, one `vault run` on the volume-backup login with `--username-env`, `--password-env`, `--field restic-password=...`; the child writes the Secret YAML to `sops --encrypt --input-type yaml --output-type yaml --filename-override <path> /dev/stdin > <path>`. Print a fixed success line only.
-- [ ] **Step 6: Run the tests and existing manifest tests** (`.github/hooks/test-servarr-network-policies.py`, `2-k3s/08.servarr/tools/manifests.test.py`, `2-k3s/35.discord/tools/manifests.test.py`, `2-k3s/36.home-assistant/tools/manifests.test.py`). Expected: PASS. Build each touched kustomization with `--enable-helm --enable-alpha-plugins --enable-exec` inside `vault run --name sops-age-k3s-cluster --password-env VAULT_SOPS_AGE_KEY -- sh -c 'SOPS_AGE_KEY="$VAULT_SOPS_AGE_KEY" ...'`, output discarded; expected exit 0.
-- [ ] **Step 7: Commit** `feat(backup): nightly restic backups for truenas-iscsi volumes`.
+- [ ] **Step 1: Pre-checks.** For every servarr Deployment, compare live `spec.replicas` (`kubectl -n servarr get deploy`) with git; show differences to the owner before going on. For each stop row and each live row, list owners in the mount (`kubectl -n <ns> exec <app pod> -- find <mount> -xdev ! -path '*/lost+found*' -printf '%U:%G %m\n' | sort | uniq -c`); rows with several owners or files unreadable to the app uid get `reader: root-read`.
+- [ ] **Step 2: Write the table** from the spec survey and Step 1. Selectors from each app's pod labels (authentik: worker). `stopWaitSeconds` = app grace + 30 (min 60). `callers` from the spec list plus any CronJob in the namespace that calls the app.
+- [ ] **Step 3: Write the failing tests.** `tools/render.test.py`:
+  - `test_jobs_are_confined`: one PVC volume, read-only in volume and mount; no hostPath; no `fsGroup`; `readOnlyRootFilesystem`; capabilities exactly drop ALL, plus add `DAC_READ_SEARCH` only for `root-read`; podAffinity equals selector; live rows `automountServiceAccountToken: false` and no RoleBinding for their ServiceAccount; maintenance CronJob mounts no PVC.
+  - `test_stop_role_scope`: rules exactly `apps` `deployments/scale` `get`,`patch` and `apps` `deployments` `get`, both with `resourceNames: [<deployment>]`, and `""` `pods` `list`.
+  - `test_schedule_window`: starts 02:00-03:40 UTC; ≤ 3 per 10 min; stop rows ≥ 10 min after the previous same-namespace start; no caller (converted to UTC for every day of a year) starts in [start, start + 10 min]; names ≤ 52.
+  - `test_namespace_plumbing`: Secret file with a `sops` block; NetworkPolicy with no ingress and egress only kube-dns 53, Traefik 8443, and 10.0.0.51-53:6443 where stop rows exist; every rendered pod template carries the selector label.
+  - `test_argo_replica_ignores`: the four Applications ignore `/spec/replicas` for exactly their stop-app Deployments (with namespace where needed) and set `RespectIgnoreDifferences=true`.
+  - `test_cronjobs_suspended`: every rendered CronJob has `suspend: true` (flipped in Task 6 Step 2).
+  `tools/backup.test.sh` runs `backup.sh` and `maintenance.sh` inside the digest-pinned restic image (`docker run`, fake `kubectl` and `restic` first on `PATH`):
+  - `test_live_retries_once_on_exit_3_then_fails`; `test_live_success_tags_verified`;
+  - `test_stop_order` (call log: get scale, patch 0, pods gone, manifest, restic, patch `REPLICAS`, tag verified);
+  - `test_term_during_hash_resumes_app`, `test_term_during_restic_resumes_app` (TERM sent; patch `REPLICAS` within 40 s; child killed; exit non-zero);
+  - `test_generation_change_forgets_snapshot`; `test_restic_exit_3_fails_and_forgets`;
+  - `test_wrong_starting_replicas_fails_without_scaling`; `test_patch_timeout_reconciles_from_scale`;
+  - `test_manifest_entries` (files, dirs, symlinks with type, sha256, uid, gid, mode; `lost+found` absent; unreadable file fails);
+  - `test_maintenance_prunes_only_after_check`.
+- [ ] **Step 4: Run both.** Expected: FAIL.
+- [ ] **Step 5: Implement** `render.py` (deterministic, `--check`, embeds `backup.sh` and `maintenance.sh` into the ConfigMap), the template, `backup.sh` and `maintenance.sh` (POSIX `sh`, `shellcheck -s sh` clean, `timeout -k 1 10 kubectl --request-timeout=5s`, explicit kubeconfig as in `2-k3s/26.vaultwarden/scripts/backup.sh`, `restic init` only on `cat config` exit 10). Update the four Applications, `test-servarr-network-policies.py`, README "Storage maintenance" (pause automation, suspend `backup-*`, drain, reverse) and the Navidrome README.
+- [ ] **Step 6: Build the Secrets.** Per namespace, one `vault run` on the volume-backup login with `--username-env`, `--password-env` and `--field restic-password=...`; the child pipes the Secret YAML into `sops --encrypt --input-type yaml --output-type yaml --filename-override <path> /dev/stdin > <path>`. Fixed success line only.
+- [ ] **Step 7: Run all tests,** plus `.github/hooks/test-servarr-network-policies.py`, `2-k3s/08.servarr/tools/manifests.test.py`, `2-k3s/35.discord/tools/manifests.test.py`, `2-k3s/36.home-assistant/tools/manifests.test.py`. Expected: PASS. Build each touched kustomization with `--enable-helm --enable-alpha-plugins --enable-exec` inside `vault run` on the SOPS age key item with `SOPS_AGE_KEY` mapped (AGENTS.md recipe), output discarded; expected exit 0.
+- [ ] **Step 8: Commit** `feat(backup): nightly restic backups for truenas-iscsi volumes`.
 
 ### Task 3: Alerts
 
-**Files:** Modify `2-k3s/10.observability/alertmanager-config/custom-alerts.yaml` (group `volume-backup`; add `owner_name!~"backup-.+"` to the all-CronJob failure rule near L1150-1177), `custom-alerts-tests.yaml`, `2-k3s/_volume-backup/tools/render.test.py`
+**Files:** Modify `2-k3s/10.observability/alertmanager-config/custom-alerts.yaml` (group `volume-backup`; the all-CronJob failure rule near L1150-1177 excludes `owner_name=~"backup-.+"` in the table's namespaces only), `custom-alerts-tests.yaml`, `2-k3s/_volume-backup/tools/render.test.py`
 
-**Interfaces:** Consumes `kube_cronjob_info`, `kube_cronjob_created`, `kube_cronjob_status_last_successful_time`, `kube_job_owner`, `kube_job_failed`, `kube_job_status_start_time`, `kube_persistentvolumeclaim_info`, `kube_deployment_spec_replicas`. Produces `VolumeBackupOverdue`, `VolumeBackupFailed`, `VolumeBackupMissing`, `VolumeBackupAppStopped`; `severity: warning`, `component: volume-backup`, runbook `2-k3s/_volume-backup/README.md`.
+**Interfaces:** consumes `kube_cronjob_info`, `kube_cronjob_created`, `kube_cronjob_spec_suspend`, `kube_cronjob_status_last_successful_time`, `kube_job_owner`, `kube_job_failed`, `kube_job_status_start_time`, `kube_persistentvolumeclaim_info`, `kube_deployment_status_replicas_available`. Produces `VolumeBackupOverdue`, `VolumeBackupFailed`, `VolumeBackupMissing`, `VolumeBackupAppDown`; `severity: warning`, `component: volume-backup`, runbook `2-k3s/_volume-backup/README.md`.
 
-- [ ] **Step 1: Write the failing promtool tests:** overdue at 30 h after a success at t=1000 s (silent at 29 h); never-succeeded CronJob 31 h old fires, 1 h old silent; latest-failed Job per CronJob fires, older failure followed by success silent; generic failure rule silent for a failed `backup-x` Job; `Unbacked truenas-iscsi volume alerts in any non-work namespace` (new PVC in a namespace absent from the table fires; matched, exempt, `vaultwarden-data-pithari` and `t3code-work` PVCs silent); `Stop-app Deployment at zero alerts after 45 minutes` (silent at 44 min; a non-table Deployment at 0 silent).
+- [ ] **Step 1: Write the failing promtool tests:** overdue 30 h after a success at t=1000 s (silent at 29 h); `backup-maintenance` overdue only after 8 days; never-succeeded CronJob 31 h old fires, 1 h old silent, suspended silent; latest failed Job per CronJob fires, older failure then success silent; generic rule silent for a failed `backup-x` Job in a table namespace and still fires for one in another namespace; `Unbacked truenas-iscsi volume alerts in any non-work namespace` (PVC in a namespace absent from the table fires; matched, exempt, `vaultwarden-data-pithari` and `t3code-work` PVCs silent); `Stop-app Deployment unavailable alerts after 45 minutes` (silent at 44 min; non-table Deployment silent).
 - [ ] **Step 2: Run** the commands in the header of `custom-alerts-tests.yaml`. Expected: FAIL.
-- [ ] **Step 3: Write the rules** with `namespace!~"t3code|t3code-work|mcp-hub-work"` on every selector; exemptions and stop-app Deployments as exact `namespace`/name pairs.
-- [ ] **Step 4: Run** `promtool check rules` and `promtool test rules`. Expected: PASS. Add `test_alert_lists_match_table` to `render.test.py` (exemptions and stop-app pairs in the rules equal the table's).
-- [ ] **Step 5: Commit** `feat(observability): alert on missing, stale or failed volume backups and stopped apps`.
+- [ ] **Step 3: Write the rules** with `namespace!~"t3code|t3code-work|mcp-hub-work"` on every selector; exemptions and stop-app Deployments as exact pairs.
+- [ ] **Step 4: Run** `promtool check rules` and `promtool test rules`. Expected: PASS. Add `test_alert_lists_match_table` to `render.test.py`.
+- [ ] **Step 5: Commit** `feat(observability): alert on missing, stale or failed volume backups and unavailable apps`.
 
-### Task 4: TrueNAS replicas and stale-replica alert
+### Task 4: TrueNAS replicas and off-site freshness check
 
-**Files:** Create `0-truenas/scripts/replica-age-check.sh`, `.github/hooks/test-replica-age-check.sh`; modify `.github/workflows/ci.yml` (after `test-keystatus-check.sh`), `README.md` "Storage maintenance" (one paragraph on replicas)
+**Files:** Create `0-truenas/scripts/offsite-check.sh`, `.github/hooks/test-offsite-check.sh`; modify `.github/workflows/ci.yml` (after `test-keystatus-check.sh`), `README.md` "Storage maintenance" (one paragraph)
 
-**Interfaces:** Produces datasets `mpara-tank-lan/replicas`, `pithari/replicas`; tasks `immich to mpara`, `minio to pithari`; hourly root cron `DISCORD_ENV_FILE=/mnt/mpara-tank-lan/scripts/discord-webhook.env /mnt/mpara-tank-lan/scripts/replica-age-check.sh`.
-
-- [ ] **Step 1: Write the failing test** (fake `zfs`, `curl`, `date`; fake curl records argv and stdin): fresh replicas exit 0, no post; 31 h old posts once and exits 1, second run silent; recovery posts once; `zfs` failure posts once, exits 1; missing env exits 2; the webhook URL never appears in curl argv.
+- [ ] **Step 1: Write the failing test** (fake `zfs`, `midclt`, `curl`, `date`; fake curl records argv and stdin): all fresh → exit 0, no post; replica 31 h old → one post naming it, exit 1, second run silent; Drive sync last success 31 h old → one post; recovery posts once; `zfs` or `midclt` failure posts once, exit 1; missing env exits 2; webhook URL never in curl argv.
 - [ ] **Step 2: Run.** Expected: FAIL.
-- [ ] **Step 3: Implement:** newest snapshot via `zfs list -H -p -t snapshot -o creation -s creation -d 1 <ds> | tail -1`; 30 h; one state file per dataset; JSON body built with `jq` as in `keystatus-check.sh`; URL passed with `curl -K -` (`url = "..."` on stdin).
-- [ ] **Step 4: Run.** Expected: PASS. Commit `feat(truenas): alert when a replica dataset goes stale`.
-- [ ] **Step 5: Owner yes, then apply:** create both `replicas` datasets; add `mpara-tank-lan/replicas` to snapshot task id 1's exclude and `pithari/replicas` to id 3's; create both replication tasks per spec (`properties: true` for Immich, no target encryption); copy the script; create the cron job; `replication.run` each and wait for SUCCESS. Query with `select` on non-secret fields only.
-- [ ] **Step 6: Verify:** newest common snapshot `guid` equal on source and target for both; `zfs get -H encryption,encryptionroot,keystatus mpara-tank-lan/replicas/immich` shows `aes-256-gcm`, itself, `unavailable`; `zfs load-key -n` succeeds with the key inside `vault run`; script exits 0.
+- [ ] **Step 3: Implement:** replicas via `zfs list -H -p -t snapshot -o creation -s creation -d 1 <ds> | tail -1`; Drive sync via `midclt call cloudsync.query '[["id","=",1]]' '{"select":["id","job"]}'` (`job.state == SUCCESS`, `job.time_finished`); 30 h; one state file per check; `jq` body as in `keystatus-check.sh`; `curl -K -` with the URL on stdin.
+- [ ] **Step 4: Run.** Expected: PASS. Commit `feat(truenas): alert when replicas or the Drive sync go stale`.
+- [ ] **Step 5: Owner yes, then apply:** create both `replicas` datasets; add `mpara-tank-lan/replicas` to snapshot task id 1's exclude and `pithari/replicas` to id 3's; create both replication tasks per spec; copy the script; hourly root cron `DISCORD_ENV_FILE=/mnt/mpara-tank-lan/scripts/discord-webhook.env /mnt/mpara-tank-lan/scripts/offsite-check.sh`; `replication.run` each and wait for SUCCESS. Query with `select` on non-secret fields only.
+- [ ] **Step 6: Verify** per the spec's "Replicas" acceptance bullet; script exits 0.
 
 ### Task 5: Recovery kit and Drive restore scripts
 
-**Files:** Create `.github/hooks/make-recovery-kit.sh`, `.github/hooks/test-make-recovery-kit.sh`, `2-k3s/_volume-backup/restore-from-drive.sh`; modify `.github/workflows/ci.yml`, `2-k3s/_volume-backup/README.md` ("Recovery after losing the homelab": Drive folder `epaflix-offsite/minio`, rclone crypt with standard filename encryption, Silo image from `0-truenas/custom-apps/silo/docker-compose.yaml`)
+**Files:** Create `.github/hooks/make-recovery-kit.sh`, `.github/hooks/test-make-recovery-kit.sh`, `2-k3s/_volume-backup/restore-from-drive.sh`; modify `.github/workflows/ci.yml`, `2-k3s/_volume-backup/README.md` ("Recovery after losing the homelab": Drive folder `/epaflix-offsite/minio`, rclone crypt with standard filename encryption, Silo image from `0-truenas/custom-apps/silo/docker-compose.yaml`, rebuild after key rotation)
 
-**Interfaces:** `artifacts/recovery-kit.age` decrypts to YAML keys `restic_password`, `minio_access_key`, `minio_secret_key`, `drive_sync_password`, `drive_sync_salt`, `silo_root_user`, `silo_root_password`, `sops_age_key`. `restore-from-drive.sh <kit> <namespace>/<pvc> <snapshot-id> <scratch-dir>`.
+**Interfaces:** kit YAML keys `restic_password`, `minio_access_key`, `minio_secret_key`, `drive_sync_password`, `drive_sync_salt`, `silo_root_user`, `silo_root_password`, `sops_age_key`. `restore-from-drive.sh <kit> <namespace>/<pvc> <snapshot-id> <scratch-dir>`.
 
-- [ ] **Step 1: Write the failing test** with fake `bw` and fake `age` (fake records argv; reads stdin to a file the test inspects): plaintext reaches `age` only on stdin with the eight keys; `age` argv is `-p -o artifacts/recovery-kit.age`; no fixture value in stdout, stderr or any argv; a missing env var exits 2 before any `bw` call; a failed verify deletes the output.
+- [ ] **Step 1: Write the failing test** with fake `bw` and fake `age` (records argv, saves stdin): `age` argv is exactly `-p -o artifacts/recovery-kit.age`; stdin holds the eight keys; no fixture value in stdout, stderr or any argv; missing env var exits 2 before any `bw` call; failed verify deletes the output.
 - [ ] **Step 2: Run.** Expected: FAIL.
-- [ ] **Step 3: Implement** `make-recovery-kit.sh` (bw lookups as in `25.fytorium/minio-setup.sh`, age key from `KEY_FILE` as in `print-age-key-backup.sh`, `age -p` prompts by itself, verify with `age -d | sha256sum`). Implement `restore-from-drive.sh`: `df` check against the remote size, `age -d` the kit into a private tmpfs file, rclone with an env-only config (Drive remote authorised in the session, crypt remote from kit values), copy `.minio.sys` and `volume-backups`, start the pinned Silo container on it with the kit's root credentials, `restic restore` the snapshot into the scratch dir, compare with its `.backup-manifest`, stop the container, remove the tmpfs file.
+- [ ] **Step 3: Implement** both scripts per the spec ("Recovery kit", "From Drive"). `restore-from-drive.sh`: `df` against remote size + volume size, kit decrypted to a `0600` file on tmpfs, `rclone obscure -` on stdin for crypt passwords, env-only rclone config with the owner's interactive Drive login, copy `.minio.sys` and `volume-backups`, Silo on `127.0.0.1` with `docker -e MINIO_ROOT_USER -e MINIO_ROOT_PASSWORD`, root restore of `<id>:<mount>`, manifest comparison, cleanup trap.
 - [ ] **Step 4: Run.** Expected: PASS. Commit `feat(backup): recovery kit and restore-from-Drive scripts`; copy both scripts to `~/handoffs/`.
 - [ ] **Step 5: Owner step** on `laptop-ts`: run `make-recovery-kit.sh`, upload the file to Google Drive, delete the local copy.
 
 ### Task 6: Acceptance
 
-**Files:** Modify `2-k3s/_volume-backup/README.md` ("Restore one volume", "Restore from Google Drive") before merge with the planned commands; afterwards record results in the PR description and fix any wrong command in a follow-up commit.
+**Files:** `2-k3s/_volume-backup/README.md` ("Restore one volume", "Restore from Google Drive") written in Task 2 from the spec; corrections after the drills go in a follow-up commit, results in the PR descriptions.
 
-- [ ] **Step 1: Canary** right after Argo syncs (app-of-apps first, then each app): `kubectl create job --from=cronjob/backup-forgejo-data-pithari` and `--from=cronjob/backup-homelable-data-pithari`; both `Complete`; homelable Ready; `restic ls latest` shows `.backup-manifest`. If either fails, suspend all `backup-*` CronJobs before 02:00 UTC.
-- [ ] **Step 2: First night:** every row's latest Job `Complete`, a snapshot dated that night in every repo, no end after 04:30 UTC.
-- [ ] **Step 3: In place on `homelable`** exactly as the spec's acceptance bullet: suspend CronJob, production job by hand, note snapshot ID, pause automation, scale 0, delete PVC, sync only the PVC, root restore pod as first consumer, compare with the manifest (sha256, owner, group, mode), scale 1, check data in the app, restore automation, unsuspend. Old PV kept until the owner's yes.
-- [ ] **Step 4: From Drive:** after the next Drive sync finishes, the owner runs `restore-from-drive.sh` with the drill snapshot ID on `laptop-ts` and reports the comparison result.
-- [ ] **Step 5: Replicas:** Task 4 Step 6 checks pass on the day after the first night.
+- [ ] **Step 1: Canary** per the spec, after the first PR syncs.
+- [ ] **Step 2: Second PR:** `render.py` default `suspend: false`, `test_cronjobs_suspended` inverted; owner merges; Argo syncs.
+- [ ] **Step 3: First night** per the spec.
+- [ ] **Step 4: In place on `homelable`** per the spec, including rollback readiness.
+- [ ] **Step 5: From Drive:** the owner runs `restore-from-drive.sh` on `laptop-ts` with the drill snapshot ID after the next successful Drive sync and reports the comparison.
+- [ ] **Step 6: Replicas** per the spec, the day after the first night.
 
 ### Delivery
 
-- [ ] Rebase onto `origin/main`; after the owner's yes, push and open one PR; link it.
-- [ ] After merge: Argo syncs (dry run first, as in AGENTS.md), app-of-apps before the apps; then Task 4 Step 5, Task 5 Step 5 (owner), Task 6.
-- [ ] Final report: live resources by name, test results, first-night durations, exempt volumes (including `holyarrs-trial`), old homelable PV awaiting deletion.
+- [ ] Rebase onto `origin/main`; after the owner's yes, push and open PR 1 (Tasks 1-5, CronJobs suspended); link it. After the canary, PR 2 (unsuspend).
+- [ ] After each merge, Argo syncs (dry run first, as in AGENTS.md).
+- [ ] Final report: live resources by name, test results, canary and first-night durations, exempt volumes (including `holyarrs-trial`), old homelable PV awaiting deletion.
