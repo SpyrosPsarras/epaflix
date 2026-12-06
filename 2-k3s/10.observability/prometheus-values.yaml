@@ -312,6 +312,20 @@ kubelet:
         action: drop
 kubeApiServer:
   enabled: true
+  serviceMonitor:
+    metricRelabelings:
+      - sourceLabels: [__name__, le]
+        regex: '(etcd_request|apiserver_request_slo|apiserver_request_sli|apiserver_request)_duration_seconds_bucket;(0\.15|0\.2|0\.3|0\.35|0\.4|0\.45|0\.6|0\.7|0\.8|0\.9|1\.25|1\.5|1\.75|2|3|3\.5|4|4\.5|6|7|8|9|15|20|40|45|50)(\.0)?'
+        action: drop
+      # No rule or dashboard reads these.
+      - sourceLabels: [__name__]
+        regex: "(etcd_request|apiserver_watch_list)_duration_seconds_bucket|apiserver_(request_body_size_bytes|response_sizes|watch_events_sizes)_bucket|apiserver_watch_cache_read_wait_seconds_bucket"
+        action: drop
+      # The SLO rules use apiserver_request_sli_duration_seconds. Keep le 1 and 5
+      # here for the KubeAPIErrorBudgetBurn runbook's slow-request queries.
+      - sourceLabels: [__name__, le]
+        regex: 'apiserver_request_duration_seconds_bucket;(0\.005|0\.025|0\.05|0\.1|10\.0|30\.0|60\.0|\+Inf)'
+        action: drop
 kubeControllerManager:
   enabled: true
   endpoints:
@@ -327,9 +341,11 @@ kubeControllerManager:
     https: true
     insecureSkipVerify: true
     metricRelabelings:
+      # This port and the scheduler's serve the same shared k3s registry, so
+      # each keeps only the families its rules and dashboards read.
       - sourceLabels: [__name__]
-        regex: "(apiserver_|etcd_requests?_|kubeproxy_).*"
-        action: drop
+        regex: "workqueue_(adds_total|depth|queue_duration_seconds_bucket)|go_goroutines|process_cpu_seconds_total|process_resident_memory_bytes|rest_client_requests_total|rest_client_request_duration_seconds_bucket"
+        action: keep
 coreDns:
   enabled: true
 kubeEtcd:
@@ -358,7 +374,7 @@ kubeScheduler:
     insecureSkipVerify: true
     metricRelabelings:
       - sourceLabels: [__name__]
-        regex: "(apiserver_|etcd_requests?_|kubeproxy_).*"
-        action: drop
+        regex: "scheduler_(pod_scheduling_sli|scheduling_algorithm|scheduling_attempt|volume_scheduling)_duration_seconds_(bucket|count|sum)|go_goroutines|process_cpu_seconds_total|process_resident_memory_bytes|rest_client_requests_total|rest_client_request_duration_seconds_bucket"
+        action: keep
 kubeProxy:
   enabled: false # Disabled because using Cilium
