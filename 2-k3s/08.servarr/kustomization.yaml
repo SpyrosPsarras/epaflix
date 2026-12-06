@@ -129,7 +129,7 @@ images:
   - name: ghcr.io/raydak-labs/configarr
     newTag: 1.41.1@sha256:7dcce2a8517f4f9424ce7e198cfd9e3e3779ce499127b8f56668b00f885b9120
   - name: ghcr.io/linuxserver/sonarr
-    newTag: 4.0.20@sha256:5c943771636f8f13b833efc0eae81b9373737435a262503a29157842c052ed0b
+    newTag: 4.0.20@sha256:8f4571cb63ab8f187723a0aa23c9346f5d12b85352e864267e1885ccbafca535
   - name: ghcr.io/linuxserver/lidarr
     newTag: 3.1.6@sha256:3f8b3852b29be71c5cc3d070350d9993931323c96d0fadfbc64235794b3fc1af
   - name: ghcr.io/iuliandita/digarr
