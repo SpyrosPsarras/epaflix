@@ -521,6 +521,7 @@ metadata:
   labels:
     app: camping-megatv-download
 spec:
+  suspend: true
   schedule: "38 */3 * * *"
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 300
@@ -705,6 +706,7 @@ metadata:
   labels:
     app: gntm-star-download
 spec:
+  suspend: true
   schedule: "23 */3 * * *"
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 300
@@ -778,6 +780,7 @@ metadata:
   labels:
     app: first-dates-star-download
 spec:
+  suspend: true
   schedule: "53 */3 * * *"
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 300

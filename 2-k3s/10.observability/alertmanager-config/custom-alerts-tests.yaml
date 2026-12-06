@@ -4534,3 +4534,69 @@ tests:
       - eval_time: 20m
         alertname: PiholePatroklosDown
         exp_alerts: []
+
+  - name: apps scaled to zero on purpose stay quiet
+    interval: 1m
+    input_series:
+      - series: 'kube_deployment_spec_replicas{namespace="servarr",deployment="radarr"}'
+        values: '0x20'
+      - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="radarr"}'
+        values: '0x20'
+      - series: 'kube_deployment_spec_replicas{namespace="servarr",deployment="sonarr"}'
+        values: '0x20'
+      - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="sonarr"}'
+        values: '0x20'
+      - series: 'kube_deployment_spec_replicas{namespace="servarr",deployment="seerr"}'
+        values: '0x20'
+      - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="seerr"}'
+        values: '0x20'
+      - series: 'kube_deployment_spec_replicas{namespace="servarr",deployment="bazarr"}'
+        values: '0x20'
+      - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="bazarr"}'
+        values: '0x20'
+      - series: 'kube_deployment_spec_replicas{namespace="servarr",deployment="cleanuparr"}'
+        values: '0x20'
+      - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="cleanuparr"}'
+        values: '0x20'
+      - series: 'kube_deployment_spec_replicas{namespace="servarr",deployment="jellysweep"}'
+        values: '0x20'
+      - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="jellysweep"}'
+        values: '0x20'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: RadarrDown
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: SonarrDown
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: SeerrDown
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: BazarrDown
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: CleanuparrDown
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: JellysweepDown
+        exp_alerts: []
+
+  - name: HolyArrs unavailable fires after 15 minutes
+    interval: 1m
+    input_series:
+      - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="holyarrs"}'
+        values: '0x20'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: HolyArrsDown
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: HolyArrsDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: holyarrs
+            exp_annotations:
+              summary: "HolyArrs is unavailable"
+              description: "HolyArrs has no available replica or its Deployment is absent, so seerr.epaflix.com, requests, searches and imports are down. Check the holyarrs Deployment in servarr."

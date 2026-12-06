@@ -1,0 +1,161 @@
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: holyarrs-config-pithari
+  namespace: servarr
+  labels:
+    app: holyarrs
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: truenas-iscsi
+  # Bound to the volume the pre-cutover import was staged on (database and master key).
+  volumeName: pvc-2731641b-9cad-415b-b2c4-b684bed48eb5
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: holyarrs
+  namespace: servarr
+  annotations:
+    secret.reloader.stakater.com/reload: "holyarrs"
+  labels:
+    app: holyarrs
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: holyarrs
+  template:
+    metadata:
+      labels:
+        app: holyarrs
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsUser: 568
+        runAsGroup: 568
+        fsGroup: 568
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: holyarrs
+          image: holyarrs/holyarrs
+          env:
+            - name: TZ
+              value: "Europe/Oslo"
+            - name: HOLYARRS_OWNER_NAME
+              value: owner
+            - name: HOLYARRS_OWNER_PASSWORD_FILE
+              value: /run/holyarrs/owner-password
+            - name: HOLYARRS_API_KEY_FILE
+              value: /run/holyarrs/api-key
+            - name: HOLYARRS_API_KEY_SCOPES
+              value: "all,control"
+            - name: HOLYARRS_UPDATE_CHECK
+              value: "off"
+            # Scrapes would leave from the home address, outside qBittorrent's VPN.
+            - name: HOLYARRS_TRACKER_CHECK
+              value: "off"
+            - name: HOLYARRS_ALLOWED_HOSTS
+              value: seerr.epaflix.com
+            - name: HOLYARRS_TRUSTED_PROXIES
+              value: 10.42.0.0/16
+            - name: HOLYARRS_OIDC_ENABLED
+              value: "true"
+            - name: HOLYARRS_OIDC_ISSUER
+              value: https://auth.epaflix.com/application/o/holyarrs/
+            - name: HOLYARRS_OIDC_CLIENT_ID
+              value: holyarrs
+            - name: HOLYARRS_OIDC_CLIENT_SECRET_FILE
+              value: /run/holyarrs/oidc-client-secret
+            - name: HOLYARRS_OIDC_REDIRECT_URL
+              value: https://seerr.epaflix.com/api/v1/auth/oidc/callback
+            - name: HOLYARRS_OIDC_ALLOW_JOIN
+              value: "true"
+            - name: HOLYARRS_OIDC_GROUPS_CLAIM
+              value: groups
+            - name: HOLYARRS_OIDC_GROUP_ROLES
+              value: authentik Admins=admin
+            - name: HOLYARRS_OIDC_ALLOW_LOCAL_NETWORK
+              value: "true"
+          ports:
+            - name: http
+              containerPort: 6262
+          startupProbe:
+            httpGet:
+              path: /ping
+              port: http
+            periodSeconds: 5
+            failureThreshold: 120
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 100m
+              memory: 384Mi
+            limits:
+              memory: 1536Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: config
+              mountPath: /config
+            - name: media
+              mountPath: /media
+            - name: secrets
+              mountPath: /run/holyarrs
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: config
+          persistentVolumeClaim:
+            claimName: holyarrs-config-pithari
+        - name: media
+          persistentVolumeClaim:
+            claimName: servarr-media
+        - name: secrets
+          secret:
+            secretName: holyarrs
+            defaultMode: 0400
+        - name: tmp
+          emptyDir:
+            sizeLimit: 2Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: holyarrs
+  namespace: servarr
+  labels:
+    app: holyarrs
+spec:
+  type: ClusterIP
+  selector:
+    app: holyarrs
+  ports:
+    - name: http
+      port: 6262
+      targetPort: http

@@ -487,6 +487,7 @@ metadata:
   labels:
     app: sonarr-regrab-census
 spec:
+  suspend: true
   schedule: "10 7 * * *"
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 300

@@ -753,6 +753,7 @@ metadata:
   labels:
     app: orphan-census
 spec:
+  suspend: true
   schedule: "0 7 * * *"
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 300

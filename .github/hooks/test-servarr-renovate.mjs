@@ -23,6 +23,7 @@ const manual = new Set([
   'ghcr.io/fredrikburmester/streamystats-aio',
   'ghcr.io/seerr-team/seerr',
   'judochinx/rangarr',
+  'holyarrs/holyarrs',
   'ghcr.io/haveagitgat/tdarr',
   'ghcr.io/haveagitgat/tdarr_node',
 ]);
