@@ -135,7 +135,7 @@ images:
   - name: ghcr.io/iuliandita/digarr
     newTag: 2.4.0@sha256:b0f9f08a419a21ab80eaad8136773070e88b2e0f731e95d2191254e7c4db3686
   - name: navidrome/navidrome
-    newTag: 0.64.2@sha256:38dc2727bfcfd5ede290f8ada114fc90368146f265ae4701ddddbcbe2a44ee52
+    newTag: 0.65.0@sha256:9e53a54af883627d7c4ca54a7a11c804e4b89844544eb715656fa93badce0ce4
   - name: slskd/slskd
     newTag: 0.26.2@sha256:d0963a3e5b16facd295bf4f2156dad0182f246b1b21a032cae12f5494c694843
   - name: qmcgaw/gluetun
