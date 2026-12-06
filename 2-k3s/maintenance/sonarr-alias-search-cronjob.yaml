@@ -571,6 +571,7 @@ metadata:
   labels:
     app: sonarr-alias-search
 spec:
+  suspend: true
   schedule: "18,48 * * * *"
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 300

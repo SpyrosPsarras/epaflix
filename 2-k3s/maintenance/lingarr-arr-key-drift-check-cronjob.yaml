@@ -192,6 +192,7 @@ metadata:
   labels:
     app: lingarr-arr-key-drift-check
 spec:
+  suspend: true
   schedule: "35 * * * *"
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 300

@@ -162,6 +162,7 @@ metadata:
   labels:
     app: cleanuparr-queuecleaner-health
 spec:
+  suspend: true
   schedule: "25 * * * *"
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 300

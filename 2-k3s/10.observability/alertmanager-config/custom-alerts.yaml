@@ -1693,7 +1693,7 @@ spec:
             summary: "Jellyfin is unavailable"
             description: "Jellyfin has no available replica or its Deployment is absent. Check the jellyfin Deployment in servarr."
         - alert: RadarrDown
-          expr: (max(kube_deployment_status_replicas_available{namespace="servarr",deployment="radarr"}) or vector(0)) == 0
+          expr: ((max(kube_deployment_spec_replicas{namespace="servarr",deployment="radarr"}) or vector(1)) > 0) and ((max(kube_deployment_status_replicas_available{namespace="servarr",deployment="radarr"}) or vector(0)) == 0)
           for: 15m
           labels:
             severity: warning
@@ -1702,7 +1702,7 @@ spec:
             summary: "Radarr is unavailable"
             description: "Radarr has no available replica or its Deployment is absent. Check the radarr Deployment in servarr."
         - alert: SonarrDown
-          expr: (max(kube_deployment_status_replicas_available{namespace="servarr",deployment="sonarr"}) or vector(0)) == 0
+          expr: ((max(kube_deployment_spec_replicas{namespace="servarr",deployment="sonarr"}) or vector(1)) > 0) and ((max(kube_deployment_status_replicas_available{namespace="servarr",deployment="sonarr"}) or vector(0)) == 0)
           for: 15m
           labels:
             severity: warning
@@ -1738,7 +1738,7 @@ spec:
             summary: "Tdarr is unavailable"
             description: "Tdarr has no available replica or its Deployment is absent. Check the tdarr Deployment in servarr."
         - alert: SeerrDown
-          expr: (max(kube_deployment_status_replicas_available{namespace="servarr",deployment="seerr"}) or vector(0)) == 0
+          expr: ((max(kube_deployment_spec_replicas{namespace="servarr",deployment="seerr"}) or vector(1)) > 0) and ((max(kube_deployment_status_replicas_available{namespace="servarr",deployment="seerr"}) or vector(0)) == 0)
           for: 15m
           labels:
             severity: warning
@@ -1747,7 +1747,7 @@ spec:
             summary: "Seerr is unavailable"
             description: "Seerr has no available replica or its Deployment is absent. Check the seerr Deployment in servarr."
         - alert: BazarrDown
-          expr: (max(kube_deployment_status_replicas_available{namespace="servarr",deployment="bazarr"}) or vector(0)) == 0
+          expr: ((max(kube_deployment_spec_replicas{namespace="servarr",deployment="bazarr"}) or vector(1)) > 0) and ((max(kube_deployment_status_replicas_available{namespace="servarr",deployment="bazarr"}) or vector(0)) == 0)
           for: 15m
           labels:
             severity: warning
@@ -1756,7 +1756,7 @@ spec:
             summary: "Bazarr is unavailable"
             description: "Bazarr has no available replica or its Deployment is absent. Check the bazarr Deployment in servarr."
         - alert: CleanuparrDown
-          expr: (max(kube_deployment_status_replicas_available{namespace="servarr",deployment="cleanuparr"}) or vector(0)) == 0
+          expr: ((max(kube_deployment_spec_replicas{namespace="servarr",deployment="cleanuparr"}) or vector(1)) > 0) and ((max(kube_deployment_status_replicas_available{namespace="servarr",deployment="cleanuparr"}) or vector(0)) == 0)
           for: 15m
           labels:
             severity: warning
@@ -1765,7 +1765,7 @@ spec:
             summary: "Cleanuparr is unavailable"
             description: "Cleanuparr has no available replica or its Deployment is absent. Check the cleanuparr Deployment in servarr."
         - alert: JellysweepDown
-          expr: (max(kube_deployment_status_replicas_available{namespace="servarr",deployment="jellysweep"}) or vector(0)) == 0
+          expr: ((max(kube_deployment_spec_replicas{namespace="servarr",deployment="jellysweep"}) or vector(1)) > 0) and ((max(kube_deployment_status_replicas_available{namespace="servarr",deployment="jellysweep"}) or vector(0)) == 0)
           for: 15m
           labels:
             severity: warning
@@ -1773,6 +1773,15 @@ spec:
           annotations:
             summary: "Jellysweep is unavailable"
             description: "Jellysweep has no available replica or its Deployment is absent. Check the jellysweep Deployment in servarr."
+        - alert: HolyArrsDown
+          expr: (max(kube_deployment_status_replicas_available{namespace="servarr",deployment="holyarrs"}) or vector(0)) == 0
+          for: 15m
+          labels:
+            severity: warning
+            component: holyarrs
+          annotations:
+            summary: "HolyArrs is unavailable"
+            description: "HolyArrs has no available replica or its Deployment is absent, so seerr.epaflix.com, requests, searches and imports are down. Check the holyarrs Deployment in servarr."
         - alert: LingarrDown
           expr: (max(kube_deployment_status_replicas_available{namespace="servarr",deployment="lingarr"}) or vector(0)) == 0
           for: 15m

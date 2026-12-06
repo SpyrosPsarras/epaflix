@@ -31,6 +31,7 @@ metadata:
   labels:
     app: jellysweep-order-executor
 spec:
+  suspend: true
   # 30 min before the jellysweep cleanup job (04:00 UTC), so an admin delete
   # press executes the next morning. UTC.
   schedule: "30 3 * * *"

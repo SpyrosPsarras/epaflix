@@ -7,6 +7,7 @@ metadata:
   labels:
     app: cleanuparr-policy
 spec:
+  suspend: true
   # Hourly at :40, clear of the QueueCleaner (:00) and its health check (:25).
   schedule: "40 * * * *"
   concurrencyPolicy: Forbid

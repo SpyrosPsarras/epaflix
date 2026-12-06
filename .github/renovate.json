@@ -162,6 +162,13 @@
       "automerge": false
     },
     {
+      "description": "HolyArrs: every update needs review. It replaced Sonarr, Radarr, Bazarr and Seerr on 2026-12-06 and ships several releases a day, and a release can migrate its SQLite database. Take a backup in Settings > Backups before merging.",
+      "matchFileNames": ["2-k3s/08.servarr/kustomization.yaml"],
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["holyarrs/holyarrs"],
+      "automerge": false
+    },
+    {
       "description": "Rangarr: every update needs review. It is 0.x, minor releases have broken its config before (0.2.0, 0.9.0), and a renamed env var falls back to defaults (20 missing and 10 upgrade searches an hour) without an error. It releases about every two months.",
       "matchFileNames": ["2-k3s/08.servarr/kustomization.yaml"],
       "matchDatasources": ["docker"],

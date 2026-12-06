@@ -1,0 +1,28 @@
+# HolyArrs
+
+HolyArrs 1.3.27 replaces Sonarr, Radarr, Bazarr, Seerr, Cleanuparr, Unpackerr, Rangarr, Jellysweep and bazarr-autotranslate, for a trial of at least a week from 2026-12-06. Those apps are scaled to 0 with their volumes and databases kept, so reverting the adoption PR brings them back. Prowlarr, Lidarr, Soularr, Digarr, Lingarr, qBittorrent and Jellyfin keep running.
+
+## Access
+
+`https://seerr.epaflix.com` routes to HolyArrs (`_shared/ingress/public-routes.yaml`), so Seerr's users keep their address. They sign in with Authentik through the OAuth2 provider and application `holyarrs` in `07.authentik-deployment/authentik-iac-blueprint.enc.yaml`, which admits `Servarr users` and `authentik Admins`. Joining is on: a new person in those groups gets a member account, and `authentik Admins` get the admin role. The local owner `owner` has the password in the vault item `HolyArrs owner` and in `_shared/secrets/holyarrs.enc.yaml`.
+
+HolyArrs matches a returning person by the Authentik user UUID (`sub_mode: user_uuid`), never by email. The 8 Seerr people with an Authentik account, and the owner, were linked to their UUIDs before the cutover, so they land in their imported accounts with their requests. Keep `sub_mode` at `user_uuid`, or those links stop matching.
+
+## State
+
+`holyarrs-config-pithari` is bound by `volumeName` to the iSCSI volume the import was staged on. It holds the SQLite databases and the master key `/config/holyarrs.key`, which opens the stored passwords and keys and is not in backups. HolyArrs mounts `servarr-media` at `/media`, the same single mount Sonarr used, so imports hardlink. Copies across separate mounts hung on the TrueNAS NFS 4.2 export during the trial.
+
+## Safety settings
+
+- Remove failed downloads is off and nothing is removed after seeding, because HolyArrs removes a failed torrent with no private-tracker check. Torrents stay in qBittorrent category `holyarrs` until someone removes them.
+- The qBittorrent Downloader only sees its own category (`own_only`), with every per-type category set to `holyarrs` so it never adopts the old apps' categories.
+- `HOLYARRS_TRACKER_CHECK=off`: the seeder check would scrape trackers from the home address, outside qBittorrent's VPN.
+- Every Jellyfin notification ends in a full library refresh.
+
+## What is paused
+
+These CronJobs are suspended because they call Sonarr, Radarr, Cleanuparr or Jellysweep: `configarr`, `blind-queue-check`, `cleanuparr-policy`, `cleanuparr-queuecleaner-health`, `lingarr-arr-key-drift-check`, `orphan-census`, `seadexarr`, `seadexarr-import`, `sonarr-alias-search`, `sonarr-regrab-census`, `camping-megatv-download`, `gntm-star-download`, `first-dates-star-download` and `jellysweep-order-executor`. The Down alerts of the scaled apps stay quiet while their Deployment asks for 0 replicas, and the Rangarr log alerts are removed. The Discord media agent, the Tdarr notify proxy and Overlook still point at Sonarr and Radarr and fail until this is reverted or they are moved to HolyArrs.
+
+## Rollback
+
+Revert the adoption PR. The old apps start with their data, Seerr gets its route back, and the CronJobs resume. HolyArrs' grabs since the cutover stay in qBittorrent category `holyarrs`.

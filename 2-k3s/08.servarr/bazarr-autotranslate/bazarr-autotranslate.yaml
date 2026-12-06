@@ -9,7 +9,7 @@ metadata:
   annotations:
     secret.reloader.stakater.com/reload: "bazarr-autotranslate-secret"
 spec:
-  replicas: 1
+  replicas: 0
   # state.json on the logs PVC is single-writer; avoid two pods scanning at once
   strategy:
     type: Recreate

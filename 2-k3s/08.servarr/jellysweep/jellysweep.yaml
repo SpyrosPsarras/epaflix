@@ -9,7 +9,7 @@ metadata:
   annotations:
     secret.reloader.stakater.com/reload: "jellysweep-config"
 spec:
-  replicas: 1
+  replicas: 0
   strategy:
     type: Recreate
   selector:

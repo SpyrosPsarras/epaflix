@@ -14,6 +14,7 @@ metadata:
   labels:
     app: seadexarr
 spec:
+  suspend: true
   schedule: "23 */6 * * *"
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 600
@@ -93,6 +94,7 @@ metadata:
   labels:
     app: seadexarr-import
 spec:
+  suspend: true
   schedule: "4-59/15 * * * *"
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 300
