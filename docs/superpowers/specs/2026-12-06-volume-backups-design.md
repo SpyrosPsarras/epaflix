@@ -1,120 +1,127 @@
-# Volume backups (A2): Velero for pithari volumes, ZFS replication for photos
+# Volume backups (A2): restic jobs per volume, ZFS replication for photos
 
-Status: draft 2, 2026-12-06. Owner picked O2 (Velero), O-a for Secrets and an in-place restore test on `homelable`.
+Status: draft 3, 2026-12-06. Replaces the Velero design (drafts 1 and 2) after a four-member council agreed unanimously on restic jobs.
 
 ## Why
 
-The data Spyros cannot rebuild lives on pithari. Today most of it has one copy:
+The data Spyros cannot rebuild lives on pithari. Most of it has one copy:
 
-- 32 `truenas-iscsi` volumes (zvols under `pithari/k8s/iscsi/vols`, 23.9 GB used) outside the work namespaces. Only Vaultwarden has a backup. pithari's daily snapshots sit on the same pool and do not count as a copy.
-- Immich photos, `pithari/immich` (69 GB): live and Google Drive, two copies.
-- Fytorium photos, MinIO bucket `fytorium-photos` on `mpara-tank-lan/minio` (6.9 MiB): live and Drive, two copies. The bucket is the live data, not a backup.
+- 32 `truenas-iscsi` volumes in homelab namespaces (zvols under `pithari/k8s/iscsi/vols`). Only Vaultwarden has a backup. pithari's daily snapshots sit on the same pool and do not count as a copy.
+- Immich photos, `pithari/immich` (69 GB): live and Google Drive.
+- Fytorium photos, MinIO bucket `fytorium-photos` on `mpara-tank-lan/minio`: live and Drive. The bucket is the live data.
 
-The goal is 3-2-1 for this data: three copies, two pools, one off site. Off site is the existing TrueNAS cloud sync of `mpara-tank-lan/minio` to Google Drive (encrypted, 07:00 Oslo).
+The goal is 3-2-1 for this data: three copies, two pools, one off site. Off site is the existing TrueNAS cloud sync task 1 (`mpara-tank-lan/minio` to Google Drive, encrypted, SYNC mode, "take snapshot" on, 07:00 Europe/Oslo).
 
 ## Goals
 
-- Every `truenas-iscsi` volume mounted by a running pod, outside the excluded namespaces, is backed up daily to MinIO and reaches Drive through the existing sync. New volumes are covered with no extra work.
-- Immich photos get a third copy on `mpara-tank-lan`.
-- MinIO (Fytorium photos plus the Postgres, Vaultwarden and Paperless backups) gets a copy on `pithari`.
-- A failed or missing backup raises an alert.
-- One restore is tested end to end before this is called done.
+- Every in-scope `truenas-iscsi` volume is backed up daily with restic to MinIO and reaches Drive through task 1.
+- Volumes holding a live database are copied while their app is stopped.
+- Immich photos get a copy on `mpara-tank-lan`; MinIO gets a copy on `pithari`.
+- Missing, stale or failed backups raise an alert, and so does a volume with no backup job.
+- Recovery works after losing the whole homelab: the passwords needed to open the Drive copy exist outside it.
+- One in-place restore and one restore from the Drive copy succeed before this is called done.
 
 ## Non-goals
 
-- PBS off-site copy (A1) and adding pdm to PBS (A3). Separate work.
-- local-path and gpu-local volumes (Prometheus, Loki, t3code-homelab home, GPU apps on worker-64). They live on VM disks and are covered by PBS and A1.
-- Replacing the Vaultwarden and Paperless restic jobs. They keep running.
-- Application-consistent backups. No app is stopped or frozen.
+- PBS off-site copy (A1) and pdm in PBS (A3).
+- local-path and gpu-local volumes (on VM disks; covered by PBS and A1).
+- Replacing the Vaultwarden and Paperless backup jobs.
+- Backing up Kubernetes objects or Secrets. Manifests are in git; Secrets are in git (SOPS) or recreated by their operators.
 
 ## Anti-goals
 
-- Anything from namespaces `t3code-work`, `mcp-hub-work` or `t3code` is read or copied. The environment rules forbid it.
-- A credential reaches git in plain text, a log or chat.
-- Velero runs with its built-in default repository password.
-- A backup fails without an alert.
+- A backup component reads, mounts or copies anything in namespaces `t3code-work`, `mcp-hub-work` or `t3code`, or mounts node paths holding their volumes.
+- A secret value or a vault item name lands in this public repo, a log or chat.
+- A backup changes ownership or content of an app's live files.
+- A volume silently goes without a backup.
+
+## Decisions
+
+- **O-3, restic CronJob per volume** (council, unanimous, 2026-12-06). Velero was dropped: its node agent mounts `/var/lib/kubelet/pods` on every worker and lists every pod on its node at startup (Velero v1.18.2 `pkg/cmd/cli/nodeagent/server.go` L180-203, L556-596). That path holds every pod's kubelet-managed volumes, `pods/<uid>/volumes/<plugin>/<volume>` (Kubernetes v1.36 `pkg/kubelet/kubelet_getters.go` L160-183). The local-path PVs on this cluster are of type `local` (checked on `t3code-homelab` and `observability` PVs), and those mount under that path too. That is "node paths holding their volumes" in the rule's words.
+- **D1, one MinIO key and one restic password for all jobs** (owner). The agent generates both and stores them in the vault.
+- **D2, a recovery kit in Google Drive** (owner): one file encrypted with `age -p` under a passphrase only Spyros knows, built on his PC so values never reach the agent.
+- **In-place restore test on `homelable`** with a few minutes of downtime (owner).
 
 ## Constraints and facts (checked 2026-12-06)
 
-- All 32 volumes are ReadWriteOnce. They are mounted on all five workers; servarr alone spans 61 to 65.
-- `holyarrs-trial-restore` is not mounted by any running pod.
-- Kubernetes is v1.36.5+k3s1. Velero 1.19.0 is released and tested on 1.36.5. The newest Helm chart, `vmware-tanzu/velero` 12.2.5, ships Velero 1.18.2 (expected compatible with 1.18 and later, tested up to 1.35). AWS plugin latest is v1.14.5.
-- Velero file-system backup (docs v1.18): reads volumes through the node-agent DaemonSet from `/var/lib/kubelet/pods`, which is where k3s keeps them. It only backs up volumes mounted by a running pod. hostPath volumes are not supported; local-path PVs are hostPath. Volume policies can pick `fs-backup` or `skip` by `storageClass`, `nfs` and `volumeTypes`.
-- Velero metrics include `backup_last_successful_timestamp`, `backup_failure_total` and `backup_partial_failure_total` (source, v1.19.0).
-- MinIO admin credentials are not in this backend's vault scope. Creating a MinIO user and key is an owner step.
-- TrueNAS runs on `Europe/Oslo` since 2026-12-06. Snapshot task 1 (`mpara-tank-lan`, recursive, 7 days, 00:00) and task 3 (`pithari`, recursive, 30 days, 00:45). zettarepl ships a local transport.
-- Existing nightly jobs (UTC): Vaultwarden backup 02:30, Paperless backup 03:30, Postgres base backup 02:00.
+- All 32 volumes are ReadWriteOnce. Kubernetes allows several pods on the same node to mount one; a pod on another node gets a multi-attach error.
+- Existing pattern: `2-k3s/26.vaultwarden/backup.yaml` (required podAffinity to the app, read-only mount, scale-to-zero capture with a resume trap in `scripts/backup.sh`) and `2-k3s/33.paperless/backup.yaml` (no API token, `check --read-data` and `forget --prune` on Sundays, fixed `--host`). NetworkPolicy `paperless-backup` allows only DNS and Traefik `8443` egress; that is how backups reach `https://minio.epaflix.com`.
+- Argo Applications `servarr` and `vaultwarden` ignore `/spec/replicas` on Deployments. `discord`, `remote-pi` and `homelable` do not, and all three self-heal.
+- kubelet skips ownership changes on read-only CSI mounts (`pkg/volume/csi/csi_mounter.go` L470-471). Backup pods still set no `fsGroup`.
+- CronJob names are limited to 52 characters. The longest in-scope PVC names (`cpa-manager-plus-data-pithari`, `home-assistant-config-pithari`) give 36 characters.
+- TrueNAS replication with property replication on sends encrypted datasets raw (zettarepl `replication/run.py` L921-925); there is no separate raw field.
+- Vaultwarden runs in this cluster on `vaultwarden-data-pithari`. The vault holds the restic password, the MinIO key and the task 1 encryption password and salt. `2-k3s/26.vaultwarden/OPERATIONS.md` L73-75: whole-host recovery needs an off-host password.
 
-## Approaches
+## Volume survey (2026-12-06, files and owners read in the app pods)
 
-- **O1: restic CronJob per volume,** like Paperless. About 25 CronJobs, each pinned to its app's node. Uses only tools already running. A new volume stays unprotected until someone adds its job.
-- **O2, chosen: Velero file-system backup to MinIO.** One schedule covers every matching volume, new ones included. Costs a new component and the limits above.
-- Ruled out: ZFS replication of the zvols (second pool, but Drive cannot read zvols, so no off-site copy); VolSync (point-in-time modes need CSI snapshots, and the democratic-csi snapshotter is off); k8up (its ReadWriteOnce handling was not checked).
+| Namespace | PVC | Handling | Evidence |
+| --- | --- | --- | --- |
+| app-authentik | authentik-media-pvc-pithari | live copy | files only |
+| forgejo | forgejo-data-pithari | live copy | database is Postgres |
+| home-assistant | esphome-config-pithari, home-assistant-config-pithari, roborock-data-pithari | live copy | recorder is Postgres; no SQLite found |
+| servarr | bazarr-config, lidarr-config, lingarr-config, prowlarr-config, radarr-config, jellyseerr-config, sonarr-config, soularr-data (all `-pithari`) | live copy | main databases are Postgres (`servarr-postgres`); `logs.db` files are logs |
+| discord-media, discord-windmill | openclaw-state-pithari | stop app | `openclaw*.sqlite-wal` |
+| remote-pi | cpa-manager-plus-data-pithari | stop app | `usage.sqlite-wal` |
+| homelable | homelable-data-pithari | stop app | `homelab.db` |
+| servarr | cleanuparr-config, navidrome-data, slskd-config, tdarr-server, qbittorrent-config (all `-pithari`) | stop app | SQLite with `-wal` or app state DBs |
+| servarr | streamystats-data-pithari | stop app | embedded Postgres data directory |
+| vaultwarden | vaultwarden-data-pithari | existing job | `vaultwarden-backup` |
+| immich, paperless, renovate, servarr | immich-ml-cache, paperless-embed-model, paperless-llm-index, renovate-cache, jellysweep-cache-pithari, bazarr-autotranslate-logs-pithari | exempt | downloaded models, rebuildable index (`2-k3s/33.paperless/README.md` L109), caches, logs |
+| holyarrs-trial | holyarrs-trial-config, holyarrs-trial-restore | exempt, reported | namespace has no manifests in git; the restore PVC is not mounted |
 
-Photos use TrueNAS local replication in both options. It is built in and copies a consistent snapshot.
+23 new jobs: 13 live copy, 10 stop-app (counting both openclaw volumes).
 
 ## Design
 
-### Velero
+### Jobs
 
-- App `2-k3s/42.velero`, Argo CD Application `velero`, same layout as `30.democratic-csi`: kustomize with `helmCharts`, SOPS secrets through the ksops generator, images pinned by digest, Renovate updates.
-- Chart 12.2.5 with its Velero 1.18.2, plus `velero-plugin-for-aws` matching that release. Move to 1.19 when a chart ships it. (Call: no image override against a chart built for another version.)
-- Node agent enabled. Backup storage location: bucket `velero-backups` on `https://minio.epaflix.com`, path-style S3, the same endpoint the other MinIO clients use. No volume snapshot location.
-- Repository password: a random value generated once, stored in the vault and in a SOPS Secret `velero-repo-credentials` (key `repository-password`), present before Velero creates its first repository. The builder confirms Velero 1.18 uses a pre-created secret instead of its default.
-- Volume policy ConfigMap, first match wins:
-  1. `storageClass: [truenas-iscsi]` → `fs-backup`
-  2. `nfs: {}` → `skip` (Immich library and Paperless data are covered elsewhere)
-  3. `storageClass: [local-path, gpu-local, media-storage]` → `skip`
-  4. `volumeTypes: [emptyDir, hostPath, configmap, secret, projected, downwardAPI]` → `skip`
-- Schedules, all namespaces except `t3code-work`, `mcp-hub-work`, `t3code`, `velero`:
-  - `daily` at 04:00 UTC, TTL 14 days
-  - `weekly` Sunday 04:15 UTC, TTL 56 days
-  - `monthly` day 1 04:30 UTC, TTL 365 days
+- A table `2-k3s/_volume-backup/volumes.yaml` lists each in-scope volume: namespace, PVC, app selector labels, Deployment name for stop-app volumes, `runAsUser`/`runAsGroup`, schedule slot. A renderer `2-k3s/_volume-backup/render.py` writes `volume-backup.yaml` into each app directory from one template. CI re-renders and fails on drift. (Call: kustomize cannot stamp one template per row, and a local Helm chart outside each app root is blocked by kustomize's load restrictor, which Argo does not relax.)
+- Each job: CronJob `backup-<pvc>` in the app's namespace, `timeZone: Etc/UTC`, `concurrencyPolicy: Forbid`, `startingDeadlineSeconds: 900`, `activeDeadlineSeconds: 1800`, `backoffLimit: 0`. One pod, image `restic/restic` pinned by digest, mounting only its PVC with `persistentVolumeClaim.readOnly: true` and `readOnly: true`, an emptyDir for the restic cache, and the namespace Secret `volume-backup`. Required podAffinity to the app's pod labels, so it lands on the node where the volume is attached. No hostPath, no `fsGroup`, `readOnlyRootFilesystem`, all capabilities dropped.
+- Live-copy jobs set `automountServiceAccountToken: false` and have no Role.
+- Stop-app jobs follow `2-k3s/26.vaultwarden/scripts/backup.sh`: a ServiceAccount with a Role limited to `get`/`patch` on `deployments/scale` for the one named Deployment and `list` on pods; record replicas, scale to 0, wait for the app pod to be gone, run restic, scale back in an exit trap with bounded retries. The job mounts the volume at pod start while the app still runs (same node, so no multi-attach), then stops the app. If the app is already at 0 when the job starts, affinity cannot be met: the pod stays Pending and the overdue alert fires. Add `/spec/replicas` to `ignoreDifferences` with `RespectIgnoreDifferences=true` for the stop-app Deployments in `app-discord`, `app-remote-pi` and `app-homelable`.
+- Restic: repository `s3:https://minio.epaflix.com/volume-backups/<namespace>/<pvc>`, `--host <namespace>`, `--tag <pvc>`. First run `restic init` if `restic cat config` fails. Daily `restic backup`. Sundays: `restic check --read-data`, then `forget --keep-daily 14 --keep-weekly 8 --keep-monthly 12 --prune` only if the check passed (`sh -e`), as Paperless does.
+- Schedules: start times between 02:00 and 04:00 UTC, spread so no more than three jobs start in the same 10 minutes and stop-app jobs never share a slot with another job in their namespace. With `activeDeadlineSeconds: 1800`, every run ends before 04:30 UTC, ahead of task 1 at 05:00 UTC in summer.
+- Per namespace: Secret `volume-backup` (keys `access-key`, `secret-key`, `password`), SOPS-encrypted in the app's directory and listed in its ksops generator; NetworkPolicy `volume-backup` selecting `app.kubernetes.io/component: volume-backup` with egress to kube-dns 53 and Traefik `8443` only, plus the Kubernetes API for stop-app jobs (copy the rule from `2-k3s/26.vaultwarden/network-policy.yaml`).
 
-  This mirrors the Paperless retention (14 daily, 8 weekly, 12 monthly). The MinIO Drive sync (TrueNAS cloud sync task 1) runs at 07:00 Oslo since 2026-12-06, which is 06:00 UTC in winter and 05:00 UTC in summer. `2026-11-27-immich-design.md` still says 22:00; that was Los Angeles time and is outdated. All three schedules start after the existing jobs and before 05:00 UTC. The build measures the first runs; if a run ends after 04:50 UTC, move the schedules earlier.
-- Work namespaces (call): a `ValidatingAdmissionPolicy` in `42.velero` rejects any Velero `Backup`, `Schedule` or `Restore` whose namespace scope can reach `t3code-work`, `mcp-hub-work` or `t3code`. A manual `velero backup create` without the excludes then fails instead of copying them. The node agent still mounts `/var/lib/kubelet/pods` on every worker, like Alloy mounts `/var/log/pods`.
-- Kubernetes objects: Velero always stores the namespace's objects with the volume data. The Velero docs (v1.18, backup storage locations) say Velero encrypts neither these objects nor snapshots; only file-system backup data is encrypted with the repository password. `mpara-tank-lan/minio` has ZFS encryption off. Owner decision (O-a): exclude `secrets` from every backup, so no Secret value lands in MinIO.
-- Because of O-a, the build lists every Secret in the backed-up namespaces that neither comes from git (SOPS or plain manifests) nor is created by an operator or controller. One known example: `cloudflare-origin-cert`, created by `05.traefik-deployment/certificates/apply-cloudflare-cert.sh`. The README gets a table of these Secrets with the vault item or command that recreates each one, never the values. A restore needs Argo to have synced the namespace's Secrets first.
+### MinIO
 
-### MinIO setup (owner step)
-
-A script modelled on `2-k3s/25.fytorium/minio-setup.sh`, with `--dry-run`: create bucket `velero-backups`, versioning suspended, no anonymous access, a policy limited to that bucket, and user `velero` whose keys come from a new vault item `velero - minio` in collection `homelab`. The owner creates the vault item and runs the script; the agent then builds the SOPS Secret for the AWS plugin credentials file inside `vault run`.
+Bucket `volume-backups`, versioning suspended, no anonymous access, one user with a policy limited to that bucket (get, put, delete, list, multipart). The agent generates the access key, secret key and restic password and stores them in the vault. Spyros runs a setup script once from a LAN PC, because the MinIO admin login is outside the agent's vault scope. The script takes vault item names from environment variables, not from the repo.
 
 ### Alerts
 
-Replication tasks (call): a TrueNAS cron script, like `0-truenas/scripts/keystatus-check.sh`, posts to Discord when the newest snapshot on either replica dataset is older than 30 hours. TrueNAS's own alerts cover failed runs; the script covers a task that stopped running.
+In `2-k3s/10.observability/alertmanager-config/custom-alerts.yaml`, with promtool tests:
 
-In `2-k3s/10.observability/alertmanager-config/custom-alerts.yaml`, with tests in `custom-alerts-tests.yaml`, following the Paperless backup rules:
+- `VolumeBackupOverdue`: for each CronJob matching `backup-.+`, no successful run in 30 hours, or never once the CronJob is 30 hours old.
+- `VolumeBackupFailed`: the latest Job of each `backup-.+` CronJob failed, joined through `kube_job_owner` on `(namespace, job_name)`. Exclude `backup-.+` from the existing all-CronJob failure rule (about L1150-1177), as it already excludes `paperless-backup` and `vaultwarden-backup`.
+- `VolumeBackupMissing`: `kube_persistentvolumeclaim_info{storageclass="truenas-iscsi"}` in the allowed namespaces with no matching `backup-<pvc>` CronJob (joined with `label_replace`), minus an exemption list written in the rule: the exempt PVCs above and `vaultwarden-data-pithari`.
 
-- `VeleroBackupOverdue`: no successful backup of schedule `daily` in 30 hours, or never.
-- `VeleroBackupFailed`: `backup_failure_total` or `backup_partial_failure_total` increased for any schedule.
-- A ServiceMonitor scrapes the Velero server metrics.
+### Photos and MinIO: TrueNAS local replication
 
-### Photos: TrueNAS local replication
+- `pithari/immich` → `mpara-tank-lan/replicas/immich`, LOCAL, PUSH, bound to snapshot task 3, retention SOURCE, property replication on (raw send keeps the encryption).
+- `mpara-tank-lan/minio` → `pithari/replicas/minio`, LOCAL, PUSH, bound to task 1, retention SOURCE. It lags the nightly backups by a day.
+- Exclude `mpara-tank-lan/replicas` from snapshot task 1 and `pithari/replicas` from task 3.
+- A TrueNAS cron script like `0-truenas/scripts/keystatus-check.sh` posts to Discord when the newest snapshot on either replica is older than 30 hours.
+- Query replication tasks only by named non-secret fields; the full object has an encryption key field.
 
-- `pithari/immich` → `mpara-tank-lan/replicas/immich`. Raw send, so the copy stays encrypted with the existing key (in the vault as `truenas - pithari-immich dataset key`). Uses task 3's snapshots, runs after them, keeps the same 30 days.
-- `mpara-tank-lan/minio` → `pithari/replicas/minio`. Uses task 1's snapshots, keeps 7 days. This copy is from 00:00 Oslo, so it lags the 03:30 to 05:00 backups by a day. Accepted.
-- Add `mpara-tank-lan/replicas` to task 1's excludes and `pithari/replicas` to task 3's excludes, so no local task writes snapshots into a replication target.
-- Both datasets stay out of the Drive cloud sync. Immich and MinIO already reach Drive from their source datasets.
+### Recovery kit (D2)
 
-### Restore test (done criteria)
+A script run on Spyros's PC with the Bitwarden CLI unlocked, following `2-k3s/25.fytorium/minio-setup.sh` and `.github/hooks/print-age-key-backup.sh`. It reads the restic password, the MinIO key pair, the task 1 encryption password and salt, and the SOPS age key, takes item names from environment variables, asks for a passphrase twice with hidden input, writes `recovery-kit.age` with `age -p` into git-ignored `artifacts/`, verifies it decrypts, and prints restore steps. Spyros uploads the file to Google Drive. Values never reach stdout, argv or the agent.
 
-Argo syncs every app automatically, and several have `selfHeal` and `prune`. In a real restore into the original namespace, Argo recreates an empty PVC before Velero runs, and Velero skips PVCs that exist. The README therefore gets an in-place runbook: remove `automated` from `app-of-apps` and the app's Application (as README "Storage maintenance" does), scale the workload to 0, delete the PVC, restore only the PVC and its data, restore `automated`. Scratch restores leave out Ingress, IngressRoute, CronJob and cluster-scoped objects.
+### Acceptance
 
-- Restore namespace `homelable` from the latest `daily` backup into a scratch namespace with a namespace mapping, and compare file counts and checksums of its volume with the live one. Delete the scratch namespace afterwards.
-- Owner decision: run the in-place runbook once on `homelable` itself. A few minutes of downtime are accepted. Record checksums before and compare after; the data must match the backup.
-- Read one file from each replica dataset and compare it with the source.
-- Document both procedures in `2-k3s/42.velero/README.md`.
+- First nightly run: every row of the table has a successful Job, and restic `snapshots --latest 1` exists for each `<namespace>/<pvc>` repository.
+- In place on `homelable`: pause Argo for `app-of-apps` and `homelable`, scale to 0, run the backup job by hand, record a sorted `sha256sum` list from a throwaway pod mounting the PVC, delete the PVC (the zvol stays because `truenas-iscsi` uses `Retain`), let Argo recreate it, restore with restic into the empty volume from a throwaway pod, compare checksums, scale up, resume Argo. Delete the old PV and zvol only after the checksums match and Spyros says yes.
+- From Drive: download the task 1 copy of `volume-backups` with rclone using only the recovery kit's values, decrypt, start a throwaway MinIO on it, restore `homelable-data-pithari` with restic, compare checksums.
+- Replicas: one file from each replica's newest snapshot matches its source; `zfs load-key -n` on `mpara-tank-lan/replicas/immich` succeeds with the key fed inside `vault run`.
 
 ## Known gaps
 
-- `holyarrs-trial-restore` and any other volume not mounted by a running pod is skipped silently.
-- Apps that keep a database file on their volume may be copied mid-write.
-- Immich ends at three copies; the Drive copy uses COPY mode, so photos deleted locally stay on Drive.
+- Live-copy volumes are copied while the app writes; files changed mid-copy may be inconsistent. The table puts every volume with a live database in stop-app.
+- A stop-app job stops its app for the length of the copy, nightly.
+- Task 1 runs in SYNC mode: a deleted MinIO object is deleted on Drive at the next run and stays in the Drive trash for 30 days.
 
 ## Left to the builder
 
-- Helm values details, resource requests, node-agent tolerations.
-- Exact alert expressions and test cases.
-- How the setup script reads the vault item, following the Fytorium pattern.
-- Restore commands and README wording.
+- Exact slot assignment, resource requests, alert expressions and test cases.
+- Template details beyond the fields fixed above.
+- README wording.
