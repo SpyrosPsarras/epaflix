@@ -293,7 +293,6 @@ jobs:
             2-k3s/01.kube-vip
             2-k3s/03.kube-vip-cloud-provider
             2-k3s/04.coredns
-            2-k3s/06.postgres/operator-kustomization
             2-k3s/11.argocd/apps
             2-k3s/13.t3code-homelab
             2-k3s/13.t3code-homelab/rbac
@@ -313,6 +312,23 @@ jobs:
             for attempt in 1 2 3; do kustomize build "$d" >/dev/null && break; [[ $attempt == 3 ]] && exit 1; sleep $((attempt * 10)); done
           done
           echo "All sops-free overlays build."
+
+      - name: Argo never prunes the CNPG CRDs or namespace
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do kustomize build 2-k3s/06.postgres/operator-kustomization > "$RUNNER_TEMP/cnpg.yaml" && break; [[ $attempt == 3 ]] && exit 1; sleep $((attempt * 10)); done
+          python3 - "$RUNNER_TEMP/cnpg.yaml" <<'PY'
+          import sys, yaml
+          docs = [d for d in yaml.safe_load_all(open(sys.argv[1]))
+                  if d and d["kind"] in ("CustomResourceDefinition", "Namespace")]
+          options = lambda d: set((d["metadata"].get("annotations") or {}).get("argocd.argoproj.io/sync-options", "").split(","))
+          exposed = [d["metadata"]["name"] for d in docs if not {"Prune=false", "Delete=false"} <= options(d)]
+          if not docs:
+              sys.exit("The cnpg-operator build rendered no CRDs or namespaces.")
+          if exposed:
+              sys.exit(f"cnpg-operator prunes with these CRDs or namespaces unprotected: {exposed}")
+          print(f"{len(docs)} CNPG CRDs and namespaces carry Prune=false,Delete=false.")
+          PY
 
   alerts:
     if: >-

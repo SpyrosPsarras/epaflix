@@ -10,3 +10,12 @@ patches:
     target:
       kind: Deployment
       name: cnpg-controller-manager
+  - target:
+      kind: (CustomResourceDefinition|Namespace)
+    patch: |-
+      apiVersion: v1
+      kind: Keep
+      metadata:
+        name: keep
+        annotations:
+          argocd.argoproj.io/sync-options: Prune=false,Delete=false,ServerSideApply=true
