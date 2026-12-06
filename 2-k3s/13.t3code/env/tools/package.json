@@ -6,7 +6,7 @@
     "@anthropic-ai/claude-code": "2.1.335",
     "@bitwarden/cli": "2026.8.0",
     "@dietrichgebert/ponytail": "5.3.3",
-    "@earendil-works/pi-coding-agent": "1.7.0",
+    "@earendil-works/pi-coding-agent": "1.8.0",
     "@jangmanj/pi-mcp-ext": "github:SpyrosPsarras/pi-mcp-ext#926ae3d9ef5c4897be7a90f52b414799581fa0a0",
     "@juicesharp/rpiv-ask-user-question": "2.16.0",
     "@juicesharp/rpiv-todo": "2.16.0",
