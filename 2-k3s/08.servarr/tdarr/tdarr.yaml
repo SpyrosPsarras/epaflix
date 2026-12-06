@@ -110,9 +110,10 @@ spec:
             allowPrivilegeEscalation: false
             capabilities:
               drop: [ALL]
-          readinessProbe:
+          startupProbe:
             exec:
               command: [test, -f, /tmp/tdarr-seeded]
+            failureThreshold: 40
           resources:
             requests:
               cpu: 10m
