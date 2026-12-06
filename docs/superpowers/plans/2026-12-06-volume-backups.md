@@ -8,14 +8,14 @@
 
 **Tech Stack:** restic (busybox `sh`), kubectl, kustomize + ksops, Argo CD, PrometheusRule + promtool, Python 3 + PyYAML, shellcheck (`shellcheck-py` in a venv locally), bash, TrueNAS `midclt`, age, Bitwarden CLI, rclone, Silo.
 
-**Spec:** `docs/superpowers/specs/2026-12-06-volume-backups-design.md` (draft 6). Field values below come from it.
+**Spec:** `docs/superpowers/specs/2026-12-06-volume-backups-design.md` (draft 7). Field values below come from it.
 
 ## Global Constraints
 
 - Never read, mount, query or copy anything in `t3code-work`, `mcp-hub-work`, `t3code`. Kubernetes queries name namespaces; no `-A`.
 - Secret values never in git, logs, argv or chat. Vault item names never in git or chat; scripts take them from environment variables.
 - Repository `s3:https://minio.epaflix.com/volume-backups/<namespace>/<pvc>`, `--host <namespace> --tag <pvc>`, `--exclude <mount>/lost+found`; snapshots tagged `verified` (via `tag --json`, `changed_snapshots == 1`) only after a clean run; restores check `verified` on the exact ID first; retention per the spec's maintenance section.
-- CronJob fields, pod confinement, reader modes, stop-mode steps 1-7, start-time rules and maintenance exactly as in the spec "Design" section.
+- CronJob fields, pod confinement, reader modes, stop-mode steps 1-8, start-time rules and maintenance exactly as in the spec "Design" section.
 - Images `restic/restic` and `alpine/kubectl` pinned by digest in each owning kustomization's `images:`.
 - Pushing, opening PRs, merging, Argo syncs and TrueNAS changes need the owner's yes.
 
@@ -33,10 +33,10 @@
 
 **Files:** Create `2-k3s/_volume-backup/minio-setup.sh` (no CI test: a one-shot owner script; its run prints the attached policy with `mc admin policy info`, which the owner checks shows only `volume-backups`).
 
-- [ ] **Step 1: Implement** from `2-k3s/25.fytorium/minio-setup.sh`: `bw` lookups by `MINIO_ADMIN_ITEM` and `VOLUME_BACKUP_ITEM`, builds `2-k3s/25.fytorium/mc.Dockerfile` by repo path, policy actions `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject`, `s3:ListBucket`, `s3:GetBucketLocation`, `s3:ListBucketMultipartUploads`, `s3:ListMultipartUploadParts`, `s3:AbortMultipartUpload` on `arn:aws:s3:::volume-backups` and `/*`, secret key to `mc admin user add` on stdin only, versioning suspended, anonymous none, policy attached once, fixed failure message, no output naming items. `shellcheck` clean.
+- [ ] **Step 1: Implement** from `2-k3s/25.fytorium/minio-setup.sh`: `bw` lookups by `MINIO_ADMIN_ITEM` and `VOLUME_BACKUP_ITEM`, builds `2-k3s/25.fytorium/mc.Dockerfile` by repo path, policy actions `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject`, `s3:ListBucket`, `s3:GetBucketLocation`, `s3:ListBucketMultipartUploads`, `s3:ListMultipartUploadParts`, `s3:AbortMultipartUpload` on `arn:aws:s3:::volume-backups` and `/*`, secret key to `mc admin user add` on stdin only, bucket left unversioned (print `mc version info`), anonymous none, policy attached once, `mc` stderr dropped and stdout (policy and version info) printed only when the call exits 0, fixed failure message, no output naming items. `shellcheck` clean.
 - [ ] **Step 2: Create the vault item** after reading `2-k3s/13.t3code/env/vault-writes.md`: in one `sh -c`, generate the 20-character access key, 40-character secret key and 40-character restic password, build the login JSON (restic password as hidden custom field `restic-password`) and pass it with `vault create --input-env VAULT_DOCUMENT`. Tell the owner the item exists, by purpose.
 - [ ] **Step 3: Commit** `feat(backup): MinIO setup for volume backups`.
-- [ ] **Step 4: Owner steps** on `laptop-ts`, from a checkout of the PR branch: put the Silo root credentials from `/mnt/mpara-tank-lan/silo/silo.env` into a vault login; run the script with `bw` unlocked and both env vars set. Wait for "MinIO ready".
+- [ ] **Step 4: Owner steps** on `laptop-ts`, from a checkout of the PR 1 branch once it is pushed (Delivery), before PR 1 merges: put the Silo root credentials from `/mnt/mpara-tank-lan/silo/silo.env` into a vault login; run the script with `bw` unlocked and both env vars set. Wait for "MinIO ready".
 
 ### Task 2: Table, renderer, jobs and plumbing
 
@@ -45,25 +45,26 @@
 - Create (rendered) `volume-backup.yaml` and `volume-backup.enc.yaml` in `07.authentik-deployment/`, `08.servarr/_shared/backup/` (Secret in `08.servarr/_shared/secrets/`), `17.remote-pi/cpamanager/`, `35.discord/media/`, `35.discord/windmill/`, `36.home-assistant/`, `38.forgejo/`, `40.homelable/`
 - Modify: owning kustomizations (`07.authentik-deployment`, `08.servarr`, `17.remote-pi`, `35.discord/media`, `35.discord/windmill`, `36.home-assistant`, `38.forgejo`, `40.homelable`) and their existing ksops generators; `2-k3s/11.argocd/apps/app-servarr.yaml` (add `RespectIgnoreDifferences=true` only), `app-discord.yaml`, `app-remote-pi.yaml`, `app-homelable.yaml` (named replica ignores + the option); `.github/hooks/test-servarr-network-policies.py` (allow `volume-backup`); `.github/workflows/ci.yml` (`render.py --check`, `render.test.py`, `backup.test.sh`); `README.md` "Storage maintenance"; `2-k3s/08.servarr/navidrome/README.md`
 
-**Interfaces:** rows `{namespace, pvc, selector, mode, deployment, replicas, stopWaitSeconds, reader: app|root-read, runAsUser, runAsGroup, start, callers: [{cron, timeZone}]}`, `exempt: [{namespace, pvc, reason}]`; `render.py [--check]`; `backup.sh` env `MODE`, `MOUNT`, `PVC`, `DEPLOYMENT`, `REPLICAS`, `SELECTOR`, `STOP_WAIT`; `maintenance.sh` env `NAMESPACE`, `PVCS`.
+**Interfaces:** rows `{namespace, pvc, selector, mode, deployment, replicas, stopWaitSeconds, reader: app|root-read, runAsUser, runAsGroup, start, callers: [{cron, timeZone}]}`, `exempt: [{namespace, pvc, reason}]`; `render.py [--check]`; `backup.sh` env `MODE`, `NAMESPACE`, `PVC`, `MOUNT`, `START` (HH:MM UTC), `IGNORE_START`, `DEPLOYMENT`, `REPLICAS`, `SELECTOR`, `STOP_WAIT`; repository URL built from `NAMESPACE` and `PVC`; `maintenance.sh` env `NAMESPACE`, `PVCS`.
 
-- [ ] **Step 1: Owner survey.** For each row, in the app pod: `kubectl -n <ns> exec <pod> -c <container> -- find <mount> -xdev -path <mount>/lost+found -prune -o -exec stat -c '%u:%g %a' {} +`, saved to a file; check the `kubectl` exit status before tallying with `sort | uniq -c`. Rows with several owners, or files the app uid cannot read, get `reader: root-read`.
-- [ ] **Step 2: Write the table** from the spec survey and Step 1. Selectors from each app's pod labels (authentik: worker). `stopWaitSeconds` = app grace + 30 (min 60). `callers` from the spec list plus any CronJob in the namespace that calls the app.
+- [ ] **Step 1: File-owner survey.** For each row, in the app pod: `kubectl -n <ns> exec <pod> -c <container> -- find <mount> -xdev -path <mount>/lost+found -prune -o -exec stat -c '%u:%g %a' {} +`, saved to a file; check the `kubectl` exit status before tallying with `sort | uniq -c`. Rows with several owners, or files the app uid cannot read, get `reader: root-read`.
+- [ ] **Step 2: Write the table** from the spec survey and Step 1. Selectors from each app's pod labels (authentik: worker). `stopWaitSeconds` = app grace + 30 (min 60). `callers` from the spec list plus any CronJob in the namespace or in `2-k3s/maintenance` that calls the app.
 - [ ] **Step 3: Write the failing tests.** `tools/render.test.py`:
-  - `test_jobs_are_confined`: one PVC volume, read-only in volume and mount; no hostPath; no `fsGroup`; `readOnlyRootFilesystem`; capabilities exactly drop ALL, plus add `DAC_READ_SEARCH` only for `root-read`; podAffinity equals selector; live rows `automountServiceAccountToken: false` and no RoleBinding for their ServiceAccount; maintenance CronJob mounts no PVC.
+  - `test_jobs_are_confined`: one PVC volume, read-only in volume and mount; no hostPath; no `fsGroup`; `readOnlyRootFilesystem`; capabilities exactly drop ALL, plus add `DAC_READ_SEARCH` only for `root-read`; podAffinity equals the row's app selector and the backup pod carries only the component label, never the app's labels; live rows `automountServiceAccountToken: false` and no RoleBinding for their ServiceAccount; maintenance CronJob mounts no PVC.
   - `test_stop_role_scope`: rules exactly `apps` `deployments/scale` `get`,`patch` and `apps` `deployments` `get`, both with `resourceNames: [<deployment>]`, and `""` `pods` `list`.
   - `test_schedule_window`: starts 02:00-03:40 UTC; ≤ 3 per 10 min; stop rows ≥ 10 min after the previous same-namespace start; no caller (converted to UTC for every day of a year) starts in [start, start + 10 min]; names ≤ 52.
-  - `test_namespace_plumbing`: Secret file with a `sops` block; NetworkPolicy with no ingress and egress only kube-dns 53, Traefik 8443, and 10.0.0.51-53:6443 where stop rows exist; every rendered pod template carries the selector label.
-  - `test_argo_replica_ignores`: the four Applications ignore `/spec/replicas` for exactly their stop-app Deployments (with namespace where needed) and set `RespectIgnoreDifferences=true`.
-  `tools/backup.test.sh` runs `backup.sh` and `maintenance.sh` under busybox `sh` and busybox tools, with fake `kubectl` and `restic` first on `PATH`. Runner from `$TEST_RUNNER`: CI uses `docker run --rm --entrypoint sh -v ...` on the digest-pinned restic image; locally, pipe a tar of the test files into `/scripts/t3-run alpine:<same Alpine release> -- sh -c 'tar x && sh tools/backup.test.sh'`.
+  - `test_namespace_plumbing`: Secret file with a `sops` block; NetworkPolicy with no ingress and egress only kube-dns 53, Traefik 8443, and 10.0.0.51-53:6443 where stop rows exist; every rendered pod template carries the component label.
+  - `test_argo_replica_ignores`: `app-servarr` keeps its broad Deployment `/spec/replicas` ignore and sets `RespectIgnoreDifferences=true`; `app-discord`, `app-remote-pi`, `app-homelable` keep their existing ignores, add `/spec/replicas` for exactly their stop-app Deployments (with namespace where needed) and set the option.
+  `tools/backup.test.sh` runs `backup.sh` and `maintenance.sh` under busybox `sh` and busybox tools, with fake `kubectl` and `restic` first on `PATH`. Runner from `$TEST_RUNNER`: CI uses `docker run --rm --entrypoint sh -v ...` on the digest-pinned restic image; locally, pipe a tar of the test files into `/scripts/t3-run alpine:<same Alpine release> -- sh -c 'apk add --no-cache jq && tar x && sh tools/backup.test.sh'`. The unreadable-file case runs as uid 65534.
   - `test_live_success_tags_verified` (logs `new_snapshot_id`); `test_live_exit_3_forgets_then_retries`; `test_tag_without_change_fails`;
-  - `test_stop_order` (call log: unlock, get scale, patch 0, pods gone, manifest, restic, generation check, patch `REPLICAS`, tag);
+  - `test_stop_order` (call log: cat config, unlock, get scale, patch 0, pods gone, manifest, restic, generation check, patch `REPLICAS`, tag); `test_new_repo_inits_before_scaling` (cat config exits 10 → init → unlock, all before any scale call);
+  - `test_ordinary_error_after_stop_resumes_app` (manifest read error: patch `REPLICAS` called, exit non-zero); `test_resume_failure_exits_non_zero`;
   - `test_late_start_fails_without_scaling`; `test_stop_wait_timeout_fails_and_resumes`;
   - `test_term_during_hash_resumes_app`, `test_term_during_restic_resumes_app` (fake child ignores TERM; KILL after 10 s; patch `REPLICAS` within 60 s; exit non-zero);
   - `test_generation_change_resumes_then_forgets`; `test_restic_exit_3_fails_and_forgets`; `test_forget_skipped_without_id`;
   - `test_wrong_starting_replicas_fails_without_scaling`; `test_patch_timeout_reconciles_from_scale`;
   - `test_manifest_entries` (`.` root entry, files, dirs, symlinks with type, sha256, uid, gid, mode; `lost+found` absent; unreadable file fails);
-  - `test_maintenance_order` (unlock, check, then the two forgets; failed check skips both).
+  - `test_maintenance_order` (cat config, unlock, check, then the two forgets; failed check skips both).
 - [ ] **Step 4: Run both.** Expected: FAIL.
 - [ ] **Step 5: Implement** `render.py` (deterministic, `--check`, embeds `backup.sh` and `maintenance.sh` into the ConfigMap), the template, `backup.sh` and `maintenance.sh` (POSIX `sh`, `shellcheck -s sh` clean, `timeout -k 1 10 kubectl --request-timeout=5s`, explicit kubeconfig as in `2-k3s/26.vaultwarden/scripts/backup.sh`, `restic init` only on `cat config` exit 10, `IGNORE_START=1` skips only the late-start guard). All CronJobs render `suspend: true` for PR 1. Update the four Applications, `test-servarr-network-policies.py`, README "Storage maintenance" (pause automation, suspend `backup-*`, drain, reverse) and the Navidrome README.
 - [ ] **Step 6: Build the Secrets.** Per namespace, one `vault run` on the volume-backup login with `--username-env`, `--password-env` and `--field restic-password=...`; the child pipes the Secret YAML into `sops --encrypt --input-type yaml --output-type yaml --filename-override <path> /dev/stdin > <path>`. Fixed success line only.
@@ -76,7 +77,7 @@
 
 **Interfaces:** consumes `kube_cronjob_info`, `kube_cronjob_created`, `kube_cronjob_spec_suspend`, `kube_cronjob_status_last_successful_time`, `kube_job_owner`, `kube_job_failed`, `kube_job_status_start_time`, `kube_persistentvolumeclaim_info`, `kube_deployment_status_replicas_available`. Produces `VolumeBackupOverdue`, `VolumeBackupFailed`, `VolumeBackupMissing`, `VolumeBackupSuspended` (`severity: warning`, `component: volume-backup`, runbook `2-k3s/_volume-backup/README.md`) and `StreamystatsDown`, `OpenclawMediaDown`, `OpenclawWindmillDown` in the `NavidromeDown` pattern.
 
-- [ ] **Step 1: Write the failing promtool tests:** overdue 30 h after a success at t=1000 s (silent at 29 h); `backup-maintenance` overdue only after 8 days; never-succeeded CronJob 31 h old fires, 1 h old silent, suspended silent; latest failed Job per CronJob fires, older failure then success silent; generic rule silent for a failed `backup-x` Job in a table namespace and still fires for one in another namespace; `Unbacked truenas-iscsi volume alerts in any non-work namespace` (PVC in a namespace absent from the table fires; matched, exempt, `vaultwarden-data-pithari` and `t3code-work` PVCs silent); `Backup CronJob suspended for 72 hours alerts` (silent at 71 h); one fires-after-15-minutes case for each of the three new `*Down` rules.
+- [ ] **Step 1: Write the failing promtool tests:** overdue 30 h after a success at t=1000 s (silent at 29 h); `backup-maintenance` overdue only after 8 days; never-succeeded CronJob 31 h old fires, 1 h old silent, suspended silent; latest failed Job per CronJob fires, older failure then success silent; generic rule silent for a failed `backup-x` Job in a table namespace and still fires for one in another namespace; `Unbacked truenas-iscsi volume alerts in any non-work namespace` (PVC in a namespace absent from the table fires; matched, exempt, `vaultwarden-data-pithari` and `t3code-work` PVCs silent); `Backup CronJob suspended for 72 hours alerts` (silent at 71 h); one fires-after-15-minutes case for `StreamystatsDown` (the other two share its pattern); `Overdue silent while suspended within 30 h` (CronJob created 40 h ago, unsuspended 2 h ago, no success: silent).
 - [ ] **Step 2: Run** the commands in the header of `custom-alerts-tests.yaml`. Expected: FAIL.
 - [ ] **Step 3: Write the rules** with `namespace!~"t3code|t3code-work|mcp-hub-work"` on every selector; exemptions and stop-app Deployments as exact pairs.
 - [ ] **Step 4: Run** `promtool check rules` and `promtool test rules`. Expected: PASS. Add `test_alert_lists_match_table` to `render.test.py`.
@@ -103,7 +104,7 @@
 - [ ] **Step 2: Run.** Expected: FAIL.
 - [ ] **Step 3: Implement** both scripts per the spec ("Recovery kit", "From Drive"). `restore-from-drive.sh`: `df` against remote size + volume size, kit decrypted to a `0600` file on tmpfs, `rclone obscure -` on stdin for crypt passwords, env-only rclone config with the owner's interactive Drive login, copy `.minio.sys` and `volume-backups`, Silo on `127.0.0.1` with `docker -e MINIO_ROOT_USER -e MINIO_ROOT_PASSWORD`, `verified` check on the ID, root restore of `<id>:<mount>`, then for stop rows the root entry plus manifest comparison and for live rows `restic restore --verify`, cleanup trap.
 - [ ] **Step 4: Run.** Expected: PASS. Commit `feat(backup): recovery kit and restore-from-Drive scripts`.
-- [ ] **Step 5: Owner step** on `laptop-ts`, from a checkout of the PR branch: run `make-recovery-kit.sh`, upload the file to Google Drive, delete the local copy.
+- [ ] **Step 5: Owner step** on `laptop-ts`, from a checkout of the PR 1 branch once pushed: run `make-recovery-kit.sh`, upload the file to Google Drive, delete the local copy.
 
 ### Task 6: Acceptance
 
@@ -118,6 +119,6 @@
 
 ### Delivery
 
-- [ ] Rebase onto `origin/main`; after the owner's yes, push and open PR 1 (Tasks 1-5, CronJobs suspended); link it. After the canary, PR 2 (unsuspend).
+- [ ] Rebase onto `origin/main`; after the owner's yes, push and open PR 1 (Tasks 1-5, CronJobs suspended); link it. The owner runs Task 1 Step 4 from the pushed branch before merge (the bucket must exist for the canary). After the canary, PR 2 (unsuspend), merged within a day so the first night follows.
 - [ ] After each merge, Argo syncs (dry run first, as in AGENTS.md).
 - [ ] Final report: live resources by name, test results, canary and first-night durations, exempt volumes (including `holyarrs-trial`), old homelable PV awaiting deletion.
