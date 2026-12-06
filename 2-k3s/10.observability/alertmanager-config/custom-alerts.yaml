@@ -1437,37 +1437,6 @@ spec:
               start failing before the pool reads as technically full. Reclaim space now and
               treat every write to mpara-tank-lan as at-risk until free space is back above 2 TiB.
 
-        - alert: TruenasAppsPoolFreeLow
-          expr: node_filesystem_avail_bytes{job="truenas-node-exporter", device="apps", fstype="zfs"} < 21474836480  # 20 GiB
-          for: 1h
-          labels:
-            severity: warning
-            component: truenas-storage
-          annotations:
-            summary: "apps pool free space is under 20 GiB"
-            description: >-
-              The apps root dataset's node_filesystem_avail_bytes has been under 20 GiB for an
-              hour. The root dataset has no quota, so this is the pool-wide space left. apps
-              holds TrueNAS's own apps under apps/ix-apps; the democratic-csi zvols moved to
-              pithari on 2026-11-23. 20 GiB free is about 80%
-              used of the 95 GiB usable. The pool is one 100G virtual disk on the shared
-              ssd-raid storage, the evanthoulaki SSD RAID 5 over iSCSI. To grow it, follow
-              "TrueNAS apps disk" in 1-proxmox/patroklos/README.md. Check what grew
-              (`zfs list -o space -r apps` sorted by used) first.
-
-        - alert: TruenasAppsPoolFreeCritical
-          expr: node_filesystem_avail_bytes{job="truenas-node-exporter", device="apps", fstype="zfs"} < 10737418240  # 10 GiB
-          for: 15m
-          labels:
-            severity: critical
-            component: truenas-storage
-          annotations:
-            summary: "apps pool free space is under 10 GiB - TrueNAS app writes at risk"
-            description: >-
-              Pool-wide free space on apps (same metric semantics as TruenasAppsPoolFreeLow) has
-              been under 10 GiB for 15 minutes, about 90% used. When it reaches zero, TrueNAS
-              apps under apps/ix-apps fail to write. Free space on apps now.
-
         - alert: TruenasPithariPoolFreeLow
           expr: node_filesystem_avail_bytes{job="truenas-node-exporter", device="pithari", fstype="zfs"} < 2199023255552  # 2 TiB
           for: 1h
@@ -1518,8 +1487,8 @@ spec:
               counts are still climbing, and check the latest backups of that
               pool's data before changing anything. Do not zpool clear, replace or
               online a device from this alert alone. Do not assume redundancy:
-              mpara-tank-lan and pithari are raidz2, apps is one virtual disk with no ZFS
-              redundancy, and zpool status shows the layout of the others. If
+              mpara-tank-lan and pithari are raidz2, and zpool status shows the
+              layout of the others. If
               the exporter stops answering, this alert resolves without the pool
               being healthy; TargetDown covers that.
 

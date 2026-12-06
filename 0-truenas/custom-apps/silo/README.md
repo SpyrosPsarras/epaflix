@@ -13,14 +13,14 @@ CNPG barman-cloud ObjectStore `postgres-minio-store`, Vaultwarden restic backups
 
 ## Credentials
 
-Silo reads `/mnt/apps/silo/silo.env` on TrueNAS, owned by `root:root`, mode `0600`, directory mode `0700`.
+Silo reads `/mnt/mpara-tank-lan/silo/silo.env` on TrueNAS, owned by `root:root`, mode `0600`, directory mode `0700`.
 The file is the only copy of the root credentials. The catalog app `minio` they were copied from was removed with the old TrueNAS.
 
 ```sh
-sudo install -d -m 0700 -o root -g root /mnt/apps/silo
+sudo install -d -m 0700 -o root -g root /mnt/mpara-tank-lan/silo
 ```
 
-The file holds `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD`, `MINIO_SERVER_URL` and `MINIO_BROWSER_REDIRECT_URL`. Set the last two with the values of SOPS keys `minio_api_endpoint` and `minio_console_endpoint`, respectively, using a root editor such as `sudo nano /mnt/apps/silo/silo.env`, not `echo` or shell tracing.
+The file holds `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD`, `MINIO_SERVER_URL` and `MINIO_BROWSER_REDIRECT_URL`. Set the last two with the values of SOPS keys `minio_api_endpoint` and `minio_console_endpoint`, respectively, using a root editor such as `sudo nano /mnt/mpara-tank-lan/silo/silo.env`, not `echo` or shell tracing.
 Never print the file, use shell tracing or commit it.
 
 ## Deploy or update

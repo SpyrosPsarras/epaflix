@@ -1900,7 +1900,7 @@ tests:
               component: truenas-storage
             exp_annotations:
               summary: "TrueNAS zpool pool1 is degraded"
-              description: "node_zfs_zpool_state on 192.168.10.200 has reported zpool pool1 as degraded (anything but online) for 5m. Run `zpool status -v pool1` on TrueNAS (read-only) to see which device is affected and whether its read/write/checksum error counts are still climbing, and check the latest backups of that pool's data before changing anything. Do not zpool clear, replace or online a device from this alert alone. Do not assume redundancy: mpara-tank-lan and pithari are raidz2, apps is one virtual disk with no ZFS redundancy, and zpool status shows the layout of the others. If the exporter stops answering, this alert resolves without the pool being healthy; TargetDown covers that."
+              description: "node_zfs_zpool_state on 192.168.10.200 has reported zpool pool1 as degraded (anything but online) for 5m. Run `zpool status -v pool1` on TrueNAS (read-only) to see which device is affected and whether its read/write/checksum error counts are still climbing, and check the latest backups of that pool's data before changing anything. Do not zpool clear, replace or online a device from this alert alone. Do not assume redundancy: mpara-tank-lan and pithari are raidz2, and zpool status shows the layout of the others. If the exporter stops answering, this alert resolves without the pool being healthy; TargetDown covers that."
           - exp_labels:
               endpoint: http-metrics
               instance: 192.168.10.200
@@ -1913,7 +1913,7 @@ tests:
               component: truenas-storage
             exp_annotations:
               summary: "TrueNAS zpool tank-a is faulted"
-              description: "node_zfs_zpool_state on 192.168.10.200 has reported zpool tank-a as faulted (anything but online) for 5m. Run `zpool status -v tank-a` on TrueNAS (read-only) to see which device is affected and whether its read/write/checksum error counts are still climbing, and check the latest backups of that pool's data before changing anything. Do not zpool clear, replace or online a device from this alert alone. Do not assume redundancy: mpara-tank-lan and pithari are raidz2, apps is one virtual disk with no ZFS redundancy, and zpool status shows the layout of the others. If the exporter stops answering, this alert resolves without the pool being healthy; TargetDown covers that."
+              description: "node_zfs_zpool_state on 192.168.10.200 has reported zpool tank-a as faulted (anything but online) for 5m. Run `zpool status -v tank-a` on TrueNAS (read-only) to see which device is affected and whether its read/write/checksum error counts are still climbing, and check the latest backups of that pool's data before changing anything. Do not zpool clear, replace or online a device from this alert alone. Do not assume redundancy: mpara-tank-lan and pithari are raidz2, and zpool status shows the layout of the others. If the exporter stops answering, this alert resolves without the pool being healthy; TargetDown covers that."
           - exp_labels:
               endpoint: http-metrics
               instance: 192.168.10.200
@@ -1926,7 +1926,7 @@ tests:
               component: truenas-storage
             exp_annotations:
               summary: "TrueNAS zpool tank-b is unavail"
-              description: "node_zfs_zpool_state on 192.168.10.200 has reported zpool tank-b as unavail (anything but online) for 5m. Run `zpool status -v tank-b` on TrueNAS (read-only) to see which device is affected and whether its read/write/checksum error counts are still climbing, and check the latest backups of that pool's data before changing anything. Do not zpool clear, replace or online a device from this alert alone. Do not assume redundancy: mpara-tank-lan and pithari are raidz2, apps is one virtual disk with no ZFS redundancy, and zpool status shows the layout of the others. If the exporter stops answering, this alert resolves without the pool being healthy; TargetDown covers that."
+              description: "node_zfs_zpool_state on 192.168.10.200 has reported zpool tank-b as unavail (anything but online) for 5m. Run `zpool status -v tank-b` on TrueNAS (read-only) to see which device is affected and whether its read/write/checksum error counts are still climbing, and check the latest backups of that pool's data before changing anything. Do not zpool clear, replace or online a device from this alert alone. Do not assume redundancy: mpara-tank-lan and pithari are raidz2, and zpool status shows the layout of the others. If the exporter stops answering, this alert resolves without the pool being healthy; TargetDown covers that."
           - exp_labels:
               endpoint: http-metrics
               instance: 192.168.10.200
@@ -1939,7 +1939,7 @@ tests:
               component: truenas-storage
             exp_annotations:
               summary: "TrueNAS zpool tank-c is offline"
-              description: "node_zfs_zpool_state on 192.168.10.200 has reported zpool tank-c as offline (anything but online) for 5m. Run `zpool status -v tank-c` on TrueNAS (read-only) to see which device is affected and whether its read/write/checksum error counts are still climbing, and check the latest backups of that pool's data before changing anything. Do not zpool clear, replace or online a device from this alert alone. Do not assume redundancy: mpara-tank-lan and pithari are raidz2, apps is one virtual disk with no ZFS redundancy, and zpool status shows the layout of the others. If the exporter stops answering, this alert resolves without the pool being healthy; TargetDown covers that."
+              description: "node_zfs_zpool_state on 192.168.10.200 has reported zpool tank-c as offline (anything but online) for 5m. Run `zpool status -v tank-c` on TrueNAS (read-only) to see which device is affected and whether its read/write/checksum error counts are still climbing, and check the latest backups of that pool's data before changing anything. Do not zpool clear, replace or online a device from this alert alone. Do not assume redundancy: mpara-tank-lan and pithari are raidz2, and zpool status shows the layout of the others. If the exporter stops answering, this alert resolves without the pool being healthy; TargetDown covers that."
           - exp_labels:
               endpoint: http-metrics
               instance: 192.168.10.200
@@ -1952,7 +1952,7 @@ tests:
               component: truenas-storage
             exp_annotations:
               summary: "TrueNAS zpool tank-d is removed"
-              description: "node_zfs_zpool_state on 192.168.10.200 has reported zpool tank-d as removed (anything but online) for 5m. Run `zpool status -v tank-d` on TrueNAS (read-only) to see which device is affected and whether its read/write/checksum error counts are still climbing, and check the latest backups of that pool's data before changing anything. Do not zpool clear, replace or online a device from this alert alone. Do not assume redundancy: mpara-tank-lan and pithari are raidz2, apps is one virtual disk with no ZFS redundancy, and zpool status shows the layout of the others. If the exporter stops answering, this alert resolves without the pool being healthy; TargetDown covers that."
+              description: "node_zfs_zpool_state on 192.168.10.200 has reported zpool tank-d as removed (anything but online) for 5m. Run `zpool status -v tank-d` on TrueNAS (read-only) to see which device is affected and whether its read/write/checksum error counts are still climbing, and check the latest backups of that pool's data before changing anything. Do not zpool clear, replace or online a device from this alert alone. Do not assume redundancy: mpara-tank-lan and pithari are raidz2, and zpool status shows the layout of the others. If the exporter stops answering, this alert resolves without the pool being healthy; TargetDown covers that."
           - exp_labels:
               endpoint: http-metrics
               instance: 192.168.10.200
@@ -1965,7 +1965,7 @@ tests:
               component: truenas-storage
             exp_annotations:
               summary: "TrueNAS zpool tank-e is suspended"
-              description: "node_zfs_zpool_state on 192.168.10.200 has reported zpool tank-e as suspended (anything but online) for 5m. Run `zpool status -v tank-e` on TrueNAS (read-only) to see which device is affected and whether its read/write/checksum error counts are still climbing, and check the latest backups of that pool's data before changing anything. Do not zpool clear, replace or online a device from this alert alone. Do not assume redundancy: mpara-tank-lan and pithari are raidz2, apps is one virtual disk with no ZFS redundancy, and zpool status shows the layout of the others. If the exporter stops answering, this alert resolves without the pool being healthy; TargetDown covers that."
+              description: "node_zfs_zpool_state on 192.168.10.200 has reported zpool tank-e as suspended (anything but online) for 5m. Run `zpool status -v tank-e` on TrueNAS (read-only) to see which device is affected and whether its read/write/checksum error counts are still climbing, and check the latest backups of that pool's data before changing anything. Do not zpool clear, replace or online a device from this alert alone. Do not assume redundancy: mpara-tank-lan and pithari are raidz2, and zpool status shows the layout of the others. If the exporter stops answering, this alert resolves without the pool being healthy; TargetDown covers that."
       - eval_time: 25m
         alertname: TruenasPoolUnhealthy
         exp_alerts:
@@ -1981,7 +1981,7 @@ tests:
               component: truenas-storage
             exp_annotations:
               summary: "TrueNAS zpool tank-a is faulted"
-              description: "node_zfs_zpool_state on 192.168.10.200 has reported zpool tank-a as faulted (anything but online) for 5m. Run `zpool status -v tank-a` on TrueNAS (read-only) to see which device is affected and whether its read/write/checksum error counts are still climbing, and check the latest backups of that pool's data before changing anything. Do not zpool clear, replace or online a device from this alert alone. Do not assume redundancy: mpara-tank-lan and pithari are raidz2, apps is one virtual disk with no ZFS redundancy, and zpool status shows the layout of the others. If the exporter stops answering, this alert resolves without the pool being healthy; TargetDown covers that."
+              description: "node_zfs_zpool_state on 192.168.10.200 has reported zpool tank-a as faulted (anything but online) for 5m. Run `zpool status -v tank-a` on TrueNAS (read-only) to see which device is affected and whether its read/write/checksum error counts are still climbing, and check the latest backups of that pool's data before changing anything. Do not zpool clear, replace or online a device from this alert alone. Do not assume redundancy: mpara-tank-lan and pithari are raidz2, and zpool status shows the layout of the others. If the exporter stops answering, this alert resolves without the pool being healthy; TargetDown covers that."
           - exp_labels:
               endpoint: http-metrics
               instance: 192.168.10.200
@@ -1994,7 +1994,7 @@ tests:
               component: truenas-storage
             exp_annotations:
               summary: "TrueNAS zpool tank-b is unavail"
-              description: "node_zfs_zpool_state on 192.168.10.200 has reported zpool tank-b as unavail (anything but online) for 5m. Run `zpool status -v tank-b` on TrueNAS (read-only) to see which device is affected and whether its read/write/checksum error counts are still climbing, and check the latest backups of that pool's data before changing anything. Do not zpool clear, replace or online a device from this alert alone. Do not assume redundancy: mpara-tank-lan and pithari are raidz2, apps is one virtual disk with no ZFS redundancy, and zpool status shows the layout of the others. If the exporter stops answering, this alert resolves without the pool being healthy; TargetDown covers that."
+              description: "node_zfs_zpool_state on 192.168.10.200 has reported zpool tank-b as unavail (anything but online) for 5m. Run `zpool status -v tank-b` on TrueNAS (read-only) to see which device is affected and whether its read/write/checksum error counts are still climbing, and check the latest backups of that pool's data before changing anything. Do not zpool clear, replace or online a device from this alert alone. Do not assume redundancy: mpara-tank-lan and pithari are raidz2, and zpool status shows the layout of the others. If the exporter stops answering, this alert resolves without the pool being healthy; TargetDown covers that."
           - exp_labels:
               endpoint: http-metrics
               instance: 192.168.10.200
@@ -2007,7 +2007,7 @@ tests:
               component: truenas-storage
             exp_annotations:
               summary: "TrueNAS zpool tank-c is offline"
-              description: "node_zfs_zpool_state on 192.168.10.200 has reported zpool tank-c as offline (anything but online) for 5m. Run `zpool status -v tank-c` on TrueNAS (read-only) to see which device is affected and whether its read/write/checksum error counts are still climbing, and check the latest backups of that pool's data before changing anything. Do not zpool clear, replace or online a device from this alert alone. Do not assume redundancy: mpara-tank-lan and pithari are raidz2, apps is one virtual disk with no ZFS redundancy, and zpool status shows the layout of the others. If the exporter stops answering, this alert resolves without the pool being healthy; TargetDown covers that."
+              description: "node_zfs_zpool_state on 192.168.10.200 has reported zpool tank-c as offline (anything but online) for 5m. Run `zpool status -v tank-c` on TrueNAS (read-only) to see which device is affected and whether its read/write/checksum error counts are still climbing, and check the latest backups of that pool's data before changing anything. Do not zpool clear, replace or online a device from this alert alone. Do not assume redundancy: mpara-tank-lan and pithari are raidz2, and zpool status shows the layout of the others. If the exporter stops answering, this alert resolves without the pool being healthy; TargetDown covers that."
           - exp_labels:
               endpoint: http-metrics
               instance: 192.168.10.200
@@ -2020,7 +2020,7 @@ tests:
               component: truenas-storage
             exp_annotations:
               summary: "TrueNAS zpool tank-d is removed"
-              description: "node_zfs_zpool_state on 192.168.10.200 has reported zpool tank-d as removed (anything but online) for 5m. Run `zpool status -v tank-d` on TrueNAS (read-only) to see which device is affected and whether its read/write/checksum error counts are still climbing, and check the latest backups of that pool's data before changing anything. Do not zpool clear, replace or online a device from this alert alone. Do not assume redundancy: mpara-tank-lan and pithari are raidz2, apps is one virtual disk with no ZFS redundancy, and zpool status shows the layout of the others. If the exporter stops answering, this alert resolves without the pool being healthy; TargetDown covers that."
+              description: "node_zfs_zpool_state on 192.168.10.200 has reported zpool tank-d as removed (anything but online) for 5m. Run `zpool status -v tank-d` on TrueNAS (read-only) to see which device is affected and whether its read/write/checksum error counts are still climbing, and check the latest backups of that pool's data before changing anything. Do not zpool clear, replace or online a device from this alert alone. Do not assume redundancy: mpara-tank-lan and pithari are raidz2, and zpool status shows the layout of the others. If the exporter stops answering, this alert resolves without the pool being healthy; TargetDown covers that."
           - exp_labels:
               endpoint: http-metrics
               instance: 192.168.10.200
@@ -2033,7 +2033,7 @@ tests:
               component: truenas-storage
             exp_annotations:
               summary: "TrueNAS zpool tank-e is suspended"
-              description: "node_zfs_zpool_state on 192.168.10.200 has reported zpool tank-e as suspended (anything but online) for 5m. Run `zpool status -v tank-e` on TrueNAS (read-only) to see which device is affected and whether its read/write/checksum error counts are still climbing, and check the latest backups of that pool's data before changing anything. Do not zpool clear, replace or online a device from this alert alone. Do not assume redundancy: mpara-tank-lan and pithari are raidz2, apps is one virtual disk with no ZFS redundancy, and zpool status shows the layout of the others. If the exporter stops answering, this alert resolves without the pool being healthy; TargetDown covers that."
+              description: "node_zfs_zpool_state on 192.168.10.200 has reported zpool tank-e as suspended (anything but online) for 5m. Run `zpool status -v tank-e` on TrueNAS (read-only) to see which device is affected and whether its read/write/checksum error counts are still climbing, and check the latest backups of that pool's data before changing anything. Do not zpool clear, replace or online a device from this alert alone. Do not assume redundancy: mpara-tank-lan and pithari are raidz2, and zpool status shows the layout of the others. If the exporter stops answering, this alert resolves without the pool being healthy; TargetDown covers that."
 
   - interval: 1m
     input_series:
@@ -2268,83 +2268,6 @@ tests:
                   mpara-tank-lan` sorted by used) before deleting anything.
       - eval_time: 70m
         alertname: TruenasMediaPoolFreeCritical
-        exp_alerts: []
-
-  - interval: 1m
-    input_series:
-      - series: 'node_filesystem_avail_bytes{device="apps",device_error="",fstype="zfs",instance="192.168.10.200",job="truenas-node-exporter",mountpoint="/mnt/apps"}'
-        values: "10737418239x90"  # 10 GiB - 1, below both thresholds
-    alert_rule_test:
-      - eval_time: 10m
-        alertname: TruenasAppsPoolFreeCritical
-        exp_alerts: []
-      - eval_time: 50m
-        alertname: TruenasAppsPoolFreeLow
-        exp_alerts: []
-      - eval_time: 70m
-        alertname: TruenasAppsPoolFreeLow
-        exp_alerts:
-          - exp_labels:
-              job: truenas-node-exporter
-              instance: 192.168.10.200
-              device: apps
-              fstype: zfs
-              mountpoint: /mnt/apps
-              component: truenas-storage
-              severity: warning
-            exp_annotations:
-              summary: "apps pool free space is under 20 GiB"
-              description: "The apps root dataset's node_filesystem_avail_bytes has been under 20 GiB for an hour. The root dataset has no quota, so this is the pool-wide space left. apps holds TrueNAS's own apps under apps/ix-apps; the democratic-csi zvols moved to pithari on 2026-11-23. 20 GiB free is about 80% used of the 95 GiB usable. The pool is one 100G virtual disk on the shared ssd-raid storage, the evanthoulaki SSD RAID 5 over iSCSI. To grow it, follow \"TrueNAS apps disk\" in 1-proxmox/patroklos/README.md. Check what grew (`zfs list -o space -r apps` sorted by used) first."
-      - eval_time: 70m
-        alertname: TruenasAppsPoolFreeCritical
-        exp_alerts:
-          - exp_labels:
-              job: truenas-node-exporter
-              instance: 192.168.10.200
-              device: apps
-              fstype: zfs
-              mountpoint: /mnt/apps
-              component: truenas-storage
-              severity: critical
-            exp_annotations:
-              summary: "apps pool free space is under 10 GiB - TrueNAS app writes at risk"
-              description: "Pool-wide free space on apps (same metric semantics as TruenasAppsPoolFreeLow) has been under 10 GiB for 15 minutes, about 90% used. When it reaches zero, TrueNAS apps under apps/ix-apps fail to write. Free space on apps now."
-
-  - interval: 1m
-    input_series:
-      - series: 'node_filesystem_avail_bytes{device="apps",device_error="",fstype="zfs",instance="192.168.10.200",job="truenas-node-exporter",mountpoint="/mnt/apps"}'
-        values: "16106127360x90"  # 15 GiB: warning only
-      - series: 'node_filesystem_avail_bytes{device="apps/k8s/iscsi",device_error="",fstype="zfs",instance="192.168.10.200",job="truenas-node-exporter",mountpoint="/mnt/apps/k8s/iscsi"}'
-        values: "1073741824x90"  # a child dataset series must not fire
-    alert_rule_test:
-      - eval_time: 70m
-        alertname: TruenasAppsPoolFreeLow
-        exp_alerts:
-          - exp_labels:
-              job: truenas-node-exporter
-              instance: 192.168.10.200
-              device: apps
-              fstype: zfs
-              mountpoint: /mnt/apps
-              component: truenas-storage
-              severity: warning
-            exp_annotations:
-              summary: "apps pool free space is under 20 GiB"
-              description: "The apps root dataset's node_filesystem_avail_bytes has been under 20 GiB for an hour. The root dataset has no quota, so this is the pool-wide space left. apps holds TrueNAS's own apps under apps/ix-apps; the democratic-csi zvols moved to pithari on 2026-11-23. 20 GiB free is about 80% used of the 95 GiB usable. The pool is one 100G virtual disk on the shared ssd-raid storage, the evanthoulaki SSD RAID 5 over iSCSI. To grow it, follow \"TrueNAS apps disk\" in 1-proxmox/patroklos/README.md. Check what grew (`zfs list -o space -r apps` sorted by used) first."
-      - eval_time: 70m
-        alertname: TruenasAppsPoolFreeCritical
-        exp_alerts: []
-
-  - interval: 1m
-    input_series:
-      - series: 'node_filesystem_avail_bytes{device="apps",device_error="",fstype="zfs",instance="192.168.10.200",job="truenas-node-exporter",mountpoint="/mnt/apps"}'
-        values: "49796759552x90"  # live 2026-11-04: 46.4 GiB, above both thresholds
-    alert_rule_test:
-      - eval_time: 70m
-        alertname: TruenasAppsPoolFreeLow
-        exp_alerts: []
-      - eval_time: 70m
-        alertname: TruenasAppsPoolFreeCritical
         exp_alerts: []
 
   - interval: 1m

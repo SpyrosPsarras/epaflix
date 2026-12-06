@@ -10,7 +10,7 @@ services:
       - --console-address
       - :9001
     env_file:
-      - /mnt/apps/silo/silo.env
+      - /mnt/mpara-tank-lan/silo/silo.env
     environment:
       TZ: Etc/UTC
       MINIO_VOLUMES: /data1
