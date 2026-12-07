@@ -22,11 +22,12 @@ log() { logger -t k3s-media-guard "$*"; echo "k3s-media-guard: $*" >&2; }
 # "fstype source" of the top mount on MNT, empty if none. Fields 1 and 2 are the mount
 # and parent IDs, field 5 the mount point; fstype and source follow the "-" separator.
 # Row order is not stacking order, so the top mount is the one at MNT that is no other
-# MNT mount's parent.
+# MNT mount's parent. Field 4 is the mount's root inside its filesystem; a bind mount of
+# a subdirectory has a root other than "/" and does not count as the export.
 # shortcut: no octal unescaping, fine while MNT and SRC have no spaces.
 top_mount() {
     awk -v m="$MNT" '$5 == m {
-        for (i = 7; i < NF; i++) if ($i == "-") desc[$1] = $(i + 1) " " $(i + 2)
+        for (i = 7; i < NF; i++) if ($i == "-") desc[$1] = $(i + 1) " " $(i + 2) ($4 == "/" ? "" : " root=" $4)
         parent[$2] = 1
     }
     END { for (id in desc) if (!(id in parent)) print desc[id] }' "$MOUNTINFO"

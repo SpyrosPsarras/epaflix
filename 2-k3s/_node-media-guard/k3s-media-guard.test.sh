@@ -74,6 +74,9 @@ guard ok "$sub_line"
 stacked_ext4='40 36 8:1 / /mnt/k3s-media rw,relatime shared:3 - ext4 /dev/sda1 rw'
 guard none "$stacked_ext4" "$export_line"
 [ "$rc" = 1 ] || fail "the top mount decides: ext4 stacked over the export (listed first) must fail, rc=$rc"
+bind_sub='42 36 0:48 /tv /mnt/k3s-media rw,relatime shared:5 - nfs4 192.168.10.200:/mnt/mpara-tank-lan/media rw'
+guard none "$bind_sub"
+[ "$rc" = 1 ] && [ "$(mounts)" = 0 ] || fail "a bind mount of a subdirectory of the export must not count, rc=$rc"
 stacked_export='41 40 0:50 / /mnt/k3s-media rw,relatime shared:4 - nfs4 192.168.10.200:/mnt/mpara-tank-lan/media rw'
 guard none "$stacked_export" "$stacked_ext4"
 [ "$rc" = 0 ] || fail "the top mount decides: the export stacked over ext4 must pass, rc=$rc"
