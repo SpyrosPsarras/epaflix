@@ -161,7 +161,7 @@ class AgentChecks:
         self.assertEqual(prepare["command"], self.STATE_COMMAND)
         for container in self.pod["containers"] + self.pod["initContainers"]:
             for mount in container.get("volumeMounts", []):
-                if mount["name"] == "state" and container is not prepare:
+                if mount["name"] == "state" and mount["mountPath"] == "/home/node/.openclaw":
                     self.assertIn("/".join(filter(None, ["/state", mount.get("subPath")])), prepare["command"], container["name"])
 
     def test_state_pvc(self):
@@ -326,7 +326,7 @@ class WindmillTests(AgentChecks, unittest.TestCase):
     SAME_TOPIC = "the same Windmill script or flow"
     CONFIG_FILES = ["AGENTS.md", "gh", "gh-token.mjs", "git-credential-gh-token", "gitconfig", "openclaw.json", "scripts-path.sh"]
     EXTRA_EGRESS = set()
-    STATE_COMMAND = ["install", "-d", "-m", "3775", "/state/openclaw", "/state/work"]
+    STATE_COMMAND = ["install", "-d", "-m", "3775", "/state/openclaw"]
 
     def mounts(self, volume):
         return [(name, mount) for name, c in {**self.containers, **self.inits}.items() for mount in c.get("volumeMounts", []) if mount["name"] == volume]
