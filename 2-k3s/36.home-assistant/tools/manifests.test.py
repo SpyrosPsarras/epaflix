@@ -616,7 +616,7 @@ class ManifestTests(unittest.TestCase):
         for repo in ("mrhedstrom/ha-tibber-pulse-mqtt", "custom-components/zaptec", "mbillow/localthings", "SpyrosPsarras/samsung-tv-notify", "vemboy200/homeconnect_local_hass", "SpyrosPsarras/samsung_ac_drc"):
             rule = next(r for r in renovate["packageRules"] if repo in r.get("matchPackageNames", []))
             self.assertIs(rule["automerge"], False)
-            self.assertEqual(rule["labels"], ["renovate", "needs-checksum"])
+            self.assertEqual(rule["labels"], ["renovate", "renovate:needs-checksum"])
 
     def test_ha_network_policy(self):
         policy = next(d for d in documents("network-policy.yaml") if d["spec"]["podSelector"] == {"matchLabels": {"app": "home-assistant"}})

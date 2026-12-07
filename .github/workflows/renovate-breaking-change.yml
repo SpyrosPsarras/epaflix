@@ -2,7 +2,7 @@
 # auto-merge (platformAutomerge), so GitHub merges a Renovate PR the moment the
 # required checks pass. This job holds a Renovate PR whose release notes flag a
 # breaking change with a pending status. Review it, then add label
-# breaking-reviewed to release it. Every other PR gets success at once, because
+# renovate:breaking-reviewed to release it. Every other PR gets success at once, because
 # the check is required on main. The t3code runtime inputs group is exempt: its
 # CI builds the real image and smoke-tests the CLIs in all three variants.
 name: renovate-breaking-change

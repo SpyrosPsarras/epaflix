@@ -12,7 +12,7 @@ check success t3/some-fix '' "$breaking"
 check success renovate/t3code-runtime-inputs '' "$breaking"
 check pending renovate/foo-1.x '' "$breaking"
 check pending renovate/foo-1.x renovate,other 'BREAKING CHANGE: api'
-check pending renovate/foo-1.x not-breaking-reviewed "$breaking"
-check success renovate/foo-1.x renovate,breaking-reviewed "$breaking"
+check pending renovate/foo-1.x breaking-reviewed "$breaking"
+check success renovate/foo-1.x renovate,renovate:breaking-reviewed "$breaking"
 check success renovate/foo-1.x renovate 'Bug fixes only'
 exit $fails
