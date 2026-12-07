@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 import argparse
 import base64
-import getpass
 import hashlib
 import importlib
 import json
@@ -20,7 +19,7 @@ CONTEXT = 'epaflix'
 MODEL_URL = 'http://cliproxy.remote-pi.svc.cluster.local:8317'
 SERVICES = {'environment': 'work', 'services': ['searxng']}
 RUNTIME_GRANTS = ('t3code-work', 't3-runtime-grants')
-GITHUB_PAT = re.compile(rb'github_pat_[A-Za-z0-9_]{20,}')
+GITHUB_OAUTH = re.compile(rb'gho_[A-Za-z0-9]{36,}')
 MODEL_KEY_PREFIX = 't3-work-'
 SEARXNG_ORIGIN = 'http://searxng-mcp.mcp-hub-work.svc.cluster.local:8000'
 
@@ -44,7 +43,7 @@ def kubectl(*args, payload=None):
     if result.returncode:
         diagnostic = result.stderr.decode(errors='replace').lower()
         if any(text in diagnostic for text in ('test failed', 'test operation', 'conflict', 'object has been modified')):
-            message = 'Cluster state changed: rerun the command; no existing grant was overwritten'
+            message = 'Cluster state changed: that request wrote nothing; rerun the command'
         elif 'forbidden' in diagnostic:
             message = 'Cluster access denied: check permissions for kubectl context epaflix'
         elif 'unauthorized' in diagnostic or 'must be logged in' in diagnostic:
@@ -142,7 +141,7 @@ def grants():
 
 
 def require_stopped():
-    if kubectl('-n', 't3code-work', 'get', 'pods', '-l', 'app.kubernetes.io/name=t3code', '-o', 'json')['items']:
+    if kubectl('-n', 't3code-work', 'get', 'pod', 'work-0', '--ignore-not-found', '-o', 'json'):
         raise ProvisionError('Work pod is running: stop it first')
 
 
@@ -190,17 +189,10 @@ def github_repos(endpoint, token, check, optional=False):
     return repos
 
 
-def reject_private_personal_repos(repos, login):
-    if any(repo['private'] and repo['owner']['type'] == 'User' and
-           repo['owner']['login'].casefold() == login.casefold() for repo in repos):
-        raise ProvisionError('Private personal repository access is readable: create the token with the organization as resource owner')
-
-
-def require_private_organization(token, login):
+def require_private_organization(token):
     memberships = github_items('user/orgs', token, 'organization lookup', optional=True)
     if memberships is None:
         visible = github_repos('user/repos?affiliation=owner,collaborator,organization_member', token, 'visible repository lookup')
-        reject_private_personal_repos(visible, login)
         names = [repo['owner']['login'] for repo in visible if repo['owner']['type'] == 'Organization']
     else:
         names = [membership.get('login') if isinstance(membership, dict) else None for membership in memberships]
@@ -217,12 +209,29 @@ def require_private_organization(token, login):
                            repo['owner']['login'].casefold() == organization for repo in private):
             qualified.append(organization)
     if len(qualified) > 1:
-        raise ProvisionError('Token organization is ambiguous: use a token for one organization')
+        raise ProvisionError('Token organization is ambiguous: log in with an account in one organization')
     if not qualified:
-        raise ProvisionError('Private organization repository access is empty: approve the token request or select a private organization repository')
+        raise ProvisionError('Private organization repository access is empty: approve GitHub CLI in the organization settings')
 
 
-def github():
+def gh_login():
+    with tempfile.TemporaryDirectory() as config:
+        env = {name: value for name, value in os.environ.items() if name not in (
+            'GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN', 'GH_HOST', 'GH_DEBUG', 'DEBUG')}
+        env['GH_CONFIG_DIR'] = config
+        try:
+            subprocess.run(['gh', 'auth', 'login', '--hostname', 'github.com', '--git-protocol', 'https', '--web',
+                            '--insecure-storage', '--expiring=false'],
+                           env=env, stdin=subprocess.DEVNULL, check=True, timeout=900)
+            return subprocess.run(['gh', 'auth', 'token', '--hostname', 'github.com'], env=env, check=True,
+                                  capture_output=True, timeout=60).stdout.strip()
+        except FileNotFoundError:
+            raise ProvisionError('gh is not installed: install the GitHub CLI') from None
+        except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired):
+            raise ProvisionError('GitHub login failed or was cancelled') from None
+
+
+def github(replace=False):
     if not sys.stdin.isatty() or not sys.stdout.isatty():
         raise ProvisionError('Owner enrollment requires a private interactive terminal')
     require_stopped()
@@ -230,27 +239,35 @@ def github():
     if obj is None:
         raise ProvisionError('Work grants Secret is missing: run provision.py grants first')
     data = obj.get('data', {})
-    if 'github-token' in data:
-        raise ProvisionError('Work GitHub grant already exists: refusing to overwrite it')
+    if 'github-token' in data and not replace:
+        raise ProvisionError('Work GitHub grant already exists: rerun with --replace to rotate it')
     if not {'model-token', 'hub-token'}.issubset(data) or not obj.get('metadata', {}).get('resourceVersion'):
         raise ProvisionError('Work grants Secret is incomplete: provision the model and hub grants first')
-    token = getpass.getpass('Fine-grained GitHub PAT, hidden: ').encode()
-    if not GITHUB_PAT.fullmatch(token):
-        raise ProvisionError('Token is not a fine-grained PAT (must start with github_pat_)')
+    token = gh_login()
+    if not GITHUB_OAUTH.fullmatch(token):
+        raise ProvisionError('GitHub login did not return an OAuth token (gho_)')
     user = github_request('user', token)
     if not isinstance(user, dict) or not isinstance(user.get('login'), str) or not user['login']:
         raise ProvisionError('GitHub did not return a user for this token')
-    require_private_organization(token, user['login'])
-    personal = github_repos('user/repos?visibility=private&affiliation=owner', token,
-                            'private personal repository check', optional=True)
-    if personal is None:
-        print("Private personal repository check unavailable: not verified. Check the token's resource owner on the PAT page.")
-    else:
-        reject_private_personal_repos(personal, user['login'])
+    require_private_organization(token)
+    inputs_secret = kubectl('-n', RUNTIME_GRANTS[0], 'get', 'secret', 't3-runtime-inputs', '--ignore-not-found', '-o', 'json')
+    if inputs_secret is not None:
+        runtime = json.loads(base64.b64decode(inputs_secret['data']['runtime.json'], validate=True))
+        runtime['grantSha256']['github-token'] = digest(token)
     operations = [{'op': 'test', 'path': '/metadata/resourceVersion', 'value': obj['metadata']['resourceVersion']},
                   {'op': 'add', 'path': '/data/github-token', 'value': base64.b64encode(token).decode()}]
     kubectl('-n', RUNTIME_GRANTS[0], 'patch', 'secret', RUNTIME_GRANTS[1], '--type=json', '--patch-file=/dev/stdin', '-o', 'json',
             payload=json.dumps(operations).encode())
+    if inputs_secret is None:
+        return
+    operations = [{'op': 'test', 'path': '/metadata/resourceVersion', 'value': inputs_secret['metadata']['resourceVersion']},
+                  {'op': 'replace', 'path': '/data/runtime.json', 'value': base64.b64encode(json.dumps(runtime).encode()).decode()}]
+    try:
+        kubectl('-n', RUNTIME_GRANTS[0], 'patch', 'secret', 't3-runtime-inputs', '--type=json', '--patch-file=/dev/stdin', '-o', 'json',
+                payload=json.dumps(operations).encode())
+    except ProvisionError as error:
+        raise ProvisionError(f'GitHub grant replaced but its digest update could not be confirmed ({error}): '
+                             'keep the pod stopped, fix that cause, then rerun with --replace') from None
 
 
 def inputs(directory):
@@ -270,8 +287,8 @@ def inputs(directory):
     if json.loads(data['services.json']) != SERVICES:
         raise ValueError('Initial work service inventory must contain searxng only')
     runtime_grants = read_secret(*RUNTIME_GRANTS)
-    if not GITHUB_PAT.fullmatch(runtime_grants.get('github-token', b'')):
-        raise ValueError('Work requires its dedicated fine-grained GitHub grant')
+    if not GITHUB_OAUTH.fullmatch(runtime_grants.get('github-token', b'')):
+        raise ValueError('Work requires its GitHub CLI OAuth grant')
     config['grantSha256'] = {name: digest(value) for name, value in runtime_grants.items()}
     data['runtime.json'] = json.dumps(config).encode()
     with tempfile.TemporaryDirectory() as temporary:
@@ -304,6 +321,7 @@ def main():
     parser = argparse.ArgumentParser(description='Stage isolated work Secrets without printing private values')
     parser.add_argument('action', choices=('grants', 'github', 'inputs'))
     parser.add_argument('--directory')
+    parser.add_argument('--replace', action='store_true', help='github: rotate the existing grant')
     args = parser.parse_args()
     try:
         if args.action == 'inputs':
@@ -311,7 +329,7 @@ def main():
                 parser.error('inputs requires --directory')
             inputs(args.directory)
         else:
-            {'grants': grants, 'github': github}[args.action]()
+            {'grants': grants, 'github': lambda: github(args.replace)}[args.action]()
     except ProvisionError as error:
         print(str(error), file=sys.stderr)
         return 1

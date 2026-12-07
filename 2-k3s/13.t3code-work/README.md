@@ -3,7 +3,7 @@
 This is a separate backend, not a deployment claim. Issue #1837 tracks its
 first deployment and live acceptance. Mixed and homelab keep their Applications
 and homes. Employer approval is confirmed. Azure enrollment, the dedicated
-organization GitHub PAT and Tailscale enrollment remain owner steps.
+GitHub CLI login and Tailscale enrollment remain owner steps.
 
 The work namespace `t3code-work` has its own PVC, clean home, T3 identity,
 provider grants, histories, SSH host key and `projects/work` checkout. The
@@ -458,19 +458,23 @@ tracing or shell recording enabled.
    discovery. It checks only the `t3code-work` client digest and the searxng
    upstream, refusing changes to either owned entry. Other clients, upstreams
    and service inventory remain unchanged and do not block a rerun.
-2. B2: The owner creates the org-scoped GitHub grant before first boot:
+2. B2: The owner creates the GitHub grant before first boot:
 
    ```sh
    bash 2-k3s/13.t3code-work/tools/owner-login.sh github
    ```
 
-   On the GitHub PAT page, create a dedicated fine-grained PAT with the
-   organization as resource owner, only the needed org repositories including
-   at least one private repository, Metadata read + Contents read, and a short
-   expiry. Approve the request in the organization settings if GitHub requires it.
+   The script runs `gh auth login --web` in a throwaway gh config and stores
+   the resulting non-expiring OAuth token (`gho_`, scopes `repo`, `read:org`,
+   `gist`). Fine-grained PATs cannot read check runs, so T3 could not watch
+   PRs with one. The token reaches every repository the account can, including
+   its private personal repositories. The script requires access to private
+   repositories in exactly one organization; approve GitHub CLI in the
+   organization settings if GitHub asks.
 
-   The script asks only for the token, hidden. An existing grant is never
-   overwritten.
+   To rotate the grant, follow the [input rotation](#gitops-rotation-and-rollout)
+   and run the same command with `--replace` in step A3. It replaces
+   `github-token` and its `grantSha256` entry in `runtime.json`.
 3. B3: Prepare the five private files listed in I1 in a dedicated private
    directory. Keep required organizational instructions, skills, hooks and
    actual allow/deny checks. Do not export a mixed home or use test fixtures.
