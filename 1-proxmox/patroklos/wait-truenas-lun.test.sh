@@ -12,7 +12,9 @@ stub() { printf '#!/usr/bin/env bash\n%s\n' "$2" >"$work/bin/$1"; chmod +x "$wor
 stub nc 'echo "nc $*" >>"$WORK/calls"; for p in ${CLOSED_PORTS:-}; do [ "$5" = "$p" ] && exit 1; done; exit 0'
 stub iscsiadm 'echo "iscsiadm $*" >>"$WORK/calls"
 case "$*" in
-"-m session") [ -e "$WORK/session" ] && echo "tcp: [1] 192.168.10.200:3260,1 '"$iqn"' (non-flash)"; exit 0 ;;
+"-m session") [ -n "${SESSION_FAIL:-}" ] && exit 1
+              [ -e "$WORK/session" ] || exit 21
+              echo "tcp: [1] 192.168.10.200:3260,1 '"$iqn"' (non-flash)"; exit 0 ;;
 *--login*) touch "$WORK/session" ;;
 *--logout*) rm -f "$WORK/session" ;;
 *" -R"*) n=$(( $(cat "$WORK/rescans" 2>/dev/null || echo 0) + 1 )); echo $n >"$WORK/rescans"
@@ -20,7 +22,7 @@ case "$*" in
 esac
 exit 0'
 stub vgs 'echo "vgs $*" >>"$WORK/calls"; [ -e "$WORK/vg" ]'
-stub lvs 'echo "lvs $*" >>"$WORK/calls"; [ -e "$WORK/vg" ] || exit 5; [ -e "$WORK/lv_active" ] && echo "  active" || echo "  "'
+stub dmsetup 'echo "dmsetup $*" >>"$WORK/calls"; [ -n "${DM_FAIL:-}" ] && exit 1; echo "pve-root"; [ -e "$WORK/lv_active" ] && echo "truenas--w62-vm--1062--disk--0"; exit 0'
 stub vgchange 'echo "vgchange $*" >>"$WORK/calls"; [ -n "${STICKY_LV:-}" ] || rm -f "$WORK/lv_active"'
 stub logger 'echo "logger $*" >>"$WORK/calls"'
 stub sleep ':'
@@ -38,11 +40,11 @@ count() { grep -c -- "$1" "$work/calls" || true; }
 tagged() { [ "$(count '^logger ')" = "$(count '^logger -t wait-truenas-lun ')" ] && [ "$(count '^logger ')" -gt 0 ] || fail "logs_with_tag: $1"; }
 
 state
-hook pre-start VG_AFTER_RESCANS=1
+hook pre-start VG_AFTER_RESCANS=2
 [ "$rc" = 0 ] || fail "pre_start_logs_in_and_waits_for_vg: rc=$rc"
 [ "$(count '--login')" = 1 ] || fail "pre_start_logs_in_and_waits_for_vg: one login expected"
 grep -q -- "-T $iqn -p 192.168.10.200 --login" "$work/calls" || fail "login must name the target and portal"
-[ "$(count ' -R')" -ge 1 ] || fail "pre_start_logs_in_and_waits_for_vg: must rescan"
+[ "$(count ' -R')" = 2 ] || fail "pre_start_logs_in_and_waits_for_vg: must keep rescanning until the VG appears"
 tagged pre-start
 
 state session vg
@@ -73,7 +75,19 @@ state session vg lv_active
 hook post-stop STICKY_LV=1
 [ "$rc" = 1 ] && [ "$(count '--logout')" = 0 ] && [ -e "$work/session" ] \
     || fail "post_stop_keeps_session_with_active_lv: rc=$rc logouts=$(count '--logout')"
-grep -q '^logger -t wait-truenas-lun .*active' "$work/calls" || fail "post_stop_keeps_session_with_active_lv: no failure log"
+grep -q '^logger -t wait-truenas-lun .*still mapped' "$work/calls" || fail "post_stop_keeps_session_with_active_lv: no failure log"
+
+state session vg lv_active
+hook post-stop DM_FAIL=1
+[ "$rc" = 1 ] && [ "$(count '--logout')" = 0 ] || fail "a failed device-mapper check must keep the session, rc=$rc"
+
+state session vg
+hook post-stop SESSION_FAIL=1
+[ "$rc" = 1 ] && [ "$(count '--logout')" = 0 ] || fail "an unreadable session list must not count as logged out, rc=$rc"
+
+state session vg
+hook pre-start CLOSED_PORTS=2049 WTL_WAIT=0
+[ "$rc" = 1 ] && [ ! -e "$work/session" ] || fail "a port timeout with a session open must clean it up, rc=$rc"
 
 state
 hook post-stop
