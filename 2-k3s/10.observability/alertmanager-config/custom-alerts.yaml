@@ -2050,8 +2050,11 @@ spec:
             summary: "Volume {{ $labels.namespace }}/{{ $labels.persistentvolumeclaim }} has no backup"
             description: "truenas-iscsi PVC {{ $labels.namespace }}/{{ $labels.persistentvolumeclaim }} has no backup-{{ $labels.persistentvolumeclaim }} CronJob and is not exempt. Add it to 2-k3s/_volume-backup/volumes.yaml (or to exempt with a reason) and run render.py. Runbook: 2-k3s/_volume-backup/README.md."
         - alert: VolumeBackupSuspended
-          expr: max by (namespace, cronjob) (kube_cronjob_spec_suspend{cronjob=~"backup-.+", namespace!~"t3code|t3code-work|mcp-hub-work"}) == 1
-          for: 72h
+          expr: |
+            min_over_time((max by (namespace, cronjob) (kube_cronjob_spec_suspend{cronjob=~"backup-.+", namespace!~"t3code|t3code-work|mcp-hub-work"}))[72h:10m]) == 1
+            and on (namespace, cronjob)
+            (time() - max by (namespace, cronjob) (kube_cronjob_created{cronjob=~"backup-.+", namespace!~"t3code|t3code-work|mcp-hub-work"})) > 72 * 3600
+          for: 10m
           labels:
             severity: warning
             component: volume-backup

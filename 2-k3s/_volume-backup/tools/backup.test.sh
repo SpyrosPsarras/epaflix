@@ -17,6 +17,8 @@ echo "kubectl $*" >>"$S/calls"
 args=" $* "
 case "$args" in
   *" scale "*)
+    [ -f "$S/scale_sleep" ] && sleep "$(cat "$S/scale_sleep")"
+    [ -f "$S/change_before_scale" ] && { rm -f "$S/change_before_scale"; echo 2 >"$S/replicas"; }
     from=$(echo "$args" | sed -n 's/.*--current-replicas=\([0-9]*\).*/\1/p')
     to=$(echo "$args" | sed -n 's/.* --replicas=\([0-9]*\).*/\1/p')
     if [ -f "$S/scale_timeout" ]; then
@@ -25,7 +27,9 @@ case "$args" in
     cur=$(cat "$S/replicas")
     if [ "$cur" != "$from" ]; then echo "error: Expected replicas to be $from, was $cur" >&2; exit 1; fi
     echo "$to" >"$S/replicas"; echo $(( $(cat "$S/generation") + 1 )) >"$S/generation"
-    if [ "$to" = 0 ]; then [ -f "$S/pods_stick" ] || : >"$S/pods"; else echo Running >"$S/pods"; fi
+    if [ "$to" = 0 ]; then
+      if [ -f "$S/pods_terminal" ]; then printf 'Succeeded\nFailed\n' >"$S/pods"; elif [ ! -f "$S/pods_stick" ]; then : >"$S/pods"; fi
+    else echo Running >"$S/pods"; fi
     exit 0 ;;
   *" --subresource=scale "*) r=$(cat "$S/replicas"); [ "$r" = 0 ] || printf '%s' "$r"; exit 0 ;;
   *" get pods "*) cat "$S/pods"; exit 0 ;;
@@ -39,7 +43,9 @@ S=$FAKE_STATE
 echo "restic $*" >>"$S/calls"
 args=" $* "
 case "$args" in
-  *" cat config "*) exit "$(cat "$S/cat_rc" 2>/dev/null || echo 0)" ;;
+  *" cat config "*)
+    case "$args" in *" --no-lock "*) ;; *) [ -f "$S/stale_lock" ] && exit 11 ;; esac
+    exit "$(cat "$S/cat_rc" 2>/dev/null || echo 0)" ;;
   *" backup "*)
     [ -f "$S/backup_hook" ] && sh "$S/backup_hook"
     if [ -f "$S/backup_sleep" ]; then trap '' TERM; sleep "$(cat "$S/backup_sleep")"; fi
@@ -174,6 +180,21 @@ check test_maintenance_order sh -c '
   [ '$rc' = 0 ] && [ "$(n "cat config")" -lt "$(n unlock)" ] && [ "$(n unlock)" -lt "$(n "check --read-data")" ] &&
   [ "$(n "check --read-data")" -lt "$(n "keep-tag verified --keep-within 7d")" ] &&
   [ "$(n "keep-within 7d")" -lt "$(n "tag verified --keep-daily 14")" ] && [ "$(n "keep-daily 14")" -lt "$(n "restic prune")" ]'
+
+setup; export MODE=live; touch "$FAKE_STATE/stale_lock"; run
+check test_stale_exclusive_lock_does_not_block_probe test "$rc" = 0
+
+setup; export MODE=stop; touch "$FAKE_STATE/pods_terminal"; run
+check test_terminal_pods_ignored sh -c '[ '$rc' = 0 ] && grep -q " backup " "'"$T"'/state/calls"'
+
+setup; export MODE=stop; touch "$FAKE_STATE/change_before_scale"; run
+check test_first_stop_rejected_no_resume sh -c '[ '$rc' != 0 ] && [ "$(cat "'"$T"'/state/replicas")" = 2 ] && ! grep -q "current-replicas=0" "'"$T"'/state/calls"'
+
+setup; export MODE=stop; printf 'echo 1 > "$FAKE_STATE/scale_timeout"; touch "$FAKE_STATE/scale_lands"\n' >"$FAKE_STATE/backup_hook"; run
+check test_resume_timeout_then_resumed_is_success sh -c '[ '$rc' = 0 ] && [ "$(cat "'"$T"'/state/replicas")" = 1 ] && grep -q " tag " "'"$T"'/state/calls"'
+
+setup; export MODE=stop; echo 3 >"$FAKE_STATE/scale_timeout"; echo 4 >"$FAKE_STATE/scale_sleep"; run_term_after 2
+check test_term_during_unclear_stop_reconciles_then_fails sh -c '[ '$rc' != 0 ] && ! grep -q " backup " "'"$T"'/state/calls" && [ "$(cat "'"$T"'/state/replicas")" = 1 ]'
 
 echo "passed $pass, failed $fail"
 [ "$fail" = 0 ]

@@ -15,10 +15,10 @@ outputs:
   homelable: 40.homelable
 
 volumes:
-  - {namespace: servarr, pvc: lidarr-config-pithari, mode: live, deploymentName: lidarr, deployment: 08.servarr/lidarr/lidarr.yaml, selector: {app: lidarr}, start: "02:00"}
-  - {namespace: servarr, pvc: lingarr-config-pithari, mode: live, deploymentName: lingarr, deployment: 08.servarr/lingarr/lingarr.yaml, selector: {app: lingarr}, start: "02:03"}
-  - {namespace: servarr, pvc: prowlarr-config-pithari, mode: live, deploymentName: prowlarr, deployment: 08.servarr/prowlarr/prowlarr.yaml, selector: {app: prowlarr}, start: "02:06"}
-  - {namespace: servarr, pvc: soularr-data-pithari, mode: live, deploymentName: soularr, deployment: 08.servarr/soularr/soularr.yaml, selector: {app: soularr}, start: "02:10"}
+  - {namespace: servarr, pvc: lidarr-config-pithari, mode: live, deploymentName: lidarr, deployment: 08.servarr/lidarr/lidarr.yaml, selector: {app: lidarr}, start: "02:03"}
+  - {namespace: servarr, pvc: lingarr-config-pithari, mode: live, deploymentName: lingarr, deployment: 08.servarr/lingarr/lingarr.yaml, selector: {app: lingarr}, start: "02:06"}
+  - {namespace: servarr, pvc: prowlarr-config-pithari, mode: live, deploymentName: prowlarr, deployment: 08.servarr/prowlarr/prowlarr.yaml, selector: {app: prowlarr}, start: "02:10"}
+  - {namespace: servarr, pvc: soularr-data-pithari, mode: live, deploymentName: soularr, deployment: 08.servarr/soularr/soularr.yaml, selector: {app: soularr}, start: "03:37"}
   - namespace: servarr
     pvc: qbittorrent-config-pithari
     mode: stop
@@ -61,7 +61,7 @@ volumes:
     deploymentName: cleanuparr
     deployment: 08.servarr/cleanuparr/cleanuparr.yaml
     selector: {app: cleanuparr}
-    start: "03:37"
+    start: "02:00"
     callers:
       - {cron: "25 * * * *", timeZone: Etc/UTC, name: cleanuparr-queuecleaner-health}
       - {cron: "40 * * * *", timeZone: Etc/UTC, name: cleanuparr-policy}

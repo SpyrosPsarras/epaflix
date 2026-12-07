@@ -140,7 +140,7 @@ class RenderTest(unittest.TestCase):
         for row in rows:
             self.assertLessEqual(len(f"backup-{row['pvc']}"), 52)
             f = render.facts(row)
-            if render.mode(row, f) != "stop":
+            if row["mode"] != "stop":
                 continue
             start = minutes(row["start"])
             before = [minutes(r["start"]) for r in rows

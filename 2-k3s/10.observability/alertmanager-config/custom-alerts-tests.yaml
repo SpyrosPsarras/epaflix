@@ -4723,11 +4723,13 @@ tests:
             exp_annotations:
               summary: "Volume newapp/data has no backup"
               description: "truenas-iscsi PVC newapp/data has no backup-data CronJob and is not exempt. Add it to 2-k3s/_volume-backup/volumes.yaml (or to exempt with a reason) and run render.py. Runbook: 2-k3s/_volume-backup/README.md."
-  - name: Backup CronJob suspended for 72 hours alerts
+  - name: Backup CronJob suspended for 72 hours alerts, even across a scrape gap
     interval: 2m
     input_series:
       - series: 'kube_cronjob_spec_suspend{namespace="servarr",cronjob="backup-lidarr-config-pithari"}'
-        values: '1x2400'
+        values: '1x1000 _x5 1x1400'
+      - series: 'kube_cronjob_created{namespace="servarr",cronjob="backup-lidarr-config-pithari"}'
+        values: '0x2400'
     alert_rule_test:
       - eval_time: 71h
         alertname: VolumeBackupSuspended

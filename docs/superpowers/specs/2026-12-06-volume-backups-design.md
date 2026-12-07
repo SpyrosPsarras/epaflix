@@ -148,7 +148,7 @@ Bucket `volume-backups`, created unversioned (no `mc version enable|suspend`; in
 In `2-k3s/10.observability/alertmanager-config/custom-alerts.yaml`, with promtool tests. Selectors use `namespace!~"t3code|t3code-work|mcp-hub-work"`; existing rules already evaluate those series, so nothing new is read.
 
 - `VolumeBackupOverdue`: a `backup-.+` CronJob with no success in 30 hours (8 days for `backup-maintenance`), or none once it is that old, judged only for CronJobs not suspended at any point in that window (`max_over_time(kube_cronjob_spec_suspend[30h]) == 0`, 8 days for maintenance).
-- `VolumeBackupSuspended`: `kube_cronjob_spec_suspend{cronjob=~"backup-.+"} == 1` with `for: 72h`.
+- `VolumeBackupSuspended`: suspended throughout the last 72 hours (`min_over_time` over a 10-minute subquery, so a kube-state-metrics restart does not reset it) and created more than 72 hours ago, `for: 10m`.
 - `VolumeBackupFailed`: the latest Job of each `backup-.+` CronJob failed (latest per CronJob through `kube_job_owner`). The all-CronJob failure rule excludes exactly the table's namespaces with `owner_name=~"backup-.+"`.
 - `VolumeBackupMissing`: a `truenas-iscsi` PVC with no `backup-<pvc>` CronJob (`label_replace` join), minus exact namespace/PVC exemptions in the rule (the exempt rows, `vaultwarden/vaultwarden-data-pithari`, and `democratic-csi/iscsi-smoke` if it exists).
 - New app-down rules `StreamystatsDown`, `OpenclawMediaDown` and `OpenclawWindmillDown` in the pattern of `QbittorrentDown` (`custom-alerts.yaml` L1722-1723: available replicas 0 for 15 minutes, no `up` series); the other eight stop apps already have one.

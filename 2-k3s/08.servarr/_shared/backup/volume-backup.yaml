@@ -93,7 +93,7 @@ metadata:
   labels:
     app.kubernetes.io/component: volume-backup
 spec:
-  schedule: 0 2 * * *
+  schedule: 3 2 * * *
   timeZone: Etc/UTC
   suspend: true
   concurrencyPolicy: Forbid
@@ -144,7 +144,7 @@ spec:
             - name: REPO_BASE
               value: s3:https://minio.epaflix.com/volume-backups
             - name: START
-              value: 02:00
+              value: 02:03
             - name: IGNORE_START
               value: '0'
             - name: DEPLOYMENT
@@ -215,7 +215,7 @@ metadata:
   labels:
     app.kubernetes.io/component: volume-backup
 spec:
-  schedule: 3 2 * * *
+  schedule: 6 2 * * *
   timeZone: Etc/UTC
   suspend: true
   concurrencyPolicy: Forbid
@@ -266,7 +266,7 @@ spec:
             - name: REPO_BASE
               value: s3:https://minio.epaflix.com/volume-backups
             - name: START
-              value: 02:03
+              value: 02:06
             - name: IGNORE_START
               value: '0'
             - name: DEPLOYMENT
@@ -337,7 +337,7 @@ metadata:
   labels:
     app.kubernetes.io/component: volume-backup
 spec:
-  schedule: 6 2 * * *
+  schedule: 10 2 * * *
   timeZone: Etc/UTC
   suspend: true
   concurrencyPolicy: Forbid
@@ -388,7 +388,7 @@ spec:
             - name: REPO_BASE
               value: s3:https://minio.epaflix.com/volume-backups
             - name: START
-              value: 02:06
+              value: 02:10
             - name: IGNORE_START
               value: '0'
             - name: DEPLOYMENT
@@ -459,7 +459,7 @@ metadata:
   labels:
     app.kubernetes.io/component: volume-backup
 spec:
-  schedule: 10 2 * * *
+  schedule: 37 3 * * *
   timeZone: Etc/UTC
   suspend: true
   concurrencyPolicy: Forbid
@@ -510,7 +510,7 @@ spec:
             - name: REPO_BASE
               value: s3:https://minio.epaflix.com/volume-backups
             - name: START
-              value: 02:10
+              value: 03:37
             - name: IGNORE_START
               value: '0'
             - name: DEPLOYMENT
@@ -2241,7 +2241,7 @@ metadata:
   labels:
     app.kubernetes.io/component: volume-backup
 spec:
-  schedule: 37 3 * * *
+  schedule: 0 2 * * *
   timeZone: Etc/UTC
   suspend: true
   concurrencyPolicy: Forbid
@@ -2285,7 +2285,7 @@ spec:
             - name: REPO_BASE
               value: s3:https://minio.epaflix.com/volume-backups
             - name: START
-              value: 03:37
+              value: 02:00
             - name: IGNORE_START
               value: '0'
             - name: DEPLOYMENT
