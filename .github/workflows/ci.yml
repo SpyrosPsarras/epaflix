@@ -95,6 +95,7 @@ jobs:
           docker run --rm --entrypoint sh -v "$PWD/2-k3s/_volume-backup:/vb:ro" restic/restic:0.20.0@sha256:93999df80d4ac6cb148e82d2ef1fe6a81996f17ff535e772723538211b31555a -c 'cp -r /vb /tmp/vb && chown -R 65534 /tmp/vb && su -s /bin/sh nobody -c "sh /tmp/vb/tools/backup.test.sh"'
           bash .github/hooks/test-renovate-hold-state.sh
           bash 2-k3s/_node-media-guard/k3s-media-guard.test.sh
+          bash 1-proxmox/patroklos/wait-truenas-lun.test.sh
           python3 3-devices/esphome/tools/devices.test.py -v
           node --test 2-k3s/35.discord/windmill/gh-token.test.mjs
           ./.github/hooks/test-run-parallel.sh
