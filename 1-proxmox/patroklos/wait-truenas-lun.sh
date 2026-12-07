@@ -14,8 +14,10 @@
 # running post-stop, so planned TrueNAS outages still check by hand that 1062 is stopped,
 # the VG inactive and no session left.
 #
-# Every iSCSI and LVM call runs under timeout -k. A login waits longer than iscsid's
-# default initial login retry window (120 s), so no login finishes after cleanup.
+# Every iSCSI and LVM call runs under timeout -k. A login waits 150 s, longer than the
+# initial login retry window of the node record (initial_login_retry_max 8 x login_timeout
+# 15 s = 120 s, the defaults; the install checks them). A login that still times out is
+# logged as uncertain.
 # Logs go to the journal with tag wait-truenas-lun and to the task log.
 #
 # Install on patroklos:
@@ -40,7 +42,9 @@ session() {
     local out rc=0
     out=$(timeout -k 5 30 iscsiadm -m session 2>/dev/null) || rc=$?
     [ "$rc" = 0 ] || [ "$rc" = 21 ] || return 2
-    awk -v t="$TARGET_IQN" '$4 == t { f = 1 } END { exit !f }' <<<"$out"
+    rc=0
+    awk -v t="$TARGET_IQN" '$4 == t { f = 1 } END { exit !f }' <<<"$out" || rc=$?
+    case $rc in 0 | 1) return "$rc" ;; *) return 2 ;; esac
 }
 
 # 0 = no device-mapper device of VG is mapped, 1 = some are or the check failed.
@@ -49,7 +53,10 @@ vg_unmapped() {
     local names prefix
     names=$(timeout -k 5 30 dmsetup info -c --noheadings -o name 2>/dev/null) || return 1
     prefix="${VG//-/--}-"
-    ! grep -q "^$prefix" <<<"$names"
+    while IFS= read -r name; do
+        [[ $name == "$prefix"* ]] && return 1
+    done <<<"$names"
+    return 0
 }
 
 # Deactivate the VG, then log out only when nothing of it is mapped. 0 = no session left.
@@ -61,8 +68,9 @@ cleanup() {
     fi
     session
     case $? in
+    0) ;;
     1) log "$VG inactive, no session to $TARGET_IQN"; return 0 ;;
-    2) log "cannot list iSCSI sessions"; return 1 ;;
+    *) log "cannot list iSCSI sessions"; return 1 ;;
     esac
     node --logout >/dev/null 2>&1 || log "logout of $TARGET_IQN failed"
     session
@@ -93,7 +101,15 @@ pre-start)
                 exit 0
             fi
             ;;
-        1) login >/dev/null 2>&1 || log "login to $TARGET_IQN failed, retrying" ;;
+        1)
+            rc=0
+            login >/dev/null 2>&1 || rc=$?
+            case $rc in
+            0) continue ;; # check the VG once before the deadline can end the wait
+            124 | 137) log "login to $TARGET_IQN timed out, its state is uncertain" ;;
+            *) log "login to $TARGET_IQN failed, retrying" ;;
+            esac
+            ;;
         esac
         ((SECONDS < deadline)) || break
         sleep 5

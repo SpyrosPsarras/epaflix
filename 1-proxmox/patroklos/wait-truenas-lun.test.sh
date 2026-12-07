@@ -77,6 +77,10 @@ hook post-stop STICKY_LV=1
     || fail "post_stop_keeps_session_with_active_lv: rc=$rc logouts=$(count '--logout')"
 grep -q '^logger -t wait-truenas-lun .*still mapped' "$work/calls" || fail "post_stop_keeps_session_with_active_lv: no failure log"
 
+state
+hook pre-start VG_AFTER_RESCANS=1 WTL_WAIT=0
+[ "$rc" = 0 ] && [ -e "$work/session" ] || fail "a login that succeeds at the deadline must still check the VG, rc=$rc"
+
 state session vg lv_active
 hook post-stop DM_FAIL=1
 [ "$rc" = 1 ] && [ "$(count '--logout')" = 0 ] || fail "a failed device-mapper check must keep the session, rc=$rc"

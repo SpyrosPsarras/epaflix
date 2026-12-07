@@ -134,7 +134,7 @@
 
 - [ ] **Step 1: Spec phase 2 steps 1-3.**
   - On TrueNAS, the target is named `k3s-worker-62`.
-  - Create the node record with `iscsiadm -m node -o new -T iqn.2005-10.org.freenas.ctl:k3s-worker-62 -p 192.168.10.200`.
+  - Create the node record with `iscsiadm -m node -o new -T iqn.2005-10.org.freenas.ctl:k3s-worker-62 -p 192.168.10.200`. Check with `-o show` that it has `node.session.initial_login_retry_max = 8` and `node.conn[0].timeo.login_timeout = 15`: the hook's 150 s login wait assumes that 120 s window.
   - After the one-time login, confirm the LUN by its ID and size (420G) before `pvcreate`, then `vgcreate truenas-w62`.
   - `pvesm add lvm truenas-w62 --vgname truenas-w62 --nodes patroklos --content images`.
   - Read back the live startup values for 1200 (`order=50,down=600`) and CT 1035 (`order=60`).
