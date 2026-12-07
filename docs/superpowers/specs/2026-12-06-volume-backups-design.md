@@ -1,6 +1,6 @@
 # Volume backups (A2): restic jobs per volume, ZFS replication for photos
 
-Status: draft 23, 2026-12-06. Restic jobs per volume (council, unanimous). Draft 23 folds in council round 20 and Astra's targeted re-check (round 16: all four reviewers at 9.5 or above on draft 17). Argo Application objects are named `servarr`, `discord`, `remote-pi`, `homelable`, `forgejo`; `app-<name>.yaml` are their files.
+Status: approved (draft 23), 2026-12-06. Restic jobs per volume (council, unanimous). Draft 23 folds in council round 20 and Astra's targeted re-check (round 16: all four reviewers at 9.5 or above on draft 17). Argo Application objects are named `servarr`, `discord`, `remote-pi`, `homelable`, `forgejo`; `app-<name>.yaml` are their files.
 
 ## Why
 
@@ -173,7 +173,7 @@ In `2-k3s/10.observability/alertmanager-config/custom-alerts.yaml`, with promtoo
 - Live rows are copied while the app writes. Every volume with a live database is a stop row.
 - Stop rows stop their app nightly (minutes). A caller still running from an earlier start (for example `seadexarr-import`, up to 50 minutes), a caller starting late within its starting deadline, or a caller starting after a stop that runs long, can overlap the stop and fail once.
 - The hubs' git-sync polls Forgejo every 60 s (`2-k3s/23.mcp-hub/instances/skills/skills.yaml` L43-46) and retries forever, so a Forgejo stop only delays a sync.
-- The Forgejo volume holds the `skills-work` repository that the work hub reads (`2-k3s/38.forgejo/README.md` L7); its text reaches MinIO and Drive, encrypted by restic and by the Drive sync.
+- The Forgejo volume holds the `skills-work` repository that the work hub reads (`2-k3s/38.forgejo/README.md` L7); its text reaches MinIO and Drive, encrypted by restic and by the Drive sync. Accepted by Spyros on 2026-12-06.
 - `RespectIgnoreDifferences` copies the live replica count into Argo's target. A sync prepared during a stop (replicas 0) and applied after the resume puts the app back to 0; the `*Down` alert catches it and `kubectl scale` fixes it.
 - An app pod that lands on another node while its backup pod still holds the volume (live rows during the copy; stop rows between resume and the job's exit) waits on multi-attach until the job ends.
 - Renovate's automerge window (00:00-04:00 UTC in winter) overlaps the backup window; a sync during a stop-row copy fails that night's job and the snapshot is forgotten.
