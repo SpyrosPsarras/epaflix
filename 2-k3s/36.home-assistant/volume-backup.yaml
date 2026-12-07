@@ -95,7 +95,7 @@ metadata:
 spec:
   schedule: 36 2 * * *
   timeZone: Etc/UTC
-  suspend: true
+  suspend: false
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 900
   successfulJobsHistoryLimit: 2
@@ -217,7 +217,7 @@ metadata:
 spec:
   schedule: 48 2 * * *
   timeZone: Etc/UTC
-  suspend: true
+  suspend: false
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 900
   successfulJobsHistoryLimit: 2
@@ -339,7 +339,7 @@ metadata:
 spec:
   schedule: 0 3 * * *
   timeZone: Etc/UTC
-  suspend: true
+  suspend: false
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 900
   successfulJobsHistoryLimit: 2
@@ -461,7 +461,7 @@ metadata:
 spec:
   schedule: 0 8 * * 0
   timeZone: Etc/UTC
-  suspend: true
+  suspend: false
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 3600
   successfulJobsHistoryLimit: 2
