@@ -121,9 +121,11 @@ SECRET_DIR="$secret_dir" python3 - <<'PY'
 import os, subprocess, yaml
 d = os.environ["SECRET_DIR"]
 k = yaml.safe_load(open(os.path.join(d, "kit.yaml")))
-cid, csec = k["drive_client_id"], k["drive_client_secret"]
+cid, csec = k.get("drive_client_id"), k.get("drive_client_secret")
 if os.path.exists(os.path.join(d, "client")):
     cid, csec = open(os.path.join(d, "client")).read().split("\n")[:2]
+if not cid or not csec:
+    raise SystemExit("The kit has no Google OAuth client; rerun with --new-client.")
 def obscure(value):
     return subprocess.run(["rclone", "obscure", "-"], input=value, capture_output=True, text=True, check=True).stdout.strip()
 def write(name, text):

@@ -62,5 +62,11 @@ check "failed verify deletes the output" '[ $rc != 0 ] && [ ! -e "$KIT_OUT" ]'
 clean; rc=0; env -u KIT_SILO_ITEM bash "$script" >"$tmp/out" 2>&1 || rc=$?
 check "missing item variable exits 2 before any bw call" '[ $rc = 2 ] && [ ! -s "$ARGV_LOG" ] && grep -q KIT_SILO_ITEM "$tmp/out"'
 
+clean; rc=0; env -u KIT_OAUTH_ITEM bash "$script" >"$tmp/out" 2>&1 || rc=$?
+check "OAuth client is optional" '[ $rc = 0 ] && python3 -c "import sys,yaml; d=yaml.safe_load(open(sys.argv[1])); assert \"drive_client_id\" not in d and len(d)==8" "$AGE_STORE"'
+
+clean; rc=0; bash "$script" >"$tmp/out" 2>&1 || rc=$?
+check "OAuth client is included when named" 'python3 -c "import sys,yaml; d=yaml.safe_load(open(sys.argv[1])); assert d[\"drive_client_id\"]==\"FIX_CID\"" "$AGE_STORE"'
+
 echo "passed $pass, failed $failc"
 [ "$failc" = 0 ]
