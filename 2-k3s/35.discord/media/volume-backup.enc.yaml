@@ -1,0 +1,27 @@
+apiVersion: v1
+kind: Secret
+metadata:
+    name: volume-backup
+    namespace: discord-media
+    labels:
+        app.kubernetes.io/component: volume-backup
+type: Opaque
+stringData:
+    access-key: ENC[AES256_GCM,data:YfJ6t3WAhkiYeJWQ8ivBGkA+GXo=,iv:bmN0Tv0aZxSUT4AkLrbYoEsnb1/BxR/n8zOcXFPMfNI=,tag:j0rxnmEC0OCmrI7YsPRkdQ==,type:str]
+    secret-key: ENC[AES256_GCM,data:SjF783H/HNh+UQB7p+HL3WNPACXCl9OQ7PngNyBJ1WuX+0ZIV5e7Ww==,iv:JJR0u8f3sIdhQKgwIpS/v8zPI/ZQUqTVBJqPwsejCFw=,tag:qA6dfsaSL5pGbBOct/s/CQ==,type:str]
+    password: ENC[AES256_GCM,data:Waw+BBLiQ8vh+6vfn5s1KoToFjyNiKQopnzpc+uPpW8AO414LrpOjQ==,iv:ZH4HajmCbT7eN5uvoCi6mRzKZKEegJV0zx7qKSCgHdk=,tag:1Hc/TCoyi0HDk5EAJiIJQg==,type:str]
+sops:
+    age:
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBYN2pOZkRLYjlXbm5iT1ZS
+            cEZvYWxlMVdwMzYxdjU0MHhZdTFYay92cjFVCkdqR3hTRkxXZktjTVNQTUloSVFo
+            MzFCTzNCWU5jSUFGYlhlMjcrNU1rblkKLS0tIEhMeG9SaGtrT2U1ZHlWeSt5Umw1
+            VzZLeWg2OFc5YWloaEVPMUlmeHVpTEUK94LsD0f3cU/t+Yds/nRNWldz9gJUXsbf
+            fLPtrftZWUDO9hELuLgaPCbV7SMbcw0SOl0Zb5JlVEZxZ/auguW/jQ==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1586thf5vkcdf5lcn3zwjpu8ltkwyq8efrhj8lr0vdrrt9k5f3qgsxeg7gx
+    encrypted_regex: ^(data|stringData)$
+    lastmodified: "2026-12-07T08:22:05Z"
+    mac: ENC[AES256_GCM,data:wlLU3DFHMWTv5hX/U+uZ9YndVZVDD0L/R7T7q8H/4eCYZxlSEXaTomowV2LtTFI+qBuDQDcmZISet8XReKWOAsuGLAv5XE4sIxrgIGlWSM9F0S5u+jd2vAwlsCNR/PGk8iPMAmiyy6zGIDCjMBagfquhofmNR//mD4jPsecubJk=,iv:cjLhKbKoiYGmnLadl+j0NucBvRedH8zmPe7R72e8n8g=,tag:lXH6YzX6tuChkGQlU8Gjbw==,type:str]
+    version: 3.13.3

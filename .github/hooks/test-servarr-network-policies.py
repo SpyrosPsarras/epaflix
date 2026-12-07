@@ -84,10 +84,15 @@ class ServarrNetworkPolicyTests(unittest.TestCase):
         expected = [f"{app}-ingress" for app in APPS]
         if "tdarr" in APPS:
             expected.append("tdarr-node-egress")
+        expected.append("volume-backup")
         self.assertCountEqual([policy["metadata"]["name"] for policy in policies], expected)
         for policy in policies:
             name, spec = policy["metadata"]["name"], policy["spec"]
             with self.subTest(policy=name):
+                if name == "volume-backup":
+                    self.assertEqual(spec["podSelector"], {"matchLabels": {"app.kubernetes.io/component": "volume-backup"}})
+                    self.assertEqual(spec["ingress"], [])
+                    continue
                 if name == "tdarr-node-egress":
                     self.assertEqual(spec["podSelector"], {"matchLabels": {"app": "tdarr-node"}})
                     self.assertEqual(spec["policyTypes"], ["Egress"])

@@ -1173,6 +1173,8 @@ spec:
                 kube_job_owner{namespace="vaultwarden", owner_kind="CronJob", owner_name="vaultwarden-backup"}
                 or
                 kube_job_owner{namespace="paperless", owner_kind="CronJob", owner_name="paperless-backup"}
+                or
+                kube_job_owner{namespace=~"app-authentik|discord-media|discord-windmill|forgejo|home-assistant|homelable|remote-pi|servarr", owner_kind="CronJob", owner_name=~"backup-.+"}
               )
             )
             or
@@ -1968,3 +1970,121 @@ spec:
           annotations:
             summary: "TrueNAS is unavailable"
             description: "The blackbox probe of TrueNAS at https://192.168.10.200:8443 has failed or is missing for 15 minutes."
+    - name: volume-backup
+      rules:
+        - alert: VolumeBackupOverdue
+          expr: |
+            (
+              (
+                time() - max by (namespace, cronjob) (kube_cronjob_status_last_successful_time{cronjob=~"backup-.+", cronjob!="backup-maintenance", namespace!~"t3code|t3code-work|mcp-hub-work"}) > 30 * 3600
+                or
+                (time() - max by (namespace, cronjob) (kube_cronjob_created{cronjob=~"backup-.+", cronjob!="backup-maintenance", namespace!~"t3code|t3code-work|mcp-hub-work"}) > 30 * 3600)
+                  unless on (namespace, cronjob) max by (namespace, cronjob) (kube_cronjob_status_last_successful_time{cronjob=~"backup-.+", namespace!~"t3code|t3code-work|mcp-hub-work"})
+              )
+              and on (namespace, cronjob) max by (namespace, cronjob) (max_over_time(kube_cronjob_spec_suspend{cronjob=~"backup-.+", cronjob!="backup-maintenance", namespace!~"t3code|t3code-work|mcp-hub-work"}[30h])) == 0
+            )
+            or
+            (
+              (
+                time() - max by (namespace, cronjob) (kube_cronjob_status_last_successful_time{cronjob="backup-maintenance", namespace!~"t3code|t3code-work|mcp-hub-work"}) > 8 * 86400
+                or
+                (time() - max by (namespace, cronjob) (kube_cronjob_created{cronjob="backup-maintenance", namespace!~"t3code|t3code-work|mcp-hub-work"}) > 8 * 86400)
+                  unless on (namespace, cronjob) max by (namespace, cronjob) (kube_cronjob_status_last_successful_time{cronjob="backup-maintenance", namespace!~"t3code|t3code-work|mcp-hub-work"})
+              )
+              and on (namespace, cronjob) max by (namespace, cronjob) (max_over_time(kube_cronjob_spec_suspend{cronjob="backup-maintenance", namespace!~"t3code|t3code-work|mcp-hub-work"}[8d])) == 0
+            )
+          for: 10m
+          labels:
+            severity: warning
+            component: volume-backup
+          annotations:
+            summary: "Volume backup {{ $labels.cronjob }} is overdue"
+            description: "CronJob {{ $labels.namespace }}/{{ $labels.cronjob }} has had no successful run in 30 hours (8 days for backup-maintenance) or never succeeded. Read its latest Job's log. Runbook: 2-k3s/_volume-backup/README.md."
+        - alert: VolumeBackupFailed
+          expr: |
+            max by (namespace, owner_name) (
+              (
+                (
+                  max by (namespace, job_name) (kube_job_status_start_time{namespace!~"t3code|t3code-work|mcp-hub-work"})
+                  * on (namespace, job_name) group_left(owner_name)
+                  max by (namespace, job_name, owner_name) (kube_job_owner{owner_kind="CronJob", owner_name=~"backup-.+", namespace!~"t3code|t3code-work|mcp-hub-work"})
+                )
+                and on (namespace, job_name) (max by (namespace, job_name) (kube_job_failed{namespace!~"t3code|t3code-work|mcp-hub-work"}) > 0)
+              )
+              >= on (namespace, owner_name) group_left()
+              max by (namespace, owner_name) (
+                max by (namespace, job_name) (kube_job_status_start_time{namespace!~"t3code|t3code-work|mcp-hub-work"})
+                * on (namespace, job_name) group_left(owner_name)
+                max by (namespace, job_name, owner_name) (kube_job_owner{owner_kind="CronJob", owner_name=~"backup-.+", namespace!~"t3code|t3code-work|mcp-hub-work"})
+              )
+            )
+          for: 5m
+          labels:
+            severity: warning
+            component: volume-backup
+          annotations:
+            summary: "Volume backup {{ $labels.owner_name }} failed"
+            description: "The latest Job of CronJob {{ $labels.namespace }}/{{ $labels.owner_name }} failed. Read its log; a stop-mode job logs whether it resumed the app. Runbook: 2-k3s/_volume-backup/README.md."
+        - alert: VolumeBackupMissing
+          expr: |
+            max by (namespace, persistentvolumeclaim) (kube_persistentvolumeclaim_info{storageclass="truenas-iscsi", namespace!~"t3code|t3code-work|mcp-hub-work"})
+            unless on (namespace, persistentvolumeclaim)
+            label_replace(max by (namespace, cronjob) (kube_cronjob_info{cronjob=~"backup-.+", namespace!~"t3code|t3code-work|mcp-hub-work"}), "persistentvolumeclaim", "$1", "cronjob", "backup-(.+)")
+            unless on (namespace, persistentvolumeclaim)
+            (
+              kube_persistentvolumeclaim_info{namespace="immich",persistentvolumeclaim="immich-ml-cache"}
+              or kube_persistentvolumeclaim_info{namespace="paperless",persistentvolumeclaim="paperless-embed-model"}
+              or kube_persistentvolumeclaim_info{namespace="paperless",persistentvolumeclaim="paperless-llm-index"}
+              or kube_persistentvolumeclaim_info{namespace="renovate",persistentvolumeclaim="renovate-cache"}
+              or kube_persistentvolumeclaim_info{namespace="servarr",persistentvolumeclaim="jellysweep-cache-pithari"}
+              or kube_persistentvolumeclaim_info{namespace="servarr",persistentvolumeclaim="bazarr-autotranslate-logs-pithari"}
+              or kube_persistentvolumeclaim_info{namespace="holyarrs-trial",persistentvolumeclaim="holyarrs-trial-config"}
+              or kube_persistentvolumeclaim_info{namespace="holyarrs-trial",persistentvolumeclaim="holyarrs-trial-restore"}
+              or kube_persistentvolumeclaim_info{namespace="vaultwarden",persistentvolumeclaim="vaultwarden-data-pithari"}
+            )
+          for: 1h
+          labels:
+            severity: warning
+            component: volume-backup
+          annotations:
+            summary: "Volume {{ $labels.namespace }}/{{ $labels.persistentvolumeclaim }} has no backup"
+            description: "truenas-iscsi PVC {{ $labels.namespace }}/{{ $labels.persistentvolumeclaim }} has no backup-{{ $labels.persistentvolumeclaim }} CronJob and is not exempt. Add it to 2-k3s/_volume-backup/volumes.yaml (or to exempt with a reason) and run render.py. Runbook: 2-k3s/_volume-backup/README.md."
+        - alert: VolumeBackupSuspended
+          expr: |
+            min_over_time((max by (namespace, cronjob) (kube_cronjob_spec_suspend{cronjob=~"backup-.+", namespace!~"t3code|t3code-work|mcp-hub-work"}))[72h:10m]) == 1
+            and on (namespace, cronjob)
+            (time() - max by (namespace, cronjob) (kube_cronjob_created{cronjob=~"backup-.+", namespace!~"t3code|t3code-work|mcp-hub-work"})) > 72 * 3600
+          for: 10m
+          labels:
+            severity: warning
+            component: volume-backup
+          annotations:
+            summary: "Volume backup {{ $labels.cronjob }} has been suspended for 72 hours"
+            description: "CronJob {{ $labels.namespace }}/{{ $labels.cronjob }} has been suspended for 72 hours, so its volume gets no new backup. Unsuspend it, or restore Argo automation, which returns it to the value in git. Runbook: 2-k3s/_volume-backup/README.md."
+        - alert: StreamystatsDown
+          expr: (max(kube_deployment_status_replicas_available{namespace="servarr",deployment="streamystats"}) or vector(0)) == 0
+          for: 15m
+          labels:
+            severity: warning
+            component: streamystats
+          annotations:
+            summary: "Streamystats is unavailable"
+            description: "Streamystats has no available replica or its Deployment is absent. Check the streamystats Deployment in servarr; a volume backup that was killed may have left it at 0 replicas."
+        - alert: OpenclawMediaDown
+          expr: (max(kube_deployment_status_replicas_available{namespace="discord-media",deployment="openclaw"}) or vector(0)) == 0
+          for: 15m
+          labels:
+            severity: warning
+            component: discord
+          annotations:
+            summary: "The Discord media agent is unavailable"
+            description: "openclaw in discord-media has no available replica or its Deployment is absent. Check the Deployment; a volume backup that was killed may have left it at 0 replicas."
+        - alert: OpenclawWindmillDown
+          expr: (max(kube_deployment_status_replicas_available{namespace="discord-windmill",deployment="openclaw"}) or vector(0)) == 0
+          for: 15m
+          labels:
+            severity: warning
+            component: discord
+          annotations:
+            summary: "The Discord Windmill agent is unavailable"
+            description: "openclaw in discord-windmill has no available replica or its Deployment is absent. Check the Deployment; a volume backup that was killed may have left it at 0 replicas."

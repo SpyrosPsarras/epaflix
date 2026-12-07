@@ -4600,3 +4600,160 @@ tests:
             exp_annotations:
               summary: "HolyArrs is unavailable"
               description: "HolyArrs has no available replica or its Deployment is absent, so seerr.epaflix.com, requests, searches and imports are down. Check the holyarrs Deployment in servarr."
+  - name: Volume backup older than 30 hours is overdue
+    interval: 2m
+    input_series:
+      - series: 'kube_cronjob_status_last_successful_time{namespace="servarr",cronjob="backup-lidarr-config-pithari"}'
+        values: '1000x1000'
+      - series: 'kube_cronjob_created{namespace="servarr",cronjob="backup-lidarr-config-pithari"}'
+        values: '0x1000'
+      - series: 'kube_cronjob_spec_suspend{namespace="servarr",cronjob="backup-lidarr-config-pithari"}'
+        values: '0x1000'
+    alert_rule_test:
+      - eval_time: 29h
+        alertname: VolumeBackupOverdue
+        exp_alerts: []
+      - eval_time: 31h
+        alertname: VolumeBackupOverdue
+        exp_alerts:
+          - exp_labels: {severity: warning, component: volume-backup, namespace: servarr, cronjob: backup-lidarr-config-pithari}
+            exp_annotations:
+              summary: "Volume backup backup-lidarr-config-pithari is overdue"
+              description: "CronJob servarr/backup-lidarr-config-pithari has had no successful run in 30 hours (8 days for backup-maintenance) or never succeeded. Read its latest Job's log. Runbook: 2-k3s/_volume-backup/README.md."
+  - name: Volume backup that never succeeded is overdue only once old enough and unsuspended
+    interval: 2m
+    input_series:
+      - series: 'kube_cronjob_created{namespace="forgejo",cronjob="backup-forgejo-data-pithari"}'
+        values: '0x1000'
+      - series: 'kube_cronjob_spec_suspend{namespace="forgejo",cronjob="backup-forgejo-data-pithari"}'
+        values: '0x1000'
+      - series: 'kube_cronjob_created{namespace="homelable",cronjob="backup-homelable-data-pithari"}'
+        values: '108000x1000'
+      - series: 'kube_cronjob_spec_suspend{namespace="homelable",cronjob="backup-homelable-data-pithari"}'
+        values: '0x1000'
+      - series: 'kube_cronjob_created{namespace="remote-pi",cronjob="backup-cpa-manager-plus-data-pithari"}'
+        values: '0x1000'
+      - series: 'kube_cronjob_spec_suspend{namespace="remote-pi",cronjob="backup-cpa-manager-plus-data-pithari"}'
+        values: '1x870 0x200'
+    alert_rule_test:
+      - eval_time: 31h
+        alertname: VolumeBackupOverdue
+        exp_alerts:
+          - exp_labels: {severity: warning, component: volume-backup, namespace: forgejo, cronjob: backup-forgejo-data-pithari}
+            exp_annotations:
+              summary: "Volume backup backup-forgejo-data-pithari is overdue"
+              description: "CronJob forgejo/backup-forgejo-data-pithari has had no successful run in 30 hours (8 days for backup-maintenance) or never succeeded. Read its latest Job's log. Runbook: 2-k3s/_volume-backup/README.md."
+  - name: Weekly backup maintenance is overdue only after 8 days
+    interval: 2m
+    input_series:
+      - series: 'kube_cronjob_status_last_successful_time{namespace="servarr",cronjob="backup-maintenance"}'
+        values: '1000x6600'
+      - series: 'kube_cronjob_created{namespace="servarr",cronjob="backup-maintenance"}'
+        values: '0x6600'
+      - series: 'kube_cronjob_spec_suspend{namespace="servarr",cronjob="backup-maintenance"}'
+        values: '0x6600'
+    alert_rule_test:
+      - eval_time: 7d
+        alertname: VolumeBackupOverdue
+        exp_alerts: []
+      - eval_time: 9d
+        alertname: VolumeBackupOverdue
+        exp_alerts:
+          - exp_labels: {severity: warning, component: volume-backup, namespace: servarr, cronjob: backup-maintenance}
+            exp_annotations:
+              summary: "Volume backup backup-maintenance is overdue"
+              description: "CronJob servarr/backup-maintenance has had no successful run in 30 hours (8 days for backup-maintenance) or never succeeded. Read its latest Job's log. Runbook: 2-k3s/_volume-backup/README.md."
+  - name: Latest failed volume backup Job alerts once per CronJob and the generic rule stays quiet
+    interval: 1m
+    input_series:
+      - series: 'kube_job_status_start_time{namespace="servarr",job_name="backup-a-1"}'
+        values: '100x30'
+      - series: 'kube_job_failed{namespace="servarr",job_name="backup-a-1"}'
+        values: '1x30'
+      - series: 'kube_job_owner{namespace="servarr",job_name="backup-a-1",owner_kind="CronJob",owner_name="backup-a"}'
+        values: '1x30'
+      - series: 'kube_job_status_start_time{namespace="servarr",job_name="backup-a-2"}'
+        values: '200x30'
+      - series: 'kube_job_failed{namespace="servarr",job_name="backup-a-2"}'
+        values: '0x30'
+      - series: 'kube_job_owner{namespace="servarr",job_name="backup-a-2",owner_kind="CronJob",owner_name="backup-a"}'
+        values: '1x30'
+      - series: 'kube_job_status_start_time{namespace="forgejo",job_name="backup-b-1"}'
+        values: '300x30'
+      - series: 'kube_job_failed{namespace="forgejo",job_name="backup-b-1"}'
+        values: '1x30'
+      - series: 'kube_job_owner{namespace="forgejo",job_name="backup-b-1",owner_kind="CronJob",owner_name="backup-b"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: VolumeBackupFailed
+        exp_alerts:
+          - exp_labels: {severity: warning, component: volume-backup, namespace: forgejo, owner_name: backup-b}
+            exp_annotations:
+              summary: "Volume backup backup-b failed"
+              description: "The latest Job of CronJob forgejo/backup-b failed. Read its log; a stop-mode job logs whether it resumed the app. Runbook: 2-k3s/_volume-backup/README.md."
+      - eval_time: 20m
+        alertname: KubeJobFailedLastRun
+        exp_alerts: []
+  - name: Unbacked truenas-iscsi volume alerts in any non-work namespace
+    interval: 1m
+    input_series:
+      - series: 'kube_persistentvolumeclaim_info{namespace="newapp",persistentvolumeclaim="data",storageclass="truenas-iscsi"}'
+        values: '1x100'
+      - series: 'kube_persistentvolumeclaim_info{namespace="servarr",persistentvolumeclaim="lidarr-config-pithari",storageclass="truenas-iscsi"}'
+        values: '1x100'
+      - series: 'kube_cronjob_info{namespace="servarr",cronjob="backup-lidarr-config-pithari"}'
+        values: '1x100'
+      - series: 'kube_persistentvolumeclaim_info{namespace="immich",persistentvolumeclaim="immich-ml-cache",storageclass="truenas-iscsi"}'
+        values: '1x100'
+      - series: 'kube_persistentvolumeclaim_info{namespace="vaultwarden",persistentvolumeclaim="vaultwarden-data-pithari",storageclass="truenas-iscsi"}'
+        values: '1x100'
+      - series: 'kube_persistentvolumeclaim_info{namespace="t3code-work",persistentvolumeclaim="home",storageclass="truenas-iscsi"}'
+        values: '1x100'
+      - series: 'kube_persistentvolumeclaim_info{namespace="paperless",persistentvolumeclaim="paperless-data",storageclass=""}'
+        values: '1x100'
+    alert_rule_test:
+      - eval_time: 50m
+        alertname: VolumeBackupMissing
+        exp_alerts: []
+      - eval_time: 70m
+        alertname: VolumeBackupMissing
+        exp_alerts:
+          - exp_labels: {severity: warning, component: volume-backup, namespace: newapp, persistentvolumeclaim: data}
+            exp_annotations:
+              summary: "Volume newapp/data has no backup"
+              description: "truenas-iscsi PVC newapp/data has no backup-data CronJob and is not exempt. Add it to 2-k3s/_volume-backup/volumes.yaml (or to exempt with a reason) and run render.py. Runbook: 2-k3s/_volume-backup/README.md."
+  - name: Backup CronJob suspended for 72 hours alerts, even across a scrape gap
+    interval: 2m
+    input_series:
+      - series: 'kube_cronjob_spec_suspend{namespace="servarr",cronjob="backup-lidarr-config-pithari"}'
+        values: '1x1000 _x5 1x1400'
+      - series: 'kube_cronjob_created{namespace="servarr",cronjob="backup-lidarr-config-pithari"}'
+        values: '0x2400'
+    alert_rule_test:
+      - eval_time: 71h
+        alertname: VolumeBackupSuspended
+        exp_alerts: []
+      - eval_time: 73h
+        alertname: VolumeBackupSuspended
+        exp_alerts:
+          - exp_labels: {severity: warning, component: volume-backup, namespace: servarr, cronjob: backup-lidarr-config-pithari}
+            exp_annotations:
+              summary: "Volume backup backup-lidarr-config-pithari has been suspended for 72 hours"
+              description: "CronJob servarr/backup-lidarr-config-pithari has been suspended for 72 hours, so its volume gets no new backup. Unsuspend it, or restore Argo automation, which returns it to the value in git. Runbook: 2-k3s/_volume-backup/README.md."
+  - name: Streamystats unavailable fires after 15 minutes and stays quiet while available
+    interval: 1m
+    input_series:
+      - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="streamystats"}'
+        values: '1x10 0x30'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: StreamystatsDown
+        exp_alerts: []
+      - eval_time: 26m
+        alertname: StreamystatsDown
+        exp_alerts:
+          - exp_labels: {severity: warning, component: streamystats}
+            exp_annotations:
+              summary: "Streamystats is unavailable"
+              description: "Streamystats has no available replica or its Deployment is absent. Check the streamystats Deployment in servarr; a volume backup that was killed may have left it at 0 replicas."

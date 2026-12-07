@@ -10,3 +10,4 @@ metadata:
 files:
   - secrets.enc.yaml
   - github-app.enc.yaml
+  - volume-backup.enc.yaml

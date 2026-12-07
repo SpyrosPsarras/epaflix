@@ -14,7 +14,7 @@ CNPG barman-cloud ObjectStore `postgres-minio-store`, Vaultwarden restic backups
 ## Credentials
 
 Silo reads `/mnt/mpara-tank-lan/silo/silo.env` on TrueNAS, owned by `root:root`, mode `0600`, directory mode `0700`.
-The file is the only copy of the root credentials. The catalog app `minio` they were copied from was removed with the old TrueNAS.
+The same root credentials are also in the vault, in the MinIO admin login that the setup scripts in `2-k3s/25.fytorium` and `2-k3s/_volume-backup` use (checked 2026-12-07). The catalog app `minio` they were copied from was removed with the old TrueNAS.
 
 ```sh
 sudo install -d -m 0700 -o root -g root /mnt/mpara-tank-lan/silo

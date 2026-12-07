@@ -8,3 +8,4 @@ metadata:
         path: ksops
 files:
   - cpamanager/cpamanager-secrets.enc.yaml
+  - cpamanager/volume-backup.enc.yaml

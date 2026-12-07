@@ -9,3 +9,4 @@ metadata:
 files:
   - authentik-app-secrets.enc.yaml
   - authentik-iac-blueprint.enc.yaml
+  - volume-backup.enc.yaml

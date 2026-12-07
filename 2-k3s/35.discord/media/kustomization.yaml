@@ -3,6 +3,7 @@ kind: Kustomization
 namespace: discord-media
 
 resources:
+  - volume-backup.yaml
   - namespace.yaml
   - pvc.yaml
   - deployment.yaml
@@ -18,6 +19,10 @@ configMapGenerator:
       - AGENTS.md
 
 images:
+  - name: restic/restic
+    newTag: 0.20.0@sha256:93999df80d4ac6cb148e82d2ef1fe6a81996f17ff535e772723538211b31555a
+  - name: alpine/kubectl
+    newTag: 1.37.3@sha256:266a17d072fcee990846c7058d5c4857c73c3f6aec1f33a12036aea2b597e0df
   # Built by build-openclaw-discord.yml from images/openclaw-discord; pin the digest it prints.
   - name: ghcr.io/spyrospsarras/openclaw-discord
     digest: sha256:55ccbdd814e8d19175d708e62af8b8569eecd4195808f51cb3a82df45373cfd8
