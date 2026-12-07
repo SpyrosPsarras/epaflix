@@ -122,7 +122,9 @@ def write(home, safety_entry, ssh_path=Path('/scripts/homelab-ssh.md')):
     else:
         settings['skills'].append(str(tstack))
     settings.setdefault('pi-cliproxyapi-provider', {})['gpt56ContextWindow'] = 'canonical'
-    settings.setdefault('retry', {})['maxRetries'] = 8
+    retry = settings.setdefault('retry', {})
+    retry['maxRetries'] = 8
+    retry.setdefault('provider', {}).update(maxRetries=3, maxRetryDelayMs=0)
     settings['httpIdleTimeoutMs'] = HTTP_IDLE_TIMEOUT_MS
     write_json(settings_path, settings)
     base_url = os.environ.get('ANTHROPIC_BASE_URL', '').rstrip('/')
