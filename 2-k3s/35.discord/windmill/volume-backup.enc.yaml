@@ -1,0 +1,27 @@
+apiVersion: v1
+kind: Secret
+metadata:
+    name: volume-backup
+    namespace: discord-windmill
+    labels:
+        app.kubernetes.io/component: volume-backup
+type: Opaque
+stringData:
+    access-key: ENC[AES256_GCM,data:RhvEU3lcEz8aDeWwyVwLuvJK74E=,iv:7abn8o4FkyDuwbwpqAxITspta5V8sG/d5pzUzBLY/Ps=,tag:do29ruW+U+bXp2a3L+eYfQ==,type:str]
+    secret-key: ENC[AES256_GCM,data:48IMJzwq7AiX+1GxJETg60WxkZZrey06m38FA2jlt1dViE9qD0/MJA==,iv:N3OTfy6lmTk6aT7Pv2EZ2qDcAUggwtUciKD5QQw2oME=,tag:DtOMpMlhTOzcf09dbIZlOQ==,type:str]
+    password: ENC[AES256_GCM,data:eLvbAWt2ouZi8nkKaQ1tPBkktX7AUrpZlAlvb4kdJWb0pFsXHd+7Xw==,iv:dicaA4ec38i+KxkIziKfiShg7od4l7PuNZFE9tn5SJg=,tag:9v+gyNz2FpMqhFIIXM1rsg==,type:str]
+sops:
+    age:
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSAvVXhQOUVITzlXUVoySmlT
+            QVFselJtS3dJMkFqd1FEa3NxU05NN3B5OVJnCkMwcFBPVWFISE1KcFROd2h3MnNZ
+            bXM1NW9wMVdHSjgwbE5LUmFuaEF3R3cKLS0tIEJhNEpJWlY5V3ZSL1BBTlRSb3Nm
+            M05CODRncXdTZExlWHg1aTMwM1prRW8K40/+CQVEhnK3nA6FOO3u9IXqScM/eLx6
+            4qCtvQ+7xF2oJzR5NKJ84YSm72yaE8+GHqByAuC2wMmY1tte24PKyw==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1586thf5vkcdf5lcn3zwjpu8ltkwyq8efrhj8lr0vdrrt9k5f3qgsxeg7gx
+    encrypted_regex: ^(data|stringData)$
+    lastmodified: "2026-12-07T08:22:05Z"
+    mac: ENC[AES256_GCM,data:i7CSSCqv1hrn1gDpfbWp2x7ay41fWr1vwmUJuwjBC/7UYzQA5gX9qwfviATI/74lub/MevD97OspwAbdN4u94AxD28ms8Kemc1Ra1iWwlTmmyAUcCHbFqruTWmSzxUaHoF5uIbAQfx8ylNVroLq8Z6Nt23tDmyOhDepCPu8rhDs=,iv:VSlHk0gPJAwhDdinMZxTC+vUXOuAbqwTcSUMgzV3jhc=,tag:RTBfJY2y6+X8JyKNk5Y1Bw==,type:str]
+    version: 3.13.3

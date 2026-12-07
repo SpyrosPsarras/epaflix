@@ -18,6 +18,11 @@ spec:
       selfHeal: true
       prune: true
   ignoreDifferences:
+    - group: apps
+      kind: Deployment
+      name: homelable
+      jsonPointers:
+        - /spec/replicas
     - group: ""
       kind: Service
       jsonPointers:

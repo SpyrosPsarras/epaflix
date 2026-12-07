@@ -113,8 +113,12 @@ for a in app-of-apps authentik discord forgejo home-assistant homelable paperles
 done
 k -n vaultwarden patch cronjob vaultwarden-backup -p '{"spec":{"suspend":true}}'
 for c in paperless-backup paperless-share-lists; do k -n paperless patch cronjob $c -p '{"spec":{"suspend":true}}'; done
-# Wait for every unfinished Job, manual runs included; vaultwarden-backup scales Vaultwarden up on exit.
-unfinished() { a=$(k -n vaultwarden get jobs -o json) && b=$(k -n paperless get jobs -o json) && printf '%s\n%s\n' "$a" "$b" | jq -s '[.[].items[]|select(any(.status.conditions[]?; (.type=="Complete" or .type=="Failed") and .status=="True")|not)]|length'; }
+backup_ns="app-authentik discord-media discord-windmill forgejo home-assistant homelable remote-pi servarr"
+for n in $backup_ns; do
+  for c in $(k -n $n get cronjob -l app.kubernetes.io/component=volume-backup -o name); do k -n $n patch $c -p '{"spec":{"suspend":true}}'; done
+done
+# Wait for every unfinished Job, manual runs included; vaultwarden-backup and stop-mode volume backups scale their app up on exit.
+unfinished() { out=$(for n in vaultwarden paperless $backup_ns; do k -n $n get jobs -o json || exit 1; done) && printf '%s\n' "$out" | jq -s '[.[].items[]|select(any(.status.conditions[]?; (.type=="Complete" or .type=="Failed") and .status=="True")|not)]|length'; }
 until [ "$(unfinished)" = 0 ]; do sleep 10; done    # a failed kubectl or jq prints nothing and keeps waiting
 scale() {
   k -n app-authentik scale deploy authentik-worker --replicas=$1
@@ -142,4 +146,4 @@ for c in paperless-backup paperless-share-lists; do k -n paperless patch cronjob
 k -n argocd patch application app-of-apps --type merge -p '{"spec":{"syncPolicy":{"automated":{"selfHeal":true}}}}'
 ```
 
-`app-of-apps` then restores the sync policy of the other Applications. The consumer list is from 2026-11-23. Recheck it with `k get pvc -A | grep truenas-iscsi` and PVC `paperless/paperless-data`, which is bound to the NFS PV `paperless-data-pithari`.
+`app-of-apps` then restores the sync policy of the other Applications, and their self-heal returns the `backup-*` CronJobs (`2-k3s/_volume-backup/README.md`) to the `suspend` value in git. The consumer list is from 2026-11-23. Recheck it with `k get pvc -A | grep truenas-iscsi` and PVC `paperless/paperless-data`, which is bound to the NFS PV `paperless-data-pithari`.

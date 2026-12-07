@@ -17,3 +17,16 @@ spec:
     automated:
       selfHeal: true
       prune: true
+  ignoreDifferences:
+    - group: apps
+      kind: Deployment
+      name: openclaw
+      namespace: discord-media
+      jsonPointers:
+        - /spec/replicas
+    - group: apps
+      kind: Deployment
+      name: openclaw
+      namespace: discord-windmill
+      jsonPointers:
+        - /spec/replicas

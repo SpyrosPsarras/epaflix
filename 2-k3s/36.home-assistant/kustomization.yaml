@@ -3,6 +3,7 @@ kind: Kustomization
 
 # No top-level namespace: the DatabaseRole, Database and role Secret must land in postgres-system.
 resources:
+  - volume-backup.yaml
   - namespace.yaml
   - database.yaml
   - home-assistant.yaml
@@ -16,6 +17,8 @@ generators:
   - ksops-generator.yaml
 
 images:
+  - name: restic/restic
+    newTag: 0.20.0@sha256:93999df80d4ac6cb148e82d2ef1fe6a81996f17ff535e772723538211b31555a
   - name: ghcr.io/home-assistant/home-assistant
     newTag: 2026.12.0@sha256:c9919da0a62f34530d1c640e15c4ec145e86360e22c30d6c55fb59304824f6b6
   - name: ghcr.io/esphome/esphome

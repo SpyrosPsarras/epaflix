@@ -638,7 +638,7 @@ class ManifestTests(unittest.TestCase):
     def test_secrets_generator(self):
         generator = documents("ksops-generator.yaml")[0]
         self.assertEqual(generator["metadata"]["name"], "home-assistant-secrets")
-        self.assertEqual(generator["files"], ["secrets.enc.yaml"])
+        self.assertEqual(generator["files"], ["secrets.enc.yaml", "volume-backup.enc.yaml"])
         self.assertIn("ksops-generator.yaml", documents("kustomization.yaml")[0]["generators"])
         self.assertNotIn("namespace", documents("kustomization.yaml")[0])
 

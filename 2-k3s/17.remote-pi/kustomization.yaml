@@ -2,6 +2,7 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
 resources:
+  - cpamanager/volume-backup.yaml
   - namespace.yaml
   - cliproxy/database.yaml
   - cliproxy/priorityclass.yaml
@@ -26,6 +27,10 @@ generators:
   - cpamanager/ksops-generator.yaml
 
 images:
+  - name: restic/restic
+    newTag: 0.20.0@sha256:93999df80d4ac6cb148e82d2ef1fe6a81996f17ff535e772723538211b31555a
+  - name: alpine/kubectl
+    newTag: 1.37.3@sha256:266a17d072fcee990846c7058d5c4857c73c3f6aec1f33a12036aea2b597e0df
   - name: docker.io/eceasy/cli-proxy-api
     newTag: v8.1.15@sha256:8646253688f309d310008f5e8f259e1d2920fcbd27e55c9e3de1f5fcc98b9127
   - name: docker.io/seakee/cpa-manager-plus

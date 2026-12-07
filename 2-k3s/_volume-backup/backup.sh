@@ -127,7 +127,7 @@ in_window() {
 write_manifest() {
   cd "$MOUNT"
   stat -c 'entry %F %u %g %a %N' . >"$WORK/manifest.root"
-  find . -xdev -path ./lost+found -prune -o ! -type s ! -type p ! -type b ! -type c -exec stat -c 'entry %F %u %g %a %N' {} + >"$WORK/manifest.entries"
+  find . -mindepth 1 -xdev -path ./lost+found -prune -o ! -type s ! -type p ! -type b ! -type c -exec stat -c 'entry %F %u %g %a %N' {} + >"$WORK/manifest.entries"
   find . -xdev -path ./lost+found -prune -o -type f -exec sha256sum {} + >"$WORK/manifest.sums"
   sort "$WORK/manifest.entries" >"$WORK/manifest.entries.sorted"
   sort -k 2 "$WORK/manifest.sums" >"$WORK/manifest.sums.sorted"

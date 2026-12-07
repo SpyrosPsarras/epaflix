@@ -162,7 +162,7 @@ check test_resume_failure_exits_non_zero sh -c '[ '$rc' != 0 ] && grep -q " tag 
 setup; export MODE=stop; run
 check test_manifest_entries sh -c '
   m="'"$T"'/work/.backup-manifest"
-  grep -q "^entry directory .* '"'"'.'"'"'$" "$m" && grep -q "a.txt" "$m" && grep -q "link'"'"' -> '"'"'a.txt" "$m" &&
+  grep -qE "^entry directory .* '"'"'?\.'"'"'?$" "$m" && [ "$(grep -cE "^entry directory .* '"'"'?\.'"'"'?$" "$m")" = 1 ] && grep -q "a.txt" "$m" && grep -q "link'"'"' -> '"'"'a.txt" "$m" &&
   grep -q "^[0-9a-f]\{64\}  ./a.txt" "$m" && ! grep -q "lost+found" "$m" && ! grep -q fifo "$m"'
 
 setup; export PVCS="vol other"; printf '1\n' >"$FAKE_STATE/check_rc"; rc=0; sh "$HERE/maintenance.sh" >"$T/out" 2>&1 || rc=$?

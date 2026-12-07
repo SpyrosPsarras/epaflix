@@ -2,6 +2,7 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: servarr
 resources:
+  - _shared/backup/volume-backup.yaml
   - namespace.yaml
   - _shared/tls-options.yaml
   - _shared/ingress/public-routes.yaml
@@ -118,6 +119,10 @@ configMapGenerator:
     files:
       - tdarr/media-proxy.py
 images:
+  - name: restic/restic
+    newTag: 0.20.0@sha256:93999df80d4ac6cb148e82d2ef1fe6a81996f17ff535e772723538211b31555a
+  - name: alpine/kubectl
+    newTag: 1.37.3@sha256:266a17d072fcee990846c7058d5c4857c73c3f6aec1f33a12036aea2b597e0df
   # Version tags make release changes typed Renovate updates (#1129).
   # Keep digests alongside tags. Exceptions and registry evidence: docs/servarr-image-pins.md.
   - name: jellyfin/jellyfin
