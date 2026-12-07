@@ -64,11 +64,12 @@
       "automerge": false
     },
     {
-      "description": "windmill-cli for the deploy CronJob must equal the Windmill server tag in 2-k3s/34.windmill/values.yaml (deploy.test.py fails otherwise), so both move in one PR. A server bump runs database migrations: review by hand. Alone, the CLI bump failed every rebase of #2291.",
+      "description": "windmill-cli for the deploy CronJob must equal the Windmill server tag in 2-k3s/34.windmill/values.yaml (deploy.test.py fails otherwise), so both move in one PR. A server bump runs database migrations: review by hand. Alone, the CLI bump failed every rebase of #2291. No release-age wait for this group: the server image has no release timestamp, so it skipped the 3-day wait while the CLI waited, which split them in #2697 (server 1.902.2, CLI 1.897.0).",
       "matchFileNames": ["2-k3s/34.windmill/deploy-cli/**", "2-k3s/34.windmill/values.yaml"],
       "matchPackageNames": ["windmill-cli", "ghcr.io/windmill-labs/windmill"],
       "groupName": "windmill server and cli",
-      "automerge": false
+      "automerge": false,
+      "minimumReleaseAge": null
     },
     {
       "description": "The openclaw-discord image: the OpenClaw base image and its @openclaw/discord and @openclaw/searxng-plugin pins must move together (the plugins declare a peer on the matching openclaw), so one group, reviewed by hand. sync-lock.sh rebuilds the lock with the base image's npm: Renovate left #2290's lock stale, and its own npm 12 step refused registry tarballs (EALLOWREMOTE) on #2560 and committed a broken lock, so Renovate's lock update is skipped and only sync-lock.sh writes it.",
