@@ -1,48 +1,40 @@
 #!/usr/bin/env bash
-# Checks move-local-pv.sh with stubbed kubectl, ssh and sleep. No cluster or node is touched.
+# Checks move-local-pv.sh. kubectl is stubbed; ssh and sudo are pass-through shims, so the
+# real tar, find and manifest commands run on local directories. No cluster or node is touched.
 set -euo pipefail
 dir=$(cd "$(dirname "$0")" && pwd)
-work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
+work=$(mktemp -d); trap 'chmod -R u+rwX "$work"; rm -rf "$work"' EXIT
 fail() { echo "FAIL: $*" >&2; exit 1; }
-
-cat >"$work/manifest.yaml" <<'EOF'
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata: {name: home}
-spec: {accessModes: [ReadWriteOnce], storageClassName: local-path, resources: {requests: {storage: 40Gi}}}
----
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata: {name: vault}
-spec: {accessModes: [ReadWriteOnce], storageClassName: local-path, resources: {requests: {storage: 1Gi}}}
-EOF
 
 mkdir "$work/bin"
 cat >"$work/bin/kubectl" <<'STUB'
 #!/usr/bin/env bash
 echo "kubectl $*" >>"$WORK/calls"
 args="$*"
+claim_of() { sed 's/.*get pvc \([^ ]*\).*/\1/' <<<"$args"; }
 case "$args" in
-"create --dry-run=client -o json -f "*)
-    python3 -c 'import json,sys,yaml' 2>/dev/null && exec python3 -c 'import json,sys,yaml; print(json.dumps({"kind":"List","items":list(yaml.safe_load_all(open(sys.argv[1])))}))' "${@: -1}"
-    printf '{"kind":"List","items":[{"kind":"PersistentVolumeClaim","metadata":{"name":"home"},"spec":{}},{"kind":"PersistentVolumeClaim","metadata":{"name":"vault"},"spec":{}}]}' ;;
+*"get pvc "*" -o json")
+    c=$(claim_of)
+    phase=Bound; [ "${PENDING:-}" = "$c" ] && phase=Pending
+    printf '{"metadata":{"name":"%s","namespace":"apps","uid":"uid-%s","labels":{"app":"web"},"annotations":{"argocd.argoproj.io/sync-options":"Prune=false","pv.kubernetes.io/bind-completed":"yes"},"managedFields":[{"manager":"x"}]},"spec":{"accessModes":["ReadWriteOnce"],"resources":{"requests":{"storage":"1Gi"}},"storageClassName":"local-path","volumeMode":"Filesystem","volumeName":"pv-%s"},"status":{"phase":"%s"}}' "$c" "$c" "$c" "$phase" ;;
+*"get pvc "*"{.spec.volumeName}")
+    c=$(claim_of); if [ -e "$WORK/bound-$c" ]; then printf 'moved-apps-%s' "$c"; else printf 'pv-%s' "$c"; fi ;;
+"get pv "*" -o json")
+    pv=$(awk '{print $3}' <<<"$args"); c=${pv#pv-}; uid=uid-$c; [ "${WRONG_UID:-}" = "$c" ] && uid=other
+    printf '{"metadata":{"name":"%s"},"spec":{"capacity":{"storage":"1Gi"},"local":{"path":"%s/src/%s"},"claimRef":{"namespace":"apps","name":"%s","uid":"%s"},"nodeAffinity":{"required":{"nodeSelectorTerms":[{"matchExpressions":[{"key":"kubernetes.io/hostname","operator":"In","values":["k3s-worker-65"]}]}]}}}}' "$pv" "$WORK" "$pv" "$c" "$uid" ;;
+"patch pv "*) touch "$WORK/retain-$(awk '{print $3}' <<<"$args")" ;;
+"get pv "*"persistentVolumeReclaimPolicy"*)
+    if [ -e "$WORK/retain-$(awk '{print $3}' <<<"$args")" ]; then printf Retain; else printf Delete; fi ;;
+*"-o jsonpath={.spec.replicas}") printf 1 ;;
+*"-o go-template="*) printf 'app=web,' ;;
+*" scale "*) touch "$WORK/scaled" ;;
+*"get pods -l app=web -o name")
+    [ -n "${PODS_FAIL:-}" ] && exit 1
+    [ -e "$WORK/scaled" ] || printf 'pod/web-0' ;;
 "create -f -")
     body=$(cat); n=$(ls "$WORK"/created-* 2>/dev/null | wc -l); echo "$body" >"$WORK/created-$n.json"
     claim=$(python3 -c 'import json,sys; d=json.loads(sys.argv[1]); print(d["metadata"]["name"] if d["kind"]=="PersistentVolumeClaim" else "")' "$body")
-    if [ -n "$claim" ]; then touch "$WORK/bound-$claim"; fi ;;
-*"get pvc "*"{.spec.volumeName} {.spec.resources"*)
-    c=$(sed 's/.*get pvc \([^ ]*\).*/\1/' <<<"$args"); echo "pv-$c 40Gi ReadWriteOnce" ;;
-*"get pvc "*"{.spec.volumeName}")
-    c=$(sed 's/.*get pvc \([^ ]*\).*/\1/' <<<"$args"); [ -e "$WORK/bound-$c" ] && echo "moved-apps-$c" || echo "pv-$c" ;;
-"get pv "*"nodeSelectorTerms"*)
-    pv=$(awk '{print $3}' <<<"$args"); echo "k3s-worker-65 /var/lib/rancher/k3s/storage/${pv}_apps" ;;
-"patch pv "*) touch "$WORK/retain-$(awk '{print $3}' <<<"$args")" ;;
-"get pv "*"persistentVolumeReclaimPolicy"*)
-    [ -e "$WORK/retain-$(awk '{print $3}' <<<"$args")" ] && echo Retain || echo Delete ;;
-*"-o jsonpath={.spec.replicas}") echo 1 ;;
-*"-o go-template="*) echo "app=web," ;;
-*" scale "*) touch "$WORK/scaled" ;;
-*"get pods -l app=web -o name") [ -e "$WORK/scaled" ] || echo pod/web-0 ;;
+    if [ -n "$claim" ]; then [ -n "${CREATE_FAIL:-}" ] && exit 1; touch "$WORK/bound-$claim"; fi ;;
 *) : ;;
 esac
 STUB
@@ -50,23 +42,41 @@ cat >"$work/bin/ssh" <<'STUB'
 #!/usr/bin/env bash
 host=$1; shift
 echo "ssh $host $*" >>"$WORK/calls"
-case "$*" in
-*"ls -A"*) [ "${NONEMPTY:-}" = 1 ] && exit 1; exit 0 ;;
-*"-cf -"*) echo TARDATA ;;
-*"-xpf -"*) cat >/dev/null ;;
-*sha256sum*) if [ "${MISMATCH:-}" = 1 ] && [ "$host" = k3s-worker-63 ]; then echo different; else echo same; fi ;;
-esac
+bash -c "$*"; rc=$?
+if [ -n "${TAMPER:-}" ] && [[ "$*" == *"-xpf -"* ]]; then echo changed >>"$WORK/moved/apps_home/a/f"; fi
+exit $rc
 STUB
+printf '#!/usr/bin/env bash\nexec "$@"\n' >"$work/bin/sudo"
 printf '#!/usr/bin/env bash\n:\n' >"$work/bin/sleep"
+cat >"$work/bin/find" <<'STUB'
+#!/usr/bin/env bash
+/usr/bin/find "$@"; rc=$?
+[ -n "${FIND_FAIL:-}" ] && [[ " $* " == *" -type f "* ]] && exit 1
+exit $rc
+STUB
 chmod +x "$work/bin/"*
 
+seed() {
+    chmod -R u+rwX "$work" 2>/dev/null || true
+    rm -rf "$work/src" "$work/moved"
+    for c in home vault; do
+        mkdir -p "$work/src/pv-$c/a/empty"
+        printf 'data-%s' "$c" >"$work/src/pv-$c/a/f"
+        ln -s a/f "$work/src/pv-$c/link"
+        chmod 640 "$work/src/pv-$c/a/f"
+    done
+}
 run() {
+    seed
     : >"$work/calls"; rm -f "$work"/created-* "$work"/bound-* "$work"/retain-* "$work/scaled"
+    [ -z "${PRE:-}" ] || eval "$PRE"
     rc=0
-    env WORK="$work" PATH="$work/bin:$PATH" "$@" bash "$dir/move-local-pv.sh" --ns "${NS:-apps}" --kind statefulset --name web \
-        --target-node k3s-worker-63 --claims home,vault --manifest "$work/manifest.yaml" >"$work/out" 2>"$work/err" || rc=$?
+    env WORK="$work" PATH="$work/bin:$PATH" MOVE_LOCAL_PV_ROOT="$work/moved" "$@" \
+        bash "$dir/move-local-pv.sh" --ns "${NS:-apps}" --kind statefulset --name web \
+        --target-node k3s-worker-63 --claims home,vault >"$work/out" 2>"$work/err" || rc=$?
 }
 line() { grep -n -- "$1" "$work/calls" | head -1 | cut -d: -f1; }
+untouched() { ! grep -qE 'delete pvc|scale statefulset web --replicas=1' "$work/calls" && [ ! -e "$work/created-1.json" ]; }
 
 for bad in t3code-work mcp-hub-work; do
     NS=$bad run
@@ -74,11 +84,16 @@ for bad in t3code-work mcp-hub-work; do
 done
 
 run
-[ "$rc" = 0 ] || { tail -15 "$work/err"; fail "happy path failed: rc=$rc"; }
+[ "$rc" = 0 ] || { cat "$work/err" >&2; fail "happy path failed: rc=$rc"; }
 grep -qx 'replicas=1' "$work/out" || fail "must print replicas=1"
 [ "$(line 'patch pv pv-home')" -lt "$(line ' scale ')" ] && [ "$(line 'patch pv pv-vault')" -lt "$(line ' scale ')" ] \
     || fail "retain_before_scale: both PVs must be Retain before the scale-down"
 [ "$(grep -c ' scale ' "$work/calls")" = 1 ] || fail "the writer must be scaled once"
+for c in home vault; do
+    diff -r "$work/src/pv-$c" "$work/moved/apps_$c" >/dev/null || fail "copy of $c differs from its source"
+    [ "$(stat -c %a "$work/moved/apps_$c/a/f")" = 640 ] && [ -L "$work/moved/apps_$c/link" ] || fail "copy of $c lost mode or symlink"
+done
+grep -- '-cf -' "$work/calls" | grep -q -- '--sparse' || fail "the source tar needs --sparse"
 ! grep -q 'kubectl apply' "$work/calls" || fail "binds_with_create_not_apply: kubectl apply used"
 python3 - "$work" <<'EOF' || fail "binds_with_create_not_apply: wrong PV or claim"
 import glob, json, sys
@@ -89,22 +104,40 @@ for c in ("home", "vault"):
     pv = pvs[f"moved-apps-{c}"]["spec"]
     assert pv["claimRef"] == {"namespace": "apps", "name": c}, pv
     assert pv["storageClassName"] == "local-path" and pv["persistentVolumeReclaimPolicy"] == "Retain", pv
-    assert pv["local"]["path"] == f"/var/lib/rancher/k3s/moved/apps_{c}", pv
+    assert pv["local"]["path"] == f"{sys.argv[1]}/moved/apps_{c}", pv
+    assert pv["capacity"] == {"storage": "1Gi"} and pv["accessModes"] == ["ReadWriteOnce"], pv
     assert pv["nodeAffinity"]["required"]["nodeSelectorTerms"][0]["matchExpressions"][0]["values"] == ["k3s-worker-63"], pv
-    assert pvcs[c]["spec"]["volumeName"] == f"moved-apps-{c}", pvcs[c]
-    assert pvcs[c]["metadata"]["namespace"] == "apps", pvcs[c]
+    claim = pvcs[c]
+    assert claim["spec"]["volumeName"] == f"moved-apps-{c}", claim
+    assert claim["metadata"]["namespace"] == "apps" and claim["metadata"]["labels"] == {"app": "web"}, claim
+    assert claim["metadata"]["annotations"] == {"argocd.argoproj.io/sync-options": "Prune=false"}, claim
+    assert "managedFields" not in claim["metadata"] and "uid" not in claim["metadata"], claim
 EOF
 grep -q "wait --for=jsonpath={.status.phase}=Bound pvc/home" "$work/calls" || fail "must wait for Bound"
-grep -- '-cf -' "$work/calls" | grep -q -- '--sparse' || fail "sparse_and_locale: source tar needs --sparse"
-[ "$(grep 'sha256sum' "$work/calls" | grep -o 'LC_ALL=C' | wc -l)" = 8 ] || fail "sparse_and_locale: both manifests need LC_ALL=C sort on both nodes"
-[ "$(grep 'sha256sum' "$work/calls" | grep -c 'pipefail')" = 4 ] || fail "sparse_and_locale: remote manifests need pipefail"
 
-run NONEMPTY=1
-[ "$rc" = 1 ] && ! grep -q -- '-cf -' "$work/calls" || fail "nonempty_target_aborts_before_copy: rc=$rc"
+run PENDING=vault
+[ "$rc" = 1 ] && ! grep -q 'patch pv' "$work/calls" || fail "a Pending claim must stop before any change, rc=$rc"
 
-run MISMATCH=1
-[ "$rc" = 1 ] || fail "mismatch_leaves_source_alone: rc=$rc"
-! grep -qE 'delete pvc|create -f -|--replicas=1' "$work/calls" || fail "mismatch_leaves_source_alone: claims or replicas touched"
-grep -q 'patch pv pv-home' "$work/calls" || fail "mismatch_leaves_source_alone: the source must already be Retain"
+run WRONG_UID=home
+[ "$rc" = 1 ] && ! grep -q 'patch pv' "$work/calls" || fail "a PV bound to another claim must stop before any change, rc=$rc"
 
-echo "ok: move-local-pv refuses work namespaces, retains before scaling, stops on mismatch or a used target, binds with create"
+PRE='mkdir -p "$work/moved/apps_home"; touch "$work/moved/apps_home/"$'"'"'\n'"'"'' run
+[ "$rc" = 1 ] && ! grep -q -- '-cf -' "$work/calls" && untouched || fail "nonempty_target_aborts_before_copy: rc=$rc"
+
+PRE='mkdir -p "$work/moved" "$work/elsewhere"; ln -s "$work/elsewhere" "$work/moved/apps_home"' run
+[ "$rc" = 1 ] && ! grep -q -- '-cf -' "$work/calls" || fail "a symlinked target must abort before the copy, rc=$rc"
+
+run TAMPER=1
+[ "$rc" = 1 ] && untouched && grep -q 'patch pv pv-home' "$work/calls" || fail "mismatch_leaves_source_alone: rc=$rc"
+
+run FIND_FAIL=1
+[ "$rc" = 1 ] && untouched || fail "a failing find in the remote manifest must abort, rc=$rc"
+
+run PODS_FAIL=1
+[ "$rc" = 1 ] && ! grep -q -- '-cf -' "$work/calls" || fail "a failing pod listing must not count as stopped, rc=$rc"
+
+run CREATE_FAIL=1
+[ "$rc" = 1 ] && grep -q 'create it from: {' "$work/err" && grep -q '"volumeName": "moved-apps-home"' "$work/err" \
+    || fail "a failed claim create must print the replacement to resume with, rc=$rc"
+
+echo "ok: move-local-pv checks the binding, retains before scaling, copies with modes and links, stops on mismatch, failed find or used target, binds with create"
