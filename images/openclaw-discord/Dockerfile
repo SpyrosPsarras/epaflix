@@ -1,10 +1,10 @@
-FROM ghcr.io/openclaw/openclaw:2026.12.3@sha256:616206e47b0fece695b883035b9720ac990a33e17d8df9f9aa9d0fbeaf82b45c
+FROM ghcr.io/openclaw/openclaw:2026.12.4@sha256:390647b005178da03112c382fcfc93a8fac82b3f08603ba13de32b717bdb4cf9
 
 # Links the GHCR package to this repo, so GITHUB_TOKEN may publish it.
 LABEL org.opencontainers.image.source=https://github.com/SpyrosPsarras/epaflix
 
 # renovate: datasource=github-releases depName=cli/cli
-ARG GH_VERSION=2.106.0
+ARG GH_VERSION=2.106.1
 
 USER root
 
