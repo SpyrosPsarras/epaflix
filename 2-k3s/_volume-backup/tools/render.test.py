@@ -199,6 +199,15 @@ class RenderTest(unittest.TestCase):
                      if i.get("kind") == "Deployment" and "/spec/replicas" in i.get("jsonPointers", [])}
             self.assertEqual(found, pairs, filename)
 
+    def test_alert_lists_match_table(self):
+        import re
+        spec = yaml.safe_load((K3S / "10.observability/alertmanager-config/custom-alerts.yaml").read_text())["spec"]
+        rules = {r["alert"]: r["expr"] for g in spec["groups"] for r in g["rules"] if "alert" in r}
+        exempt = set(re.findall(r'namespace="([^"]+)",persistentvolumeclaim="([^"]+)"', rules["VolumeBackupMissing"]))
+        self.assertEqual(exempt, {(e["namespace"], e["pvc"]) for e in table()["exempt"]})
+        ns = re.search(r'namespace=~"([^"]+)", owner_kind="CronJob", owner_name=~"backup-\.\+"', rules["KubeJobFailedLastRun"])
+        self.assertEqual(set(ns.group(1).split("|")), set(table()["outputs"]))
+
 
 if __name__ == "__main__":
     unittest.main()
