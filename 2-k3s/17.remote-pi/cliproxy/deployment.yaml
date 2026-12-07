@@ -180,6 +180,36 @@ spec:
               memory: "32Mi"
             limits:
               memory: "128Mi"
+        - name: fetch-team-routing
+          image: docker.io/library/alpine:3.21
+          command:
+            - sh
+            - /scripts/fetch-plugin.sh
+          args:
+            - team-routing
+            # renovate: datasource=github-releases depName=Yousha-dev/team-routing
+            - "1.9.2"
+            - 079cfcd9d4767e588eaa053046039284478bc287fb796f2e4cf918fde06386aa
+            - Yousha-dev/team-routing
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+            - name: plugins
+              mountPath: /plugins
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: "10m"
+              memory: "32Mi"
+            limits:
+              memory: "128Mi"
         - name: install-ha-lib
           image: docker.io/library/python:3.13-alpine
           command:
@@ -283,7 +313,7 @@ spec:
             - name: LEASE_NAME
               value: cliproxy-leader
             - name: STATE_DIRS
-              value: kpatdev-quota-router-data,pi-bridge-data
+              value: kpatdev-quota-router-data,pi-bridge-data,team-routing-data
             - name: PG_HOST
               value: postgres-rw.postgres-system.svc.cluster.local
             - name: PG_DATABASE
