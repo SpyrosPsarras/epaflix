@@ -141,7 +141,7 @@ def grants():
 
 
 def require_stopped():
-    if kubectl('-n', 't3code-work', 'get', 'pods', '-l', 'app.kubernetes.io/name=t3code', '-o', 'json')['items']:
+    if kubectl('-n', 't3code-work', 'get', 'pod', 'work-0', '--ignore-not-found', '-o', 'json'):
         raise ProvisionError('Work pod is running: stop it first')
 
 

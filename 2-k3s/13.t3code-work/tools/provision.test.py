@@ -143,7 +143,7 @@ class ProvisionTests(unittest.TestCase):
             responses if responses is not None else [{'login': 'private-account-name'},
                 [{'login': 'private-org-name'}], [self.repo]])))
         self.cluster = self.enterContext(patch.object(provision, 'kubectl', side_effect=(
-            cluster if cluster is not None else [{'items': []}, self.grant, self.grant, None])))
+            cluster if cluster is not None else [None, self.grant, self.grant, None])))
         output, errors = io.StringIO(), io.StringIO()
         with patch.object(provision.sys, 'argv', ['provision.py', 'github', *(['--replace'] if replace else [])]), \
                 contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors), \
@@ -290,13 +290,18 @@ class ProvisionTests(unittest.TestCase):
         self.assertEqual(self.enroll(responses=[user, orgs, private * 2 + private[:2], private[:1], []]), (0, ''))
         self.assertTrue(self.api.call_args_list[3].args[0].endswith('page=2'))
 
+    def test_only_the_backend_pod_counts_as_running(self):
+        with patch.object(provision, 'kubectl', return_value=None) as kubectl:
+            provision.require_stopped()
+        self.assertEqual(kubectl.call_args.args, ('-n', 't3code-work', 'get', 'pod', 'work-0', '--ignore-not-found', '-o', 'json'))
+
     def test_running_pod_missing_secret_and_existing_grant_fail_before_prompt(self):
         incomplete = {'metadata': {'resourceVersion': '5'}, 'data': {}}
         existing = {'metadata': {'resourceVersion': '5'}, 'data': {'github-token': 'Zg=='}}
-        cases = [([{'items': [{}]}], 'Work pod is running: stop it first'),
-                 ([{'items': []}, None], 'Work grants Secret is missing: run provision.py grants first'),
-                 ([{'items': []}, incomplete], 'Work grants Secret is incomplete: provision the model and hub grants first'),
-                 ([{'items': []}, existing], 'Work GitHub grant already exists: rerun with --replace to rotate it')]
+        cases = [([{'metadata': {'name': 'work-0'}}], 'Work pod is running: stop it first'),
+                 ([None, None], 'Work grants Secret is missing: run provision.py grants first'),
+                 ([None, incomplete], 'Work grants Secret is incomplete: provision the model and hub grants first'),
+                 ([None, existing], 'Work GitHub grant already exists: rerun with --replace to rotate it')]
         for cluster, message in cases:
             with self.subTest(message=message):
                 self.assertEqual(self.enroll(cluster=cluster), (1, message))
@@ -331,7 +336,7 @@ class ProvisionTests(unittest.TestCase):
         runtime = {'environment': 'work', 'grantSha256': {'model-token': 'm', 'hub-token': 'h', 'github-token': 'old'}}
         inputs = {'metadata': {'resourceVersion': '7'},
                   'data': {'runtime.json': base64.b64encode(json.dumps(runtime).encode()).decode()}}
-        self.assertEqual(self.enroll(cluster=[{'items': []}, existing, existing, inputs, inputs], replace=True), (0, ''))
+        self.assertEqual(self.enroll(cluster=[None, existing, existing, inputs, inputs], replace=True), (0, ''))
         grants_patch = json.loads(self.cluster.call_args_list[2].kwargs['payload'])
         self.assertEqual(base64.b64decode(grants_patch[1]['value']).decode(), self.token)
         inputs_patch = json.loads(self.cluster.call_args_list[4].kwargs['payload'])
