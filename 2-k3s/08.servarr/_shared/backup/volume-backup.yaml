@@ -95,7 +95,7 @@ metadata:
 spec:
   schedule: 3 2 * * *
   timeZone: Etc/UTC
-  suspend: true
+  suspend: false
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 900
   successfulJobsHistoryLimit: 2
@@ -217,7 +217,7 @@ metadata:
 spec:
   schedule: 6 2 * * *
   timeZone: Etc/UTC
-  suspend: true
+  suspend: false
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 900
   successfulJobsHistoryLimit: 2
@@ -339,7 +339,7 @@ metadata:
 spec:
   schedule: 10 2 * * *
   timeZone: Etc/UTC
-  suspend: true
+  suspend: false
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 900
   successfulJobsHistoryLimit: 2
@@ -461,7 +461,7 @@ metadata:
 spec:
   schedule: 37 3 * * *
   timeZone: Etc/UTC
-  suspend: true
+  suspend: false
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 900
   successfulJobsHistoryLimit: 2
@@ -639,7 +639,7 @@ metadata:
 spec:
   schedule: 20 2 * * *
   timeZone: Etc/UTC
-  suspend: true
+  suspend: false
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 900
   successfulJobsHistoryLimit: 2
@@ -839,7 +839,7 @@ metadata:
 spec:
   schedule: 32 2 * * *
   timeZone: Etc/UTC
-  suspend: true
+  suspend: false
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 900
   successfulJobsHistoryLimit: 2
@@ -1039,7 +1039,7 @@ metadata:
 spec:
   schedule: 44 2 * * *
   timeZone: Etc/UTC
-  suspend: true
+  suspend: false
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 900
   successfulJobsHistoryLimit: 2
@@ -1239,7 +1239,7 @@ metadata:
 spec:
   schedule: 56 2 * * *
   timeZone: Etc/UTC
-  suspend: true
+  suspend: false
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 900
   successfulJobsHistoryLimit: 2
@@ -1439,7 +1439,7 @@ metadata:
 spec:
   schedule: 8 3 * * *
   timeZone: Etc/UTC
-  suspend: true
+  suspend: false
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 900
   successfulJobsHistoryLimit: 2
@@ -1639,7 +1639,7 @@ metadata:
 spec:
   schedule: 20 3 * * *
   timeZone: Etc/UTC
-  suspend: true
+  suspend: false
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 900
   successfulJobsHistoryLimit: 2
@@ -1783,7 +1783,7 @@ metadata:
 spec:
   schedule: 24 3 * * *
   timeZone: Etc/UTC
-  suspend: true
+  suspend: false
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 900
   successfulJobsHistoryLimit: 2
@@ -1898,7 +1898,7 @@ metadata:
 spec:
   schedule: 27 3 * * *
   timeZone: Etc/UTC
-  suspend: true
+  suspend: false
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 900
   successfulJobsHistoryLimit: 2
@@ -2013,7 +2013,7 @@ metadata:
 spec:
   schedule: 30 3 * * *
   timeZone: Etc/UTC
-  suspend: true
+  suspend: false
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 900
   successfulJobsHistoryLimit: 2
@@ -2128,7 +2128,7 @@ metadata:
 spec:
   schedule: 34 3 * * *
   timeZone: Etc/UTC
-  suspend: true
+  suspend: false
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 900
   successfulJobsHistoryLimit: 2
@@ -2243,7 +2243,7 @@ metadata:
 spec:
   schedule: 0 2 * * *
   timeZone: Etc/UTC
-  suspend: true
+  suspend: false
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 900
   successfulJobsHistoryLimit: 2
@@ -2358,7 +2358,7 @@ metadata:
 spec:
   schedule: 0 8 * * 0
   timeZone: Etc/UTC
-  suspend: true
+  suspend: false
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 3600
   successfulJobsHistoryLimit: 2
