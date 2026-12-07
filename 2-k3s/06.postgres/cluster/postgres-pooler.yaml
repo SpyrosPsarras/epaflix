@@ -10,6 +10,12 @@ spec:
 
   instances: 3
   type: rw
+  # The hard hostname spread allows one pod per worker, and there are three general workers, so a surge pod has nowhere to go.
+  deploymentStrategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
 
   pgbouncer:
     poolMode: session
