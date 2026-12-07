@@ -10,6 +10,12 @@ spec:
 
   instances: 3
   type: rw
+  # With three general workers, the hard hostname spread below leaves no node for a fourth (surge) pod.
+  deploymentStrategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
 
   pgbouncer:
     poolMode: session
