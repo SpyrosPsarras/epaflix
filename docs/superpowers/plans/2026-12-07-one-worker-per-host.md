@@ -184,7 +184,7 @@
 - Modify: `.github/workflows/ci.yml` (add the test)
 
 **Interfaces:**
-- Produces: `move-local-pv.sh --ns <ns> --kind <deployment|statefulset> --name <workload> --target-node <node> --claims <c1,c2,...> --manifest <file>`. It runs spec method steps 2-5 for every claim of one workload, then prints `replicas=<n>` for step 6. Steps 1, 6 and 7 stay in the runbook (Task 6). Exit 0 means every claim is Bound to `moved-<ns>-<claim>` on the target. Requires bash, kubectl, ssh aliases and python3 (stdlib).
+- Produces: `move-local-pv.sh --ns <ns> --kind <deployment|statefulset> --name <workload> --target-node <node> --claims <c1,c2,...>`. It runs spec method steps 2-5 for every claim of one workload, then prints `replicas=<n>` for step 6. Steps 1, 6 and 7 stay in the runbook (Task 6). Exit 0 means every claim is Bound to `moved-<ns>-<claim>` on the target. Requires bash, kubectl, ssh aliases and python3 (stdlib).
 
 - [ ] **Step 1: Write the failing test.** Stub `kubectl` and `ssh`; each records its arguments to a call log and answers from fixture files. Cases:
   - `refuses_work_namespaces`: `--ns t3code-work` or `--ns mcp-hub-work` exits 2 before any call.
@@ -197,7 +197,7 @@
 - [ ] **Step 3: Write `move-local-pv.sh`.**
   - Take the source node and path from each PV's `spec.nodeAffinity` and `spec.local.path`.
   - Copy with the spec's tar pipeline, then compare the two `find` manifests from the spec's method step 4.
-  - Build each claim by running `kubectl create --dry-run=client -o json -f <manifest>`, then using python3 to pick the item named `<claim>` and set `spec.volumeName`.
+  - Build each replacement claim from the live Bound claim (binding annotations, uid and managedFields dropped, `spec.volumeName` set), after checking that the source PV's `claimRef` names the claim and its UID. Build all of them before any claim is deleted. A Git manifest is not used: `t3code-tailscale` comes from a shared component.
   - Run with `set -euo pipefail` throughout.
 - [ ] **Step 4: Run the test and see it pass.**
 - [ ] **Step 5: Add it to `ci.yml`, commit, open PR E, merge when green.**
@@ -228,8 +228,8 @@
   4. Then PR G. Render it with `kubectl kustomize --enable-helm 2-k3s/10.observability`, check that the Loki StatefulSet shows both the `podAntiAffinity` term and `NotIn k3s-worker-62`, and merge.
 - [ ] **Step 3: Spec phase 3 step 4, owner window.**
   1. Method step 1 for both t3code apps, with the read-backs, and Renovate paused.
-  2. `move-local-pv.sh --ns t3code-homelab --kind statefulset --name t3code-homelab --target-node k3s-worker-63 --claims t3code-home,t3code-vault,t3code-tailscale --manifest 2-k3s/13.t3code-homelab/storage.yaml`.
-  3. The same for the legacy home, with the `2-k3s/13.t3code/one/storage.yaml` claim.
+  2. `move-local-pv.sh --ns t3code-homelab --kind statefulset --name homelab --target-node k3s-worker-63 --claims t3code-home,t3code-vault,t3code-tailscale`.
+  3. The same for the legacy home: `--ns t3code --kind statefulset --name t3code --claims home-spyros`.
   4. Merge PR F, sync each child, and restore in the order the spec gives.
   5. Method step 7 for the four old PVs, with the owner's yes.
   6. Worker-62 rule check.
