@@ -139,18 +139,19 @@ for c in "${claims[@]}"; do
    {"key": "kubernetes.io/hostname", "operator": "In", "values": ["$target"]}]}]}}}}
 EOF
     saved=$state/$c.json
+    resume="kubectl create -f $(printf %q "$saved")"
     printf '%s\n' "${newclaim[$c]}" >"$saved"
     printf '{"kind":"DeleteOptions","apiVersion":"v1","preconditions":{"uid":"%s"}}' "${uid[$c]}" >"$state/$c.delete.json"
     kubectl delete --raw "/api/v1/namespaces/$ns/persistentvolumeclaims/$c" -f "$state/$c.delete.json" >/dev/null ||
-        die "cannot delete claim $c (uid ${uid[$c]}); if it is gone, create the replacement with: kubectl create -f $saved"
+        die "cannot delete claim $c (uid ${uid[$c]}); if it is gone, create the replacement with: $resume"
     gone=""
     for _ in $(seq 24); do
-        if left=$(kubectl -n "$ns" get pvc "$c" --ignore-not-found -o name) && [ -z "$left" ]; then gone=1; break; fi
+        if left=$(kubectl -n "$ns" get pvc "$c" --ignore-not-found --request-timeout=10s -o name) && [ -z "$left" ]; then gone=1; break; fi
         sleep 5
     done
-    [ -n "$gone" ] || die "claim $c is not gone after 2 minutes; once it is, create the replacement with: kubectl create -f $saved"
+    [ -n "$gone" ] || die "claim $c is not gone after 2 minutes; once it is, create the replacement with: $resume"
     kubectl create -f "$saved" >/dev/null ||
-        die "claim $c is deleted but its replacement was not created; create it with: kubectl create -f $saved"
+        die "claim $c is deleted but its replacement was not created; create it with: $resume"
     kubectl -n "$ns" wait --for=jsonpath='{.status.phase}'=Bound "pvc/$c" --timeout=120s >/dev/null || die "claim $c did not bind"
     bound=$(kubectl -n "$ns" get pvc "$c" -o jsonpath='{.spec.volumeName}') || die "cannot read claim $c"
     [ "$bound" = "$new" ] || die "$c is bound to '$bound', not $new"

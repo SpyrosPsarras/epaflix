@@ -27,7 +27,7 @@ case "$args" in
     want=uid-$c; [ "${RECREATED:-}" = "$c" ] && want=uid-new
     grep -q "\"uid\":\"$want\"" "$f" || { echo "Conflict: uid precondition" >&2; exit 1; }
     touch "$WORK/deleted-$c" ;;
-*"get pvc "*"--ignore-not-found -o name")
+*"get pvc "*"--ignore-not-found --request-timeout=10s -o name")
     c=$(claim_of); [ -e "$WORK/deleted-$c" ] || printf 'persistentvolumeclaim/%s' "$c" ;;
 "patch pv "*) touch "$WORK/retain-$(awk '{print $3}' <<<"$args")" ;;
 "get pv "*"persistentVolumeReclaimPolicy"*)
@@ -112,7 +112,8 @@ for c in ("home", "vault"):
     assert pv["claimRef"] == {"namespace": "apps", "name": c}, pv
     assert pv["storageClassName"] == "local-path" and pv["persistentVolumeReclaimPolicy"] == "Retain", pv
     assert pv["local"]["path"] == f"{sys.argv[1]}/moved/apps_{c}", pv
-    assert pv["capacity"] == {"storage": "1Gi"}  # the claim's request, not the 2Gi source PV and pv["accessModes"] == ["ReadWriteOnce"], pv
+    assert pv["capacity"] == {"storage": "1Gi"}, pv  # the claim's request, not the 2Gi source PV
+    assert pv["accessModes"] == ["ReadWriteOnce"], pv
     assert pv["nodeAffinity"]["required"]["nodeSelectorTerms"][0]["matchExpressions"][0]["values"] == ["k3s-worker-63"], pv
     claim = pvcs[c]
     assert claim["spec"]["volumeName"] == f"moved-apps-{c}", claim
