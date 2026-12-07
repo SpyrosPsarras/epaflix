@@ -80,6 +80,13 @@ class DeployTests(unittest.TestCase):
         server = yaml.safe_load((HERE / "values.yaml").read_text())["windmill"]["tag"].split("@")[0]
         self.assertEqual(cli, server)
 
+    def test_renovate_moves_server_and_cli_without_age_wait(self):
+        config = json.loads((HERE.parents[1] / ".github/renovate.json").read_text())
+        [rule] = [r for r in config["packageRules"] if r.get("groupName") == "windmill server and cli"]
+        self.assertIn("minimumReleaseAge", rule)
+        self.assertIsNone(rule["minimumReleaseAge"])
+        self.assertIs(rule["automerge"], False)
+
     def test_deploy_network_policy(self):
         policy = resource("network-policy.yaml", "NetworkPolicy", "windmill-deploy")["spec"]
         workers = resource("network-policy.yaml", "NetworkPolicy", "windmill-workers")["spec"]
