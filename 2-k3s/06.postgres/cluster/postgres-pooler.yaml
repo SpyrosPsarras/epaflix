@@ -10,7 +10,7 @@ spec:
 
   instances: 3
   type: rw
-  # The hard hostname spread allows one pod per worker, and there are three general workers, so a surge pod has nowhere to go.
+  # With three general workers, the hard hostname spread below leaves no node for a fourth (surge) pod.
   deploymentStrategy:
     type: RollingUpdate
     rollingUpdate:

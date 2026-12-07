@@ -19,11 +19,17 @@ WANT="nfs4 $SRC"
 
 log() { logger -t k3s-media-guard "$*"; echo "k3s-media-guard: $*" >&2; }
 
-# "fstype source" of the top mount on MNT, empty if none. Field 5 is the mount point;
-# fstype and source follow the "-" separator. The last matching line is the top mount.
+# "fstype source" of the top mount on MNT, empty if none. Fields 1 and 2 are the mount
+# and parent IDs, field 5 the mount point; fstype and source follow the "-" separator.
+# Row order is not stacking order, so the top mount is the one at MNT that is no other
+# MNT mount's parent.
 # shortcut: no octal unescaping, fine while MNT and SRC have no spaces.
 top_mount() {
-    awk -v m="$MNT" '$5 == m { for (i = 7; i < NF; i++) if ($i == "-") { t = $(i + 1); s = $(i + 2) } } END { if (t != "") print t, s }' "$MOUNTINFO"
+    awk -v m="$MNT" '$5 == m {
+        for (i = 7; i < NF; i++) if ($i == "-") desc[$1] = $(i + 1) " " $(i + 2)
+        parent[$2] = 1
+    }
+    END { for (id in desc) if (!(id in parent)) print desc[id] }' "$MOUNTINFO"
 }
 
 current=$(top_mount)

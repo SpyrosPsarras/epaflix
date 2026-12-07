@@ -27,6 +27,7 @@ echo "logger $*" >>"$WORK/calls"
 STUB
 cat >"$work/bin/timeout" <<'STUB'
 #!/usr/bin/env bash
+echo "timeout $*" >>"$WORK/calls"
 while [ $# -gt 0 ] && { [[ $1 == -* ]] || [[ $1 =~ ^[0-9]+$ ]]; }; do shift; done
 exec "$@"
 STUB
@@ -53,6 +54,7 @@ guard none "$export_line"
 guard ok ""
 [ "$rc" = 0 ] && [ "$(mounts)" = 1 ] || fail "guard_mounts_when_absent: rc=$rc mounts=$(mounts)"
 grep -qx 'mount /mnt/k3s-media' "$work/calls" || fail "guard_mounts_when_absent: must mount /mnt/k3s-media"
+grep -qx 'timeout -k 5 60 mount /mnt/k3s-media' "$work/calls" || fail "guard_mounts_when_absent: the mount must run under timeout -k 5 60"
 
 guard fail ""
 [ "$rc" = 1 ] || fail "guard_fails_when_mount_fails: rc=$rc"
@@ -69,8 +71,12 @@ guard ok "$other_line"
 guard ok "$sub_line"
 [ "$rc" = 0 ] && [ "$(mounts)" = 1 ] || fail "guard_ignores_submounts: rc=$rc mounts=$(mounts)"
 
-guard none "$export_line" "$ext4_line"
-[ "$rc" = 1 ] || fail "the top mount decides: an ext4 mount over the export must fail, rc=$rc"
+stacked_ext4='40 36 8:1 / /mnt/k3s-media rw,relatime shared:3 - ext4 /dev/sda1 rw'
+guard none "$stacked_ext4" "$export_line"
+[ "$rc" = 1 ] || fail "the top mount decides: ext4 stacked over the export (listed first) must fail, rc=$rc"
+stacked_export='41 40 0:50 / /mnt/k3s-media rw,relatime shared:4 - nfs4 192.168.10.200:/mnt/mpara-tank-lan/media rw'
+guard none "$stacked_export" "$stacked_ext4"
+[ "$rc" = 0 ] || fail "the top mount decides: the export stacked over ext4 must pass, rc=$rc"
 
 # apply.sh
 cat >"$work/bin/ssh" <<'STUB'
@@ -88,7 +94,7 @@ apply 2>/dev/null && fail "apply.sh must refuse to run without nodes" || true
 apply k3s-a k3s-b || fail "apply.sh failed on healthy nodes: $(cat "$work/out")"
 for n in k3s-a k3s-b; do
     grep -qx "$n: ok" "$work/out" || fail "apply.sh must report $n: ok"
-    grep -qF "$(head -1 "$dir/k3s-media-guard.sh")" "$work/$n.in" || fail "$n did not receive the guard"
+    grep -qF 'top_mount()' "$work/$n.in" || fail "$n did not receive the guard"
     grep -qF 'ExecStartPre=/usr/local/sbin/k3s-media-guard' "$work/$n.in" || fail "$n did not receive the drop-in"
 done
 grep -q 'install -m 0755 /dev/stdin /usr/local/sbin/k3s-media-guard' "$work/calls" || fail "apply.sh must install the guard to /usr/local/sbin"
