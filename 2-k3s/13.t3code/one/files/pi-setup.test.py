@@ -154,13 +154,14 @@ class SetupTests(unittest.TestCase):
         (self.agent / 'settings.json').write_text(json.dumps({
             'theme': 'light', 'packages': ['/tools/node_modules/@gotgenes/pi-permission-system'], 'skills': ['stale'],
             'pi-cliproxyapi-provider': {'userKey': True, 'gpt56ContextWindow': 'stale'},
-            'retry': {'baseDelayMs': 1000, 'maxRetries': 3}}))
+            'retry': {'baseDelayMs': 1000, 'maxRetries': 3, 'provider': {'timeoutMs': 5000, 'maxRetries': 0}}}))
         self.write()
         settings = json.loads((self.agent / 'settings.json').read_text())
         self.assertEqual(settings['theme'], 'light')
         self.assertEqual(settings['skills'], ['!**/.agents/skills/ponytail/**', str(self.home / 'tstack/skills')])
         self.assertEqual(settings['pi-cliproxyapi-provider'], {'userKey': True, 'gpt56ContextWindow': 'canonical'})
-        self.assertEqual(settings['retry'], {'baseDelayMs': 1000, 'maxRetries': 8})
+        self.assertEqual(settings['retry'], {'baseDelayMs': 1000, 'maxRetries': 8, 'provider': {
+            'timeoutMs': 5000, 'maxRetries': 3, 'maxRetryDelayMs': 0}})
         self.assertEqual(settings['httpIdleTimeoutMs'], 600000)
         self.assertEqual(settings['packages'], [
             '/tools/node_modules/pi-cliproxyapi-provider',
