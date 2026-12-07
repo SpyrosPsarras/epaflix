@@ -161,7 +161,7 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(settings['skills'], ['!**/.agents/skills/ponytail/**', str(self.home / 'tstack/skills')])
         self.assertEqual(settings['pi-cliproxyapi-provider'], {'userKey': True, 'gpt56ContextWindow': 'canonical'})
         self.assertEqual(settings['retry'], {'baseDelayMs': 1000, 'maxRetries': 8, 'provider': {
-            'timeoutMs': 5000, 'maxRetries': 3, 'maxRetryDelayMs': 0}})
+            'timeoutMs': 5000, 'maxRetries': 100, 'maxRetryDelayMs': 0}})
         self.assertEqual(settings['httpIdleTimeoutMs'], 600000)
         self.assertEqual(settings['packages'], [
             '/tools/node_modules/pi-cliproxyapi-provider',

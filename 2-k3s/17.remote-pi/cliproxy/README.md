@@ -24,6 +24,47 @@ The plugin's credentials store `github_access_token`, which the built-in executo
 does not read, so Copilot requests fail after the bump until the accounts are
 signed in again through the built-in provider.
 
+## Team Routing
+
+The `team-routing` scheduler plugin answers 429 with `Retry-After` instead of
+sending a request when its cached quota reading shows the account's plan quota
+spent. For Claude it also stops an account after Anthropic marks a reply as paid
+extra usage, until a new 5-hour window starts. Pi waits and retries
+(`retry.provider` in `2-k3s/13.t3code/one/files/pi-setup.py`).
+
+In best-effort mode this cuts extra usage but does not stop all of it. Requests
+sent at the same moment, or before the next quota reading (every 5 minutes), can
+still be billed. Codex has no paid-reply block, only the quota reading.
+
+Panel settings, with kpatdev-quota-router switched off because both plugins pick
+accounts:
+
+```yaml
+plugins:
+  configs:
+    kpatdev-quota-router:
+      enabled: false
+    team-routing:
+      enabled: true
+      state_dir: /CLIProxyAPI/plugins/team-routing-data
+```
+
+Its policy lives in `team-routing.json` in that folder. Set it in the plugin's
+dashboard (PLUGINS > Team Routing):
+
+- Turn off `require_extra_usage_disabled`. The default blocks every account whose
+  organization has extra usage switched on.
+- Keep `record_routing_events` off. Its journals grow to 8 MiB each, and the `ha`
+  sidecar copies changed files to Postgres every 5 seconds.
+
+A pod whose download failed starts without the plugin, and extra usage is billed
+again. After a rollout, check that the active pod loaded it:
+
+```sh
+kubectl -n remote-pi logs -l app.kubernetes.io/name=cliproxy,cliproxy-role=active \
+  -c cliproxy --tail=-1 | grep 'plugin registered plugin_id=team-routing'
+```
+
 ## Failover
 
 Two pods run on different nodes, and on different Proxmox hosts
@@ -38,9 +79,9 @@ only at startup (upstream issues #2054 and #7803), so they never run together.
   lease unchanged for 20 seconds, then removes the active label from the old pod.
 - Service `cliproxy` selects `cliproxy-role=active`. The lease holder adds that
   label once port 8317 answers.
-- Plugin state in `plugins/kpatdev-quota-router-data` and `plugins/pi-bridge-data`
-  is copied to table `cliproxy_plugin_state` in the `cliproxy` database every
-  5 seconds and on shutdown. The new holder restores it before CLIProxyAPI starts.
+- Plugin state in `plugins/kpatdev-quota-router-data`, `plugins/pi-bridge-data`
+  and `plugins/team-routing-data` is copied to table `cliproxy_plugin_state` in
+  the `cliproxy` database every 5 seconds and on shutdown. The new holder restores it before CLIProxyAPI starts.
 - Measured in a scratch namespace on 2026-12-04: deleting the active pod left the
   Service without a backend for about 7 seconds. Cutting the active pod off the
   network took about 25 seconds and lost the last 4 seconds of token counts.
