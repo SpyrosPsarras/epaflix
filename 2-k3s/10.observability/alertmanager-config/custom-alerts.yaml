@@ -2072,18 +2072,18 @@ spec:
             description: "Streamystats has no available replica or its Deployment is absent. Check the streamystats Deployment in servarr; a volume backup that was killed may have left it at 0 replicas."
         - alert: OpenclawMediaDown
           expr: (max(kube_deployment_status_replicas_available{namespace="discord-media",deployment="openclaw"}) or vector(0)) == 0
-          for: 15m
+          for: 20m
           labels:
-            severity: warning
+            severity: critical
             component: discord
           annotations:
             summary: "The Discord media agent is unavailable"
             description: "openclaw in discord-media has no available replica or its Deployment is absent. Check the Deployment; a volume backup that was killed may have left it at 0 replicas."
         - alert: OpenclawWindmillDown
           expr: (max(kube_deployment_status_replicas_available{namespace="discord-windmill",deployment="openclaw"}) or vector(0)) == 0
-          for: 15m
+          for: 20m
           labels:
-            severity: warning
+            severity: critical
             component: discord
           annotations:
             summary: "The Discord Windmill agent is unavailable"

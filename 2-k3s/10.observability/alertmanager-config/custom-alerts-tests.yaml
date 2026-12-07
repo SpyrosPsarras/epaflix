@@ -4757,3 +4757,25 @@ tests:
             exp_annotations:
               summary: "Streamystats is unavailable"
               description: "Streamystats has no available replica or its Deployment is absent. Check the streamystats Deployment in servarr; a volume backup that was killed may have left it at 0 replicas."
+
+  - name: A down Discord agent pages after 20 minutes
+    interval: 1m
+    input_series:
+      - series: 'kube_deployment_status_replicas_available{namespace="discord-media",deployment="openclaw"}'
+        values: '0x25'
+      - series: 'kube_deployment_status_replicas_available{namespace="discord-windmill",deployment="openclaw"}'
+        values: '1x25'
+    alert_rule_test:
+      - eval_time: 19m
+        alertname: OpenclawMediaDown
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: OpenclawMediaDown
+        exp_alerts:
+          - exp_labels: {severity: critical, component: discord}
+            exp_annotations:
+              summary: "The Discord media agent is unavailable"
+              description: "openclaw in discord-media has no available replica or its Deployment is absent. Check the Deployment; a volume backup that was killed may have left it at 0 replicas."
+      - eval_time: 20m
+        alertname: OpenclawWindmillDown
+        exp_alerts: []
