@@ -12,7 +12,7 @@ resources:
 
 images:
   - name: searxng/searxng
-    newTag: 2026.12.4-e734a72f5
+    newTag: 2026.12.6-fb4f59582
   - name: bash
     newTag: 5.2-alpine3.19
   - name: qmcgaw/gluetun
