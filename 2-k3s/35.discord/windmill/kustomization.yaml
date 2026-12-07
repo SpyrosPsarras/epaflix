@@ -25,4 +25,4 @@ configMapGenerator:
 images:
   # Built by build-openclaw-discord.yml from images/openclaw-discord; pin the digest it prints.
   - name: ghcr.io/spyrospsarras/openclaw-discord
-    digest: sha256:60f772802f4d2d4e49dabad96ba9aa4bda0e07197121ee3a2f29fd71d92fa76e
+    digest: sha256:55ccbdd814e8d19175d708e62af8b8569eecd4195808f51cb3a82df45373cfd8
