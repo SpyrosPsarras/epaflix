@@ -147,3 +147,5 @@ k -n argocd patch application app-of-apps --type merge -p '{"spec":{"syncPolicy"
 ```
 
 `app-of-apps` then restores the sync policy of the other Applications, and their self-heal returns the `backup-*` CronJobs (`2-k3s/_volume-backup/README.md`) to the `suspend` value in git. The consumer list is from 2026-11-23. Recheck it with `k get pvc -A | grep truenas-iscsi` and PVC `paperless/paperless-data`, which is bound to the NFS PV `paperless-data-pithari`.
+
+TrueNAS replicates `pithari/immich` to `mpara-tank-lan/replicas/immich` (raw, still encrypted) after snapshot task `pithari`, and `mpara-tank-lan/minio` to `pithari/replicas/minio` after snapshot task `mpara-tank-lan`. Both snapshot tasks exclude the `replicas` datasets. `0-truenas/scripts/offsite-check.sh` runs hourly as root and posts to Discord when a replica's newest snapshot or the last Google Drive sync of MinIO is older than 30 hours.
