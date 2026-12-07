@@ -103,5 +103,9 @@ for phase in post-start pre-stop; do
     [ "$rc" = 0 ] && [ ! -s "$work/calls" ] || fail "other_phases_noop: $phase rc=$rc calls=$(cat "$work/calls")"
 done
 
+state
+hook pre-start WTL_WAIT=0
+[ "$rc" = 1 ] && [ "$(count '--login')" = 1 ] || fail "a login without the VG at the deadline must stop after one attempt, rc=$rc logins=$(count '--login')"
+
 grep -rq -- '--logoutall' "$dir/wait-truenas-lun.sh" && fail "the hook must never use --logoutall"
 echo "ok: wait-truenas-lun logs in, waits for the VG, cleans up on timeout, logs out only with no active LV"

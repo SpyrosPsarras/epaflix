@@ -38,25 +38,20 @@ login() { timeout -k 5 150 iscsiadm -m node -T "$TARGET_IQN" -p "$PORTAL" --logi
 vg_present() { timeout -k 5 30 vgs --noheadings -o vg_name "$VG" >/dev/null 2>&1; }
 
 # 0 = a session to the target exists, 1 = none, 2 = unknown (iscsiadm failed).
+# Session lines look like "tcp: [1] 192.168.10.200:3260,1 <iqn> (non-flash)".
 session() {
     local out rc=0
     out=$(timeout -k 5 30 iscsiadm -m session 2>/dev/null) || rc=$?
     [ "$rc" = 0 ] || [ "$rc" = 21 ] || return 2
-    rc=0
-    awk -v t="$TARGET_IQN" '$4 == t { f = 1 } END { exit !f }' <<<"$out" || rc=$?
-    case $rc in 0 | 1) return "$rc" ;; *) return 2 ;; esac
+    [[ " ${out//$'\n'/ } " == *" $TARGET_IQN "* ]]
 }
 
 # 0 = no device-mapper device of VG is mapped, 1 = some are or the check failed.
 # dm names double each "-" of the VG and LV names: truenas-w62/root -> truenas--w62-root.
 vg_unmapped() {
-    local names prefix
+    local names
     names=$(timeout -k 5 30 dmsetup info -c --noheadings -o name 2>/dev/null) || return 1
-    prefix="${VG//-/--}-"
-    while IFS= read -r name; do
-        [[ $name == "$prefix"* ]] && return 1
-    done <<<"$names"
-    return 0
+    [[ $'\n'$names != *$'\n'"${VG//-/--}-"* ]]
 }
 
 # Deactivate the VG, then log out only when nothing of it is mapped. 0 = no session left.
@@ -105,7 +100,13 @@ pre-start)
             rc=0
             login >/dev/null 2>&1 || rc=$?
             case $rc in
-            0) continue ;; # check the VG once before the deadline can end the wait
+            0)
+                node -R >/dev/null 2>&1
+                if vg_present; then
+                    log "$VG present"
+                    exit 0
+                fi
+                ;;
             124 | 137) log "login to $TARGET_IQN timed out, its state is uncertain" ;;
             *) log "login to $TARGET_IQN failed, retrying" ;;
             esac
