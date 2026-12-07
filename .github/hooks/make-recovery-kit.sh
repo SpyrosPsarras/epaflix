@@ -6,9 +6,9 @@
 set +x
 set -euo pipefail
 
-for var in KIT_BACKUP_ITEM KIT_DRIVE_ITEM KIT_SILO_ITEM KIT_OAUTH_ITEM; do
+for var in KIT_BACKUP_ITEM KIT_DRIVE_ITEM KIT_SILO_ITEM; do
   if [ -z "${!var:-}" ]; then
-    echo "Set $var to the vault item name (backup login, Drive sync encryption, Silo root login, Google OAuth client)." >&2
+    echo "Set $var to the vault item name (backup login, Drive sync encryption, Silo root login; KIT_OAUTH_ITEM for a Google OAuth client is optional)." >&2
     exit 2
   fi
 done
@@ -46,19 +46,20 @@ def field(i, name):
         sys.exit(f"missing field {name}")
     return values[0]
 
-backup, drive, silo, oauth = (item(v) for v in ("KIT_BACKUP_ITEM", "KIT_DRIVE_ITEM", "KIT_SILO_ITEM", "KIT_OAUTH_ITEM"))
+backup, drive, silo = (item(v) for v in ("KIT_BACKUP_ITEM", "KIT_DRIVE_ITEM", "KIT_SILO_ITEM"))
 kit = {
     "restic_password": field(backup, "restic-password"),
     "minio_access_key": backup["login"]["username"],
     "minio_secret_key": backup["login"]["password"],
     "drive_sync_password": drive["login"]["password"],
     "drive_sync_salt": field(drive, "salt"),
-    "drive_client_id": oauth["login"]["username"],
-    "drive_client_secret": oauth["login"]["password"],
     "silo_root_user": silo["login"]["username"],
     "silo_root_password": silo["login"]["password"],
     "sops_age_key": open(os.path.expanduser(os.environ["KEY_FILE"])).read(),
 }
+if os.environ.get("KIT_OAUTH_ITEM"):
+    oauth = item("KIT_OAUTH_ITEM")
+    kit["drive_client_id"], kit["drive_client_secret"] = oauth["login"]["username"], oauth["login"]["password"]
 if not all(kit.values()):
     sys.exit("an item is missing a value")
 text = yaml.safe_dump(kit, sort_keys=True)
