@@ -43,7 +43,7 @@ def kubectl(*args, payload=None):
     if result.returncode:
         diagnostic = result.stderr.decode(errors='replace').lower()
         if any(text in diagnostic for text in ('test failed', 'test operation', 'conflict', 'object has been modified')):
-            message = 'Cluster state changed: rerun the command; no existing grant was overwritten'
+            message = 'Cluster state changed: that request wrote nothing; rerun the command'
         elif 'forbidden' in diagnostic:
             message = 'Cluster access denied: check permissions for kubectl context epaflix'
         elif 'unauthorized' in diagnostic or 'must be logged in' in diagnostic:
@@ -217,7 +217,7 @@ def require_private_organization(token):
 def gh_login():
     with tempfile.TemporaryDirectory() as config:
         env = {name: value for name, value in os.environ.items() if name not in (
-            'GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN', 'GH_HOST')}
+            'GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN', 'GH_HOST', 'GH_DEBUG', 'DEBUG')}
         env['GH_CONFIG_DIR'] = config
         try:
             subprocess.run(['gh', 'auth', 'login', '--hostname', 'github.com', '--git-protocol', 'https', '--web',
@@ -250,19 +250,24 @@ def github(replace=False):
     if not isinstance(user, dict) or not isinstance(user.get('login'), str) or not user['login']:
         raise ProvisionError('GitHub did not return a user for this token')
     require_private_organization(token)
+    inputs_secret = kubectl('-n', RUNTIME_GRANTS[0], 'get', 'secret', 't3-runtime-inputs', '--ignore-not-found', '-o', 'json')
+    if inputs_secret is not None:
+        runtime = json.loads(base64.b64decode(inputs_secret['data']['runtime.json'], validate=True))
+        runtime['grantSha256']['github-token'] = digest(token)
     operations = [{'op': 'test', 'path': '/metadata/resourceVersion', 'value': obj['metadata']['resourceVersion']},
                   {'op': 'add', 'path': '/data/github-token', 'value': base64.b64encode(token).decode()}]
     kubectl('-n', RUNTIME_GRANTS[0], 'patch', 'secret', RUNTIME_GRANTS[1], '--type=json', '--patch-file=/dev/stdin', '-o', 'json',
             payload=json.dumps(operations).encode())
-    inputs_secret = kubectl('-n', RUNTIME_GRANTS[0], 'get', 'secret', 't3-runtime-inputs', '--ignore-not-found', '-o', 'json')
     if inputs_secret is None:
         return
-    runtime = json.loads(base64.b64decode(inputs_secret['data']['runtime.json'], validate=True))
-    runtime['grantSha256']['github-token'] = digest(token)
     operations = [{'op': 'test', 'path': '/metadata/resourceVersion', 'value': inputs_secret['metadata']['resourceVersion']},
                   {'op': 'replace', 'path': '/data/runtime.json', 'value': base64.b64encode(json.dumps(runtime).encode()).decode()}]
-    kubectl('-n', RUNTIME_GRANTS[0], 'patch', 'secret', 't3-runtime-inputs', '--type=json', '--patch-file=/dev/stdin', '-o', 'json',
-            payload=json.dumps(operations).encode())
+    try:
+        kubectl('-n', RUNTIME_GRANTS[0], 'patch', 'secret', 't3-runtime-inputs', '--type=json', '--patch-file=/dev/stdin', '-o', 'json',
+                payload=json.dumps(operations).encode())
+    except ProvisionError as error:
+        raise ProvisionError(f'GitHub grant replaced but its digest update could not be confirmed ({error}): '
+                             'keep the pod stopped, fix that cause, then rerun with --replace') from None
 
 
 def inputs(directory):

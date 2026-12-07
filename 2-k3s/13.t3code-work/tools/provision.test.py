@@ -143,7 +143,7 @@ class ProvisionTests(unittest.TestCase):
             responses if responses is not None else [{'login': 'private-account-name'},
                 [{'login': 'private-org-name'}], [self.repo]])))
         self.cluster = self.enterContext(patch.object(provision, 'kubectl', side_effect=(
-            cluster if cluster is not None else [None, self.grant, self.grant, None])))
+            cluster if cluster is not None else [None, self.grant, None, self.grant])))
         output, errors = io.StringIO(), io.StringIO()
         with patch.object(provision.sys, 'argv', ['provision.py', 'github', *(['--replace'] if replace else [])]), \
                 contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors), \
@@ -166,7 +166,7 @@ class ProvisionTests(unittest.TestCase):
         self.assertEqual(self.api.call_args_list[2].args[0],
                          'https://api.github.com/orgs/private-org-name/repos?type=private&per_page=100&page=1')
         self.assertEqual(self.api.call_count, 3)
-        operations = json.loads(self.cluster.call_args_list[2].kwargs['payload'])
+        operations = json.loads(self.cluster.call_args_list[3].kwargs['payload'])
         self.assertEqual(operations[0], {'op': 'test', 'path': '/metadata/resourceVersion', 'value': '5'})
         self.assertEqual(operations[1]['path'], '/data/github-token')
         self.assertEqual(base64.b64decode(operations[1]['value']).decode(), self.token)
@@ -214,10 +214,10 @@ class ProvisionTests(unittest.TestCase):
     def test_real_response_shape_allows_public_personal_repos_and_separate_private_org_listing(self):
         user, orgs, visible, private = self.github_fixture()
         unavailable = self.enterContext(provision.urllib.error.HTTPError('https://api.github.com/user/orgs', 403, 'fixture', {}, None))
-        self.assertEqual(self.enroll(responses=[user, unavailable, visible, private, []]), (0, ''))
+        self.assertEqual(self.enroll(responses=[user, unavailable, visible, private]), (0, ''))
         self.assertIn('affiliation=owner,collaborator,organization_member', self.api.call_args_list[2].args[0])
         self.assertIn('/orgs/private-org-name/repos?type=private', self.api.call_args_list[3].args[0])
-        self.assertEqual(self.enroll(responses=[user, orgs, private, []]), (0, ''))
+        self.assertEqual(self.enroll(responses=[user, orgs, private]), (0, ''))
         self.assertFalse(any('collaborator' in call.args[0] for call in self.api.call_args_list))
 
     def test_empty_readable_membership_list_does_not_fall_back_to_visible_repos(self):
@@ -230,13 +230,13 @@ class ProvisionTests(unittest.TestCase):
     def test_multiple_memberships_select_only_the_org_with_private_access(self):
         user, orgs, visible, private = self.github_fixture()
         memberships = [{'login': 'another-org'}, *orgs]
-        self.assertEqual(self.enroll(responses=[user, memberships, [], private, []]), (0, ''))
+        self.assertEqual(self.enroll(responses=[user, memberships, [], private]), (0, ''))
         for code in (403, 404, 422):
             with self.subTest(code=code):
                 unavailable = self.enterContext(provision.urllib.error.HTTPError('https://api.github.com/private-org-name', code,
                                                               'private-repository-name', {}, None))
-                self.assertEqual(self.enroll(responses=[user, memberships, unavailable, private, []]), (0, ''))
-        self.assertEqual(self.enroll(responses=[user, orgs * 100, memberships[:1], [], private, []]), (0, ''))
+                self.assertEqual(self.enroll(responses=[user, memberships, unavailable, private]), (0, ''))
+        self.assertEqual(self.enroll(responses=[user, orgs * 100, memberships[:1], [], private]), (0, ''))
         self.assertIn('user/orgs?per_page=100&page=2', self.api.call_args_list[2].args[0])
 
     def test_private_access_in_multiple_orgs_is_ambiguous_and_no_access_is_refused(self):
@@ -254,7 +254,7 @@ class ProvisionTests(unittest.TestCase):
         user, orgs, visible, private = self.github_fixture()
         unavailable = self.enterContext(provision.urllib.error.HTTPError('https://api.github.com/user/orgs', 403, 'fixture', {}, None))
         other_visible = {**visible[-1], 'owner': {'type': 'Organization', 'login': 'another-org'}}
-        self.assertEqual(self.enroll(responses=[user, unavailable, [*visible, other_visible], [], private, []]), (0, ''))
+        self.assertEqual(self.enroll(responses=[user, unavailable, [*visible, other_visible], [], private]), (0, ''))
 
     def test_org_lookup_empty_and_malformed_responses(self):
         user, orgs, visible, private = self.github_fixture()
@@ -287,7 +287,7 @@ class ProvisionTests(unittest.TestCase):
 
     def test_all_org_private_repository_pages_are_checked(self):
         user, orgs, visible, private = self.github_fixture()
-        self.assertEqual(self.enroll(responses=[user, orgs, private * 2 + private[:2], private[:1], []]), (0, ''))
+        self.assertEqual(self.enroll(responses=[user, orgs, private * 2 + private[:2], private[:1]]), (0, ''))
         self.assertTrue(self.api.call_args_list[3].args[0].endswith('page=2'))
 
     def test_only_the_backend_pod_counts_as_running(self):
@@ -314,11 +314,12 @@ class ProvisionTests(unittest.TestCase):
             binary = Path(temporary) / 'gh'
             binary.write_text('#!/usr/bin/python3\nimport json, os, sys\n'
                               f'open({str(log)!r}, "a").write(json.dumps([sys.argv[1:], os.environ.get("GH_CONFIG_DIR"), '
-                              '"GH_TOKEN" in os.environ or "GITHUB_TOKEN" in os.environ, sys.stdin.read()]) + "\\n")\n'
+                              'any(name in os.environ for name in ("GH_TOKEN", "GITHUB_TOKEN", "GH_DEBUG", "DEBUG")), sys.stdin.read()]) + "\\n")\n'
                               'print("gho_fixture") if sys.argv[2] == "token" else None\n')
             binary.chmod(0o700)
             with patch.dict(os.environ, {'PATH': temporary + os.pathsep + os.environ['PATH'],
-                                         'GH_TOKEN': 'inherited', 'GITHUB_TOKEN': 'inherited'}):
+                                         'GH_TOKEN': 'inherited', 'GITHUB_TOKEN': 'inherited',
+                                         'GH_DEBUG': 'api', 'DEBUG': 'api'}):
                 self.assertEqual(provision.gh_login(), b'gho_fixture')
             login, token = [json.loads(line) for line in log.read_text().splitlines()]
             self.assertEqual(login[0][:2], ['auth', 'login'])
@@ -336,13 +337,21 @@ class ProvisionTests(unittest.TestCase):
         runtime = {'environment': 'work', 'grantSha256': {'model-token': 'm', 'hub-token': 'h', 'github-token': 'old'}}
         inputs = {'metadata': {'resourceVersion': '7'},
                   'data': {'runtime.json': base64.b64encode(json.dumps(runtime).encode()).decode()}}
-        self.assertEqual(self.enroll(cluster=[None, existing, existing, inputs, inputs], replace=True), (0, ''))
-        grants_patch = json.loads(self.cluster.call_args_list[2].kwargs['payload'])
+        self.assertEqual(self.enroll(cluster=[None, existing, inputs, existing, inputs], replace=True), (0, ''))
+        grants_patch = json.loads(self.cluster.call_args_list[3].kwargs['payload'])
         self.assertEqual(base64.b64decode(grants_patch[1]['value']).decode(), self.token)
         inputs_patch = json.loads(self.cluster.call_args_list[4].kwargs['payload'])
         self.assertEqual(inputs_patch[0], {'op': 'test', 'path': '/metadata/resourceVersion', 'value': '7'})
         updated = json.loads(base64.b64decode(inputs_patch[1]['value']))
         self.assertEqual(updated['grantSha256'], {**runtime['grantSha256'], 'github-token': provision.digest(self.token.encode())})
+        denied = provision.ProvisionError('Cluster access denied: check permissions for kubectl context epaflix')
+        self.assertEqual(self.enroll(cluster=[None, existing, inputs, existing, denied], replace=True), (1,
+                         'GitHub grant replaced but its digest update could not be confirmed (Cluster access denied: check permissions '
+                         'for kubectl context epaflix): keep the pod stopped, fix that cause, then rerun with --replace'))
+        conflict = provision.ProvisionError('Cluster state changed: that request wrote nothing; rerun the command')
+        self.assertEqual(self.enroll(cluster=[None, existing, inputs, existing, conflict], replace=True), (1,
+                         'GitHub grant replaced but its digest update could not be confirmed (Cluster state changed: that request wrote '
+                         'nothing; rerun the command): keep the pod stopped, fix that cause, then rerun with --replace'))
 
     def test_cluster_failure_messages_suppress_raw_diagnostics(self):
         cases = [(b'Unable to connect to the server: private-org-name',
@@ -354,7 +363,7 @@ class ProvisionTests(unittest.TestCase):
                  (b'Error from server (Unauthorized): private-account-name',
                   'Cluster authentication failed: refresh access for kubectl context epaflix'),
                  (b'testing value /metadata/resourceVersion failed: test failed private-org-name',
-                  'Cluster state changed: rerun the command; no existing grant was overwritten'),
+                  'Cluster state changed: that request wrote nothing; rerun the command'),
                  (b'Error from server (NotFound): private-org-name',
                   'Cluster request failed: check kubectl context epaflix and permissions'),
                  (b'private-repository-name',
