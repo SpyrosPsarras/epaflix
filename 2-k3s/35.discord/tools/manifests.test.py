@@ -149,6 +149,21 @@ class AgentChecks:
         self.assertIn("chmod 1777", " ".join(prepare["command"]))
         self.assertIn(tmp["name"], [mount["name"] for mount in prepare["volumeMounts"]])
 
+    def test_sticky_state(self):
+        order = [c["name"] for c in self.pod["initContainers"]]
+        self.assertLess(order.index("prepare-state"), order.index("render-config"))
+        prepare = self.inits["prepare-state"]
+        self.assertEqual(prepare["securityContext"], {
+            "runAsUser": 0, "runAsNonRoot": False, "allowPrivilegeEscalation": False,
+            "readOnlyRootFilesystem": True, "capabilities": {"drop": ["ALL"]},
+        })
+        self.assertEqual(prepare["volumeMounts"], [{"name": "state", "mountPath": "/state"}])
+        self.assertEqual(prepare["command"], self.STATE_COMMAND)
+        for container in self.pod["containers"] + self.pod["initContainers"]:
+            for mount in container.get("volumeMounts", []):
+                if mount["name"] == "state" and container is not prepare:
+                    self.assertIn("/".join(filter(None, ["/state", mount.get("subPath")])), prepare["command"], container["name"])
+
     def test_state_pvc(self):
         pvc = resource(f"{self.APP}/pvc.yaml", "PersistentVolumeClaim", "openclaw-state-pithari")
         self.assertEqual(pvc["spec"]["storageClassName"], "truenas-iscsi")
@@ -212,6 +227,7 @@ class MediaTests(AgentChecks, unittest.TestCase):
     MEMORY = ("1Gi", "2Gi")
     SAME_TOPIC = "the same movie, series, album or artist"
     CONFIG_FILES = ["AGENTS.md", "openclaw.json"]
+    STATE_COMMAND = ["chmod", "+t", "/state"]
     EXTRA_EGRESS = {
         ("servarr", (("app", app),), (("TCP", port),))
         for app, port in {"seerr": 5055, "radarr": 7878, "sonarr": 8989, "lidarr": 8686, "bazarr": 6767, "jellyfin": 8096, "tdarr": 8267}.items()
@@ -310,13 +326,14 @@ class WindmillTests(AgentChecks, unittest.TestCase):
     SAME_TOPIC = "the same Windmill script or flow"
     CONFIG_FILES = ["AGENTS.md", "gh", "gh-token.mjs", "git-credential-gh-token", "gitconfig", "openclaw.json", "scripts-path.sh"]
     EXTRA_EGRESS = set()
+    STATE_COMMAND = ["install", "-d", "-m", "3775", "/state/openclaw", "/state/work"]
 
     def mounts(self, volume):
         return [(name, mount) for name, c in {**self.containers, **self.inits}.items() for mount in c.get("volumeMounts", []) if mount["name"] == volume]
 
     def test_containers(self):
         self.assertEqual(sorted(self.containers), ["gh-token", "openclaw"])
-        self.assertEqual(sorted(self.inits), ["clone-repo", "prepare-tmp", "render-config"])
+        self.assertEqual(sorted(self.inits), ["clone-repo", "prepare-state", "prepare-tmp", "render-config"])
         self.assertIn(self.pod.get("shareProcessNamespace"), (None, False))
 
     def test_gh_token_sidecar(self):

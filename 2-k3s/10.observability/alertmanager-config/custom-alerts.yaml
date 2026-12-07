@@ -2074,7 +2074,7 @@ spec:
           expr: (max(kube_deployment_status_replicas_available{namespace="discord-media",deployment="openclaw"}) or vector(0)) == 0
           for: 15m
           labels:
-            severity: warning
+            severity: critical
             component: discord
           annotations:
             summary: "The Discord media agent is unavailable"
@@ -2083,7 +2083,7 @@ spec:
           expr: (max(kube_deployment_status_replicas_available{namespace="discord-windmill",deployment="openclaw"}) or vector(0)) == 0
           for: 15m
           labels:
-            severity: warning
+            severity: critical
             component: discord
           annotations:
             summary: "The Discord Windmill agent is unavailable"

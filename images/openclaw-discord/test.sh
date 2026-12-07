@@ -19,7 +19,9 @@ plugins=/opt/openclaw-plugins/node_modules
 echo ok
 
 HOME=$(mktemp -d)
-export HOME OPENCLAW_CONFIG_PATH="$HOME/openclaw.json" OPENCLAW_CONFIG_READONLY=1
+# Same mode as the state PVC after prepare-state: fsGroup's group write plus the sticky bit.
+mkdir -m 3775 "$HOME/.openclaw"
+export HOME OPENCLAW_CONFIG_PATH="$HOME/.openclaw/openclaw.json" OPENCLAW_CONFIG_READONLY=1
 config() {
   node -e '
 const c = {
@@ -85,6 +87,9 @@ grep -a "\[discord\]" /tmp/gateway.log || true
 grep -q "Failed to resolve Discord application id: .*401" /tmp/gateway.log || { tail -40 /tmp/gateway.log; fail "no Discord auth failure within 120 s"; }
 if grep -aEi "only available for trusted plugins|trust-refused|PLUGIN_TRUST_REFUSED|ingress queue is unavailable|ingressUnavailable" /tmp/gateway.log; then
   fail "Discord channel was refused for plugin trust"
+fi
+if grep -a "writable by group or others" /tmp/gateway.log; then
+  fail "OpenClaw refuses the state dir mode the PVC has"
 fi
 echo ok
 

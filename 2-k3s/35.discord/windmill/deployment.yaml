@@ -52,6 +52,27 @@ spec:
           volumeMounts:
             - name: tmp-volume
               mountPath: /tmp-volume
+        - name: prepare-state
+          image: ghcr.io/spyrospsarras/openclaw-discord
+          # fsGroup leaves the state dirs root-owned and group-writable. OpenClaw 2026.12.3 refuses them without the sticky bit, which kubelet's fsGroup check ignores.
+          command: ["install", "-d", "-m", "3775", "/state/openclaw", "/state/work"]
+          securityContext:
+            runAsUser: 0
+            runAsNonRoot: false
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          volumeMounts:
+            - name: state
+              mountPath: /state
         - name: render-config
           image: ghcr.io/spyrospsarras/openclaw-discord
           command:

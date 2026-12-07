@@ -49,7 +49,9 @@ Neither Gateway has a ServiceAccount token. A Gateway's NetworkPolicy allows DNS
 
 ## Config
 
-On every start the `render-config` init container copies `openclaw.json` and `AGENTS.md` from the ConfigMap over the PVC copy, so Git always wins. Changes made in OpenClaw's Control UI do not survive a restart. A change in Git renames the ConfigMap, so the Deployment rolls on its own. To reseed without a change, delete the pod.
+On every start the `prepare-state` init container sets the sticky bit on the state dirs: the PVC root for `#media`, and the `openclaw` and `work` subdirectories for `#windmill`. `fsGroup` leaves them owned by root and group-writable, and OpenClaw 2026.12.3 refuses to use them without the sticky bit. Kubelet's `fsGroup` check ignores that bit. Only the owner, root, can set it, so this one init container runs as root with every capability dropped.
+
+Then the `render-config` init container copies `openclaw.json` and `AGENTS.md` from the ConfigMap over the PVC copy, so Git always wins. Changes made in OpenClaw's Control UI do not survive a restart. A change in Git renames the ConfigMap, so the Deployment rolls on its own. To reseed without a change, delete the pod.
 
 ## Logs and audit
 
@@ -57,7 +59,7 @@ On every start the `render-config` init container copies `openclaw.json` and `AG
 - Model conversations, including tool calls: CLIProxy transcripts. Each line is a timestamp and a JSON record, so strip the timestamp before `| json`. One agent's requests: ``{namespace="remote-pi", container="transcripts"} | pattern `<_> <record>` | line_format `{{.record}}` | json | client_backend="discord-media"``, or `discord-windmill`. The labels come from the key prefixes `dc-media-` and `dc-windmill-` (`CLIENT_BACKENDS` in `2-k3s/17.remote-pi/cliproxy/files/payload_lib.py`), so a new key must keep its prefix.
 - Audit ledger: `kubectl -n discord-media exec deploy/openclaw -c gateway -- openclaw audit`. In `discord-windmill`, use `-c openclaw`. It records who asked and which run, as metadata only, in the pod's state database. It does not reach Loki.
 
-Alerts: `DiscordAgentErrors` at 5 or more error lines in 15 minutes, `DiscordModelUsageHigh` when one agent's CLIProxy key makes more than 300 requests in 24 hours, and `WindmillDeployFailed` in `2-k3s/10.observability/alertmanager-config/loki-log-alerts.yaml`. Crash loops raise the cluster-wide `KubePodCrashLooping`. A bot PR blocked by the path check shows as a failed `validate` check on GitHub, which notifies the owner; it raises no Loki alert, because that CI job runs on GitHub's runners.
+Alerts: `OpenclawMediaDown` and `OpenclawWindmillDown` (critical, so they mention `@notifications`) when a Gateway has no available replica for 15 minutes, which covers a failing init container. `DiscordAgentErrors` at 5 or more error lines in 15 minutes, `DiscordModelUsageHigh` when one agent's CLIProxy key makes more than 300 requests in 24 hours, and `WindmillDeployFailed` in `2-k3s/10.observability/alertmanager-config/loki-log-alerts.yaml`. Crash loops raise the cluster-wide `KubePodCrashLooping`. A bot PR blocked by the path check shows as a failed `validate` check on GitHub, which notifies the owner; it raises no Loki alert, because that CI job runs on GitHub's runners.
 
 ## Recovery after a gateway crash
 
@@ -105,7 +107,7 @@ A stale key makes that app's calls fail with HTTP 401.
 
 ## Upgrading OpenClaw
 
-Renovate opens one PR, group `openclaw-discord image`, that moves the base image and both `@openclaw` plugins in `images/openclaw-discord/` together. It never auto-merges. After the merge, `build-openclaw-discord.yml` pushes the image and prints its digest. Put that digest in `images:` of `media/kustomization.yaml` and `windmill/kustomization.yaml` in a second PR. If the new version rejects the config, the `render-config` init container fails and the agent stays down until it is fixed. The Deployments use `Recreate`, so the old pod is already gone.
+Renovate opens one PR, group `openclaw-discord image`, that moves the base image and both `@openclaw` plugins in `images/openclaw-discord/` together. It never auto-merges. After the merge, `build-openclaw-discord.yml` pushes the image and prints its digest. Put that digest in `images:` of `media/kustomization.yaml` and `windmill/kustomization.yaml` in a second PR. `test.sh` runs the Gateway on a state dir with the PVC's mode and fails if OpenClaw complains about it. If the new version still rejects the config, the `render-config` init container fails and the agent stays down until it is fixed. The Deployments use `Recreate`, so the old pod is already gone.
 
 ## One-time owner setup
 
