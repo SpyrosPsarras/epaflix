@@ -41,7 +41,7 @@ IFS=, read -ra claims <<<"$claims_csv"
 
 # Reads a claim and its PV as JSON on stdin (one object each), checks they belong
 # together and prints: pv node path size mode, then the replacement claim on line 2.
-inspect='
+inspect=$(cat <<'PY'
 import json, sys
 dec, text, objs, i = json.JSONDecoder(), sys.stdin.read(), [], 0
 while i < len(text):
@@ -68,18 +68,19 @@ meta["annotations"] = {k: v for k, v in (meta.get("annotations") or {}).items() 
 new = {"apiVersion": "v1", "kind": "PersistentVolumeClaim", "metadata": meta,
        "spec": {"accessModes": modes, "resources": pvc["spec"]["resources"], "storageClassName": "local-path",
                 "volumeMode": pvc["spec"].get("volumeMode", "Filesystem"), "volumeName": newpv}}
-print(pv["metadata"]["name"], node, path, spec["capacity"]["storage"], modes[0])
+print(pv["metadata"]["name"], node, path, pvc["spec"]["resources"]["requests"]["storage"], modes[0], pvc["metadata"]["uid"])
 print(json.dumps(new))
-'
+PY
+)
 
-declare -A pv src path size mode dst newclaim
+declare -A pv src path size mode uid dst newclaim
 for c in "${claims[@]}"; do
     pvc_json=$(kubectl -n "$ns" get pvc "$c" -o json) || die "cannot read claim $c"
     vol=$(kubectl -n "$ns" get pvc "$c" -o jsonpath='{.spec.volumeName}') || die "cannot read claim $c"
     [ -n "$vol" ] || die "claim $c has no volume"
     pv_json=$(kubectl get pv "$vol" -o json) || die "cannot read PV $vol"
     out=$(printf '%s\n%s\n' "$pvc_json" "$pv_json" | python3 -c "$inspect" "$ns" "$c" "moved-$ns-$c") || die "claim $c failed its checks"
-    read -r pv[$c] src[$c] path[$c] size[$c] mode[$c] <<<"${out%%$'\n'*}"
+    read -r pv[$c] src[$c] path[$c] size[$c] mode[$c] uid[$c] <<<"${out%%$'\n'*}"
     newclaim[$c]=${out#*$'\n'}
     [ "${src[$c]}" != "$target" ] || die "$c is already on $target"
     dst[$c]=$MOVED_ROOT/${ns}_$c
@@ -121,7 +122,10 @@ for c in "${claims[@]}"; do
     echo "copied $c: ${src[$c]}:${path[$c]} -> $target:${dst[$c]}" >&2
 done
 
-# Step 5: bind each claim to a static PV on the target.
+# Step 5: bind each claim to a static PV on the target. Replacements are saved first, so
+# a failure after a delete always leaves the file to resume with.
+state=$(mktemp -d "${TMPDIR:-/tmp}/move-local-pv.XXXXXX")
+echo "replacement claims are saved in $state" >&2
 for c in "${claims[@]}"; do
     new=moved-$ns-$c
     kubectl create -f - >/dev/null <<EOF || die "cannot create PV $new; claim $c is untouched"
@@ -134,9 +138,19 @@ for c in "${claims[@]}"; do
   "nodeAffinity": {"required": {"nodeSelectorTerms": [{"matchExpressions": [
    {"key": "kubernetes.io/hostname", "operator": "In", "values": ["$target"]}]}]}}}}
 EOF
-    kubectl -n "$ns" delete pvc "$c" --ignore-not-found --timeout=120s >/dev/null || die "cannot delete claim $c"
-    kubectl create -f - >/dev/null <<<"${newclaim[$c]}" ||
-        die "claim $c is deleted but its replacement was not created; create it from: ${newclaim[$c]}"
+    saved=$state/$c.json
+    printf '%s\n' "${newclaim[$c]}" >"$saved"
+    printf '{"kind":"DeleteOptions","apiVersion":"v1","preconditions":{"uid":"%s"}}' "${uid[$c]}" >"$state/$c.delete.json"
+    kubectl delete --raw "/api/v1/namespaces/$ns/persistentvolumeclaims/$c" -f "$state/$c.delete.json" >/dev/null ||
+        die "cannot delete claim $c (uid ${uid[$c]}); if it is gone, create the replacement with: kubectl create -f $saved"
+    gone=""
+    for _ in $(seq 24); do
+        if left=$(kubectl -n "$ns" get pvc "$c" --ignore-not-found -o name) && [ -z "$left" ]; then gone=1; break; fi
+        sleep 5
+    done
+    [ -n "$gone" ] || die "claim $c is not gone after 2 minutes; once it is, create the replacement with: kubectl create -f $saved"
+    kubectl create -f "$saved" >/dev/null ||
+        die "claim $c is deleted but its replacement was not created; create it with: kubectl create -f $saved"
     kubectl -n "$ns" wait --for=jsonpath='{.status.phase}'=Bound "pvc/$c" --timeout=120s >/dev/null || die "claim $c did not bind"
     bound=$(kubectl -n "$ns" get pvc "$c" -o jsonpath='{.spec.volumeName}') || die "cannot read claim $c"
     [ "$bound" = "$new" ] || die "$c is bound to '$bound', not $new"
