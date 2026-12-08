@@ -58,6 +58,24 @@ loki:
 
 singleBinary:
   replicas: 1 # Only 1 replica supported with filesystem storage
+  # The chart default anti-affinity, plus: never on worker-62, whose disk is a TrueNAS zvol
+  # (1-proxmox/patroklos/README.md#worker-62-disk). Loki's volume has no second copy.
+  affinity:
+    podAntiAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        - labelSelector:
+            matchLabels:
+              app.kubernetes.io/component: single-binary
+              app.kubernetes.io/instance: loki
+              app.kubernetes.io/name: loki
+          topologyKey: kubernetes.io/hostname
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+          - matchExpressions:
+              - key: kubernetes.io/hostname
+                operator: NotIn
+                values: [k3s-worker-62]
   persistence:
     enabled: true
     storageClass: local-path
