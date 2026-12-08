@@ -111,7 +111,7 @@ class TdarrTests(unittest.TestCase):
         terms = pod["affinity"]["nodeAffinity"]["requiredDuringSchedulingIgnoredDuringExecution"]["nodeSelectorTerms"]
         self.assertEqual(terms, [{"matchExpressions": [{
             "key": "kubernetes.io/hostname", "operator": "In",
-            "values": [f"k3s-worker-{number}" for number in range(61, 66)],
+            "values": [f"k3s-worker-{number}" for number in range(61, 65)],
         }]}])
         self.assertIn({"key": "nvidia.com/gpu", "operator": "Exists", "effect": "NoSchedule"}, pod["tolerations"])
         env = {item["name"]: item for item in pod["containers"][0]["env"]}
