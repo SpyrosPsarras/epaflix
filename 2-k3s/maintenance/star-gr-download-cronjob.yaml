@@ -1,5 +1,5 @@
 ---
-# Downloads Greek shows from star.gr and MEGA into their Sonarr folders,
+# Downloads Greek shows from star.gr and MEGA into their HolyArrs folders,
 # because no indexer carries them. MEGA needs a Greek PPTP VPN for geo-blocking
 # and a node conntrack helper so GRE replies reach the pod.
 #
@@ -8,8 +8,8 @@
 # job gets the stream URL from each episode page and copies it with ffmpeg
 # (no re-encode, highest variant, 1080p at the time of writing).
 #
-# The job asks Sonarr which episode aired on each date and names the file
-# S09E04 style, so Sonarr (standard series type) and Jellyfin both match it.
+# The job asks HolyArrs which episode aired on each date and names the file
+# S09E04 style, so HolyArrs and Jellyfin both match it.
 #
 # Jellyfin reads the media over NFS and never sees files that other hosts
 # write, so after a download or rename the job also asks Jellyfin to refresh
@@ -27,15 +27,15 @@ data:
     #!/usr/bin/env python3
     """Download every episode listed on the star.gr tag page that is not on disk.
 
-    Files are named "<Title> - S09E04.mp4" when Sonarr knows which episode
+    Files are named "<Title> - S09E04.mp4" when HolyArrs knows which episode
     aired on that date, because Jellyfin cannot map a date to an episode. Until
-    TVDB lists the episode the file is named "<Title> - <date>.mp4", and a
-    later run renames it. An episode Sonarr already has a file for is skipped,
+    HolyArrs lists the episode the file is named "<Title> - <date>.mp4", and a
+    later run renames it. An episode HolyArrs already has a file for is skipped,
     whatever that file is called.
 
     Exits non-zero if the tag page yields no episodes, an episode page has no
     date, a missing episode has no star.gr stream, two pages share a date,
-    Sonarr has multiple episodes on a date, or a download fails or comes out
+    HolyArrs has multiple episodes on a date, or a download fails or comes out
     shorter than the source, so problems fail the Job loudly.
     """
     import os
@@ -49,11 +49,11 @@ data:
     TAG_URL = os.environ.get("TAG_URL", "")
     SERIES_DIR = os.environ.get("SERIES_DIR", "")
     SERIES_TITLE = os.environ.get("SERIES_TITLE", "")
-    SONARR_URL = os.environ.get("SONARR_URL", "http://sonarr.servarr.svc.cluster.local:8989")
-    SONARR_SERIES_ID = os.environ.get("SONARR_SERIES_ID", "")
+    HOLYARRS_URL = os.environ.get("HOLYARRS_URL", "http://holyarrs.servarr.svc.cluster.local:6262")
+    HOLYARRS_TITLE_ID = os.environ.get("HOLYARRS_TITLE_ID", "")
     JELLYFIN_URL = os.environ.get("JELLYFIN_URL", "http://jellyfin.servarr.svc.cluster.local:8096")
     JELLYFIN_API_KEY = os.environ.get("JELLYFIN_API_KEY", "")
-    SONARR_API_KEY = os.environ.get("SONARR_API_KEY", "")
+    HOLYARRS_API_KEY = os.environ.get("HOLYARRS_API_KEY", "")
     BASE = "https://www.star.gr"
     UA = "Mozilla/5.0"
 
@@ -75,21 +75,23 @@ data:
         return sorted({BASE + p for p in re.findall(pat, html) if "/tag_" not in p})
 
 
-    def sonarr(path, body=None):
-        req = urllib.request.Request(
-            SONARR_URL + "/api/v3/" + path, method="POST" if body else "GET",
-            data=json.dumps(body).encode() if body else None,
-            headers={"X-Api-Key": SONARR_API_KEY, "Content-Type": "application/json"})
+    def holyarrs(path, method="GET"):
+        req = urllib.request.Request(HOLYARRS_URL + "/api/v1/" + path, method=method,
+                                     headers={"X-Api-Key": HOLYARRS_API_KEY})
         with urllib.request.urlopen(req, timeout=30) as r:
             return json.load(r)
 
 
+    def episodes():
+        return holyarrs("titles/%s/episodes" % HOLYARRS_TITLE_ID)["episodes"]
+
+
     def episodes_by_date(episodes):
-        """Map air date to its regular (non-special) episodes."""
+        """Map local air day to its regular (non-special) episodes."""
         by_date = {}
         for e in episodes:
-            if e.get("seasonNumber") and e.get("airDate"):
-                by_date.setdefault(e["airDate"], []).append(e)
+            if e.get("season") and e.get("air_day"):
+                by_date.setdefault(e["air_day"], []).append(e)
         return by_date
 
 
@@ -135,20 +137,20 @@ data:
         assert air_date('"name": "Star TV",' + video) == "2026-09-23"
         assert air_date('"name": "Star TV"') is None
         assert air_date(video + ',"PlayerTitle":"24.9.2026 - First Dates"') == "2026-09-24"
-        assert download(None, "2026-09-23", {"hasFile": True}) == "skip"
+        assert download(None, "2026-09-23", {"slots": [{"file_id": 7}]}) == "skip"
         assert stream_url(ep) == "https://a.b/k/s.m3u8?key=Ab_1"
         custom = '"LivestreamModeStr":"Custom","VideoID":"n0z3nOXvwtbeJgkkq9l14A"'
         assert stream_url(custom) == "https://deliver2.siliconweb.com/kwik/star.m3u8?key=n0z3nOXvwtbeJgkkq9l14A"
         assert stream_url('"LivestreamModeStr":"Kaltura","VideoID":"Ab_1"') is None
         assert air_date("no title") is None and stream_url("none") is None
         eps = episodes_by_date([
-            {"seasonNumber": 9, "episodeNumber": 4, "airDate": "2026-09-29"},
-            {"seasonNumber": 9, "episodeNumber": 5, "airDate": "2026-10-05"},
-            {"seasonNumber": 9, "episodeNumber": 6, "airDate": "2026-10-05"},
-            {"seasonNumber": 0, "episodeNumber": 1, "airDate": "2026-10-06"},
-            {"seasonNumber": 9, "episodeNumber": 7}])
+            {"season": 9, "episode": 4, "air_date": "2026-09-30T00:00:00Z", "air_day": "2026-09-29"},
+            {"season": 9, "episode": 5, "air_day": "2026-10-05"},
+            {"season": 9, "episode": 6, "air_day": "2026-10-05"},
+            {"season": 0, "episode": 1, "air_day": "2026-10-06"},
+            {"season": 9, "episode": 7}])
         assert sorted(eps) == ["2026-09-29", "2026-10-05"]
-        assert eps["2026-09-29"][0]["episodeNumber"] == 4 and len(eps["2026-10-05"]) == 2
+        assert eps["2026-09-29"][0]["episode"] == 4 and len(eps["2026-10-05"]) == 2
         import contextlib
         import io
         import tempfile
@@ -161,8 +163,8 @@ data:
                 with contextlib.redirect_stderr(errors):
                     assert download(None, "2026-09-23", None, link) is None
                 assert "FAIL: %s: no star.gr stream" % link in errors.getvalue()
-                assert download(None, None, {"hasFile": True}) == "skip"
-                ep = {"seasonNumber": 1, "episodeNumber": 1}
+                assert download(None, None, {"slots": [{"file_id": 7}]}) == "skip"
+                ep = {"season": 1, "episode": 1, "slots": [{"state": "wanted"}]}
                 out = os.path.join(SERIES_DIR, "%s - S01E01.mp4" % SERIES_TITLE)
                 with open(out, "w"):
                     pass
@@ -183,18 +185,21 @@ data:
             except ValueError:
                 pass
         with (patch.multiple(sys.modules[__name__], SERIES_DIR="/media/tvshows/Show",
-                            SONARR_SERIES_ID="1", JELLYFIN_API_KEY="k"),
-              patch(__name__ + ".sonarr"), patch("urllib.request.urlopen") as urlopen,
+                            HOLYARRS_TITLE_ID="1", HOLYARRS_API_KEY="h", JELLYFIN_API_KEY="k"),
+              patch("urllib.request.urlopen") as urlopen,
               contextlib.redirect_stdout(io.StringIO())):
+            urlopen.return_value.__enter__.return_value = io.BytesIO(b'{"job_id": 1}')
             rescan()
-        req = urlopen.call_args[0][0]
+        scan, req = (c[0][0] for c in urlopen.call_args_list)
+        assert scan.full_url == HOLYARRS_URL + "/api/v1/titles/1/rescan" and scan.get_method() == "POST"
+        assert scan.get_header("X-api-key") == "h"
         with (patch.multiple(sys.modules[__name__], SERIES_DIR="/media/tvshows/Show",
-                            SONARR_SERIES_ID="1", JELLYFIN_API_KEY="k"),
-              patch(__name__ + ".sonarr", side_effect=OSError("sonarr down")),
+                            HOLYARRS_TITLE_ID="1", JELLYFIN_API_KEY="k"),
+              patch(__name__ + ".holyarrs", side_effect=OSError("holyarrs down")),
               patch("urllib.request.urlopen") as down, contextlib.redirect_stdout(io.StringIO())):
             try:
                 rescan()
-                raise AssertionError("Sonarr error swallowed")
+                raise AssertionError("HolyArrs error swallowed")
             except OSError:
                 pass
         assert down.call_count == 1
@@ -209,11 +214,11 @@ data:
         dated = os.path.join(SERIES_DIR, "%s - %s.mp4" % (SERIES_TITLE, date))
         out = dated
         if ep:
-            if ep.get("hasFile"):
-                print("skip  %s (Sonarr has a file)" % date)
+            if any(s.get("file_id") for s in ep.get("slots") or []):
+                print("skip  %s (HolyArrs has a file)" % date)
                 return "skip"
             out = os.path.join(SERIES_DIR, "%s - S%02dE%02d.mp4"
-                               % (SERIES_TITLE, ep["seasonNumber"], ep["episodeNumber"]))
+                               % (SERIES_TITLE, ep["season"], ep["episode"]))
             if os.path.exists(dated) and not os.path.exists(out):
                 os.rename(dated, out)
                 print("renamed %s -> %s" % (date, os.path.basename(out)))
@@ -252,7 +257,7 @@ data:
             if os.path.exists(tmp):
                 os.remove(tmp)
             return None
-        os.rename(tmp, out)  # atomic: Sonarr/Jellyfin never see a partial file
+        os.rename(tmp, out)  # atomic: HolyArrs/Jellyfin never see a partial file
         print("done  %s -> %s (%.1f GB)" % (date, os.path.basename(out),
                                               os.path.getsize(out) / 1e9))
         return "done"
@@ -277,8 +282,8 @@ data:
 
     def rescan():
         try:
-            sonarr("command", {"name": "RescanSeries", "seriesId": int(SONARR_SERIES_ID)})
-            print("asked Sonarr to rescan series %s" % SONARR_SERIES_ID)
+            holyarrs("titles/%s/rescan" % HOLYARRS_TITLE_ID, "POST")
+            print("asked HolyArrs to rescan title %s" % HOLYARRS_TITLE_ID)
         finally:
             refresh_jellyfin()
 
@@ -295,9 +300,9 @@ data:
 
 
     def main():
-        if not (TAG_URL and SERIES_DIR and SERIES_TITLE and SONARR_SERIES_ID and SONARR_API_KEY
+        if not (TAG_URL and SERIES_DIR and SERIES_TITLE and HOLYARRS_TITLE_ID and HOLYARRS_API_KEY
                 and JELLYFIN_API_KEY):
-            fail("TAG_URL, SERIES_DIR, SERIES_TITLE, SONARR_SERIES_ID, SONARR_API_KEY, JELLYFIN_API_KEY must be set")
+            fail("TAG_URL, SERIES_DIR, SERIES_TITLE, HOLYARRS_TITLE_ID, HOLYARRS_API_KEY, JELLYFIN_API_KEY must be set")
             return 2
         prepare_directory()
         links = episode_links(fetch(TAG_URL), TAG_URL)
@@ -306,7 +311,7 @@ data:
             fail("no episode links on %s, star.gr layout changed?" % TAG_URL)
             return 1
 
-        eps = episodes_by_date(sonarr("episode?seriesId=" + SONARR_SERIES_ID))
+        eps = episodes_by_date(episodes())
         failed, changed, seen = 0, False, {}
         for link in links:
             html = fetch(link)
@@ -319,7 +324,7 @@ data:
                 failed += 1
             elif len(eps.get(date, [])) > 1:
                 # Cannot tell which episode this page is; never guess or duplicate.
-                fail("%s: Sonarr has %d episodes on %s" % (link, len(eps[date]), date))
+                fail("%s: HolyArrs has %d episodes on %s" % (link, len(eps[date]), date))
                 failed += 1
             else:
                 seen[date] = link
@@ -329,7 +334,7 @@ data:
                 elif result != "skip":
                     changed = True
 
-        if changed:  # import new files now instead of at Sonarr's next refresh
+        if changed:  # import new files now instead of at HolyArrs' next scan
             rescan()
         return 1 if failed else 0
 
@@ -413,7 +418,7 @@ data:
         links = ["https://www.megatv.com/tvshows/123/epeisodio-1-a/",
                  "https://www.megatv.com/tvshows/124/epeisodio-2-b/"]
         listing = "".join('<a href="%s">' % link for link in links)
-        ep = {"seasonNumber": 1, "episodeNumber": 1, "hasFile": True}
+        ep = {"season": 1, "episode": 1}
         second = ('<div data-kwik_label="Κάμπινγκ: Επεισόδιο 2" '
                   'data-kwik_source="https://example.test/v.m3u8" data-kwik_pudate="2026-11-17">')
         cases = [
@@ -426,7 +431,7 @@ data:
         ]
         for first, has_file, on_disk, status, error in cases:
             with tempfile.TemporaryDirectory() as directory:
-                ep["hasFile"] = has_file
+                ep["slots"] = [{"file_id": 7} if has_file else {"state": "wanted"}]
                 if on_disk:
                     with open(os.path.join(directory, "Test - S01E01.mp4"), "w"):
                         pass
@@ -439,12 +444,12 @@ data:
                 output, errors = io.StringIO(), io.StringIO()
                 with (patch.multiple(sys.modules[__name__], SHOW_URL=show, SHOW_LABEL="Κάμπινγκ", SEASON="1"),
                       patch.multiple(shared, SERIES_DIR=directory, SERIES_TITLE="Test",
-                                     SONARR_SERIES_ID="1", SONARR_API_KEY="test", JELLYFIN_API_KEY="test"),
+                                     HOLYARRS_TITLE_ID="1", HOLYARRS_API_KEY="test", JELLYFIN_API_KEY="test"),
                       patch.object(shared, "prepare_directory"), patch.object(shared, "fetch", fetch),
-                      patch.object(shared, "sonarr", return_value=[ep, {"seasonNumber": 1, "episodeNumber": 2, "hasFile": True}]),
+                      patch.object(shared, "episodes", return_value=[ep, {"season": 1, "episode": 2, "slots": [{"file_id": 8}]}]),
                       contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors)):
                     assert main() == status, (first, errors.getvalue())
-                assert "Sonarr has a file" in output.getvalue(), output.getvalue()
+                assert "HolyArrs has a file" in output.getvalue(), output.getvalue()
                 assert next(pages, None) is None
                 assert ("FAIL:" in errors.getvalue()) == bool(status), errors.getvalue()
                 assert error in errors.getvalue(), errors.getvalue()
@@ -453,8 +458,8 @@ data:
 
     def main():
         if not (SHOW_URL and SHOW_LABEL and SEASON and shared.SERIES_DIR and shared.SERIES_TITLE
-                and shared.SONARR_SERIES_ID and shared.SONARR_API_KEY and shared.JELLYFIN_API_KEY):
-            shared.fail("SHOW_URL, SHOW_LABEL, SEASON, SERIES_DIR, SERIES_TITLE, SONARR_SERIES_ID, SONARR_API_KEY, JELLYFIN_API_KEY must be set")
+                and shared.HOLYARRS_TITLE_ID and shared.HOLYARRS_API_KEY and shared.JELLYFIN_API_KEY):
+            shared.fail("SHOW_URL, SHOW_LABEL, SEASON, SERIES_DIR, SERIES_TITLE, HOLYARRS_TITLE_ID, HOLYARRS_API_KEY, JELLYFIN_API_KEY must be set")
             return 2
         season = int(SEASON)
         if season < 1:
@@ -466,8 +471,7 @@ data:
         if not links:
             shared.fail("no episode links on %s, MEGA layout changed?" % SHOW_URL)
             return 1
-        eps = {(ep["seasonNumber"], ep["episodeNumber"]): ep
-               for ep in shared.sonarr("episode?seriesId=" + shared.SONARR_SERIES_ID)}
+        eps = {(ep["season"], ep["episode"]): ep for ep in shared.episodes()}
         failed, changed, seen = 0, False, {}
         for link in links:
             try:
@@ -484,7 +488,7 @@ data:
                 seen[number] = link
                 ep = eps.get((season, number))
                 if ep is None:
-                    shared.fail("%s: Sonarr has no S%02dE%02d" % (link, season, number))
+                    shared.fail("%s: HolyArrs has no S%02dE%02d" % (link, season, number))
                     failed += 1
                 else:
                     result = shared.download(url, date, ep, link)
@@ -521,7 +525,6 @@ metadata:
   labels:
     app: camping-megatv-download
 spec:
-  suspend: true
   schedule: "38 */3 * * *"
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 300
@@ -664,13 +667,13 @@ spec:
                   value: "/media/tvshows/Camping (2026) [tvdbid-481762]"
                 - name: SERIES_TITLE
                   value: "Camping"
-                - name: SONARR_SERIES_ID
-                  value: "424"
-                - name: SONARR_API_KEY
+                - name: HOLYARRS_TITLE_ID
+                  value: "109"
+                - name: HOLYARRS_API_KEY
                   valueFrom:
                     secretKeyRef:
-                      name: unpackerr-secret
-                      key: UN_SONARR_0_API_KEY
+                      name: holyarrs
+                      key: api-key
                 - name: JELLYFIN_API_KEY
                   valueFrom:
                     secretKeyRef:
@@ -706,7 +709,6 @@ metadata:
   labels:
     app: gntm-star-download
 spec:
-  suspend: true
   schedule: "23 */3 * * *"
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 300
@@ -738,13 +740,13 @@ spec:
                   value: "/media/tvshows/Greece's Next Top Model (2009) [tvdbid-320284]"
                 - name: SERIES_TITLE
                   value: "Greece's Next Top Model"
-                - name: SONARR_SERIES_ID
-                  value: "404"
-                - name: SONARR_API_KEY
+                - name: HOLYARRS_TITLE_ID
+                  value: "90"
+                - name: HOLYARRS_API_KEY
                   valueFrom:
                     secretKeyRef:
-                      name: unpackerr-secret
-                      key: UN_SONARR_0_API_KEY
+                      name: holyarrs
+                      key: api-key
                 - name: JELLYFIN_API_KEY
                   valueFrom:
                     secretKeyRef:
@@ -780,6 +782,9 @@ metadata:
   labels:
     app: first-dates-star-download
 spec:
+  # HolyArrs (TMDB) lists no episode after S05E09, so this job cannot tell that
+  # S05E10-S05E17 on disk aired 2026-10-22 to 2026-11-16: it would fail on
+  # those dates and download some of them again under date names.
   suspend: true
   schedule: "53 */3 * * *"
   concurrencyPolicy: Forbid
@@ -812,13 +817,13 @@ spec:
                   value: "/media/tvshows/First Dates (2023) [tvdbid-436492]"
                 - name: SERIES_TITLE
                   value: "First Dates"
-                - name: SONARR_SERIES_ID
-                  value: "408"
-                - name: SONARR_API_KEY
+                - name: HOLYARRS_TITLE_ID
+                  value: "94"
+                - name: HOLYARRS_API_KEY
                   valueFrom:
                     secretKeyRef:
-                      name: unpackerr-secret
-                      key: UN_SONARR_0_API_KEY
+                      name: holyarrs
+                      key: api-key
                 - name: JELLYFIN_API_KEY
                   valueFrom:
                     secretKeyRef:
