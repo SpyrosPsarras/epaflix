@@ -88,12 +88,6 @@ The zvol has `sync=disabled` (owner decision, 2026-12-08). On raidz2 HDDs with n
 
 To rebuild the VM, follow phase 2 of `docs/superpowers/plans/2026-12-07-one-worker-per-host.md`: an Ubuntu 24.04 cloud image, the vendor snippet [`k3s-worker-vendor.yaml`](k3s-worker-vendor.yaml) installed as `local:snippets/k3s-worker-vendor.yaml`, which adds `qemu-guest-agent`, the node setup copied from worker-63, and the join with the bootstrap taint and the `k3s-agent` plan label.
 
-## ssd-raid storage
-
-Storage `ssd-raid` is an LVM volume group on the evanthoulaki SSD RAID 5 (3 × 240 GB, P440ar logical drive 1). evanthoulaki shares that drive over iSCSI as `iqn.2026-11.com.epaflix:evanthoulaki.ssd-raid5` on `10.0.0.11:3260`. Its LIO ACL lists the initiators of shypowder and patroklos. `ssd-iscsi` and `ssd-raid` are enabled on those two nodes, and `ssd-raid` has `shared 1`. Its only disk is the k3s-worker-64 disk on shypowder.
-
-TrueNAS (VM 1200) has no disk there anymore. Its `apps` pool, a 100G disk on `ssd-raid`, was removed on 2026-12-06 after TrueNAS apps moved to `mpara-tank-lan/ix-apps`, so TrueNAS no longer depends on evanthoulaki.
-
 ## Re-sector used SAS drives
 
 Used SAS drives from storage arrays can have 4160- or 520-byte sectors. The PERC in HBA mode does not expose these drives to Linux, so there is no `/dev/sdX`. The HGST HC520 `HUH721212AL4200` drives here arrived with 4160-byte sectors.

@@ -8,7 +8,7 @@ Reinstall notes for `shypowder.epaflix.com`, `192.168.10.13`.
 - NVIDIA RTX 2070 SUPER with 8 GB VRAM, PCI functions `01:00.0` through `01:00.3`.
 - Mellanox ConnectX MT26448, one 10G port `enp8s0` with `mlx4_en`. The Realtek 1G port is unused.
 - Intenso 512 GB SATA SSD for Proxmox, single-disk ZFS `rpool`.
-- Seagate 10 TB disk with single-disk ZFS pool `hdd`. It holds `hdd/data` and the Proxmox storage `local-hdd`.
+- Seagate 10 TB disk with single-disk ZFS pool `hdd`. It holds `hdd/data` and the Proxmox storage `local-hdd`, which holds the k3s-worker-64 disk (VM 1064 `scsi0`, 200G) since 2026-12-08. The disk has no redundancy; the nightly 22:00 PBS backup is the way back (restore-tested 2026-12-08). llama-server needs about 80 s to load its model from it after a restart, against 20 s on the old SSDs.
 
 ## Unattended install and boot
 

@@ -34,7 +34,7 @@ spec:
                 matchLabels:
                   app.kubernetes.io/name: cliproxy
       # One pod per Proxmox host when it can, so losing a whole host keeps the standby.
-      # Soft: only takaros and evanthoulaki can run it, and either can be down.
+      # Soft: any host can be down.
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: topology.kubernetes.io/zone
