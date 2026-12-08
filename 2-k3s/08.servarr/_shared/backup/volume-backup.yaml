@@ -1716,7 +1716,7 @@ spec:
             - name: STOP_WAIT
               value: '60'
             - name: DOWNTIME_BUDGET
-              value: '600'
+              value: '1500'
             - name: RESTIC_PASSWORD
               valueFrom:
                 secretKeyRef:

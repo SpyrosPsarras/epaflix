@@ -50,7 +50,15 @@ volumes:
   - {namespace: discord-media, pvc: openclaw-state-pithari, mode: stop, deploymentName: openclaw, deployment: 35.discord/media/deployment.yaml, selector: {app.kubernetes.io/name: openclaw}, start: "03:04"}
   - {namespace: servarr, pvc: streamystats-data-pithari, mode: stop, deploymentName: streamystats, deployment: 08.servarr/streamystats/streamystats.yaml, selector: {app: streamystats}, start: "03:08"}
   - {namespace: discord-windmill, pvc: openclaw-state-pithari, mode: stop, deploymentName: openclaw, deployment: 35.discord/windmill/deployment.yaml, selector: {app.kubernetes.io/name: openclaw}, start: "03:12"}
-  - {namespace: servarr, pvc: holyarrs-config-pithari, mode: stop, deploymentName: holyarrs, deployment: 08.servarr/holyarrs/holyarrs.yaml, selector: {app: holyarrs}, start: "03:20"}
+  - namespace: servarr
+    pvc: holyarrs-config-pithari
+    mode: stop
+    deploymentName: holyarrs
+    deployment: 08.servarr/holyarrs/holyarrs.yaml
+    selector: {app: holyarrs}
+    start: "03:20"
+    # 3.3 GB in 66k files; the first run on 2026-12-08 used up the default 600 s budget.
+    downtimeBudgetSeconds: 1500
   - {namespace: servarr, pvc: bazarr-config-pithari, mode: live, deploymentName: bazarr, deployment: 08.servarr/bazarr/bazarr.yaml, selector: {app: bazarr}, start: "03:24"}
   - {namespace: servarr, pvc: radarr-config-pithari, mode: live, deploymentName: radarr, deployment: 08.servarr/radarr/radarr.yaml, selector: {app: radarr}, start: "03:27"}
   - {namespace: servarr, pvc: jellyseerr-config-pithari, mode: live, deploymentName: seerr, deployment: 08.servarr/seerr/seerr.yaml, selector: {app: seerr}, start: "03:30"}
