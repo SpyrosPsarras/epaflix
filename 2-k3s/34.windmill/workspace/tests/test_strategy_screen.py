@@ -2498,6 +2498,9 @@ def test_key_levels_use_the_last_completed_session_and_todays_range():
     html = ss.intraday_levels_html([x])
     assert "Intraday levels and 1-3 DTE spreads" in html and "no option prices" in html and "Weekly expiries only" in html
     assert "(the proposal&#x27;s side)" in html and ss.intraday_levels_html([]) == ""
+    assert ss.intraday_levels_html([{**x, "roles": ["proposal: long breakout"]}]) == ""  # its card is below
+    both = ss.intraday_levels_html([{**x, "roles": ["your position", "proposal: long breakout"]}])
+    assert "(your position)" in both and "proposal: long" not in both
     assert ss.intraday_levels(make_bars(rows[:10], "AAA"), bars.dates[-1], True, [], None) is None
 
 
@@ -2508,7 +2511,8 @@ def test_main_intraday_adds_levels_for_the_market_and_proposals(offline, monkeyp
     assert set(by) >= {"QQQ", "SPY"} and by["QQQ"]["roles"] == ["market"] and len(by["QQQ"]["expiries"]) == 3
     proposed = {c["ticker"] for c in result["candidates"] if c["action"] in ss.TRADE_ACTIONS}
     assert proposed and proposed <= set(by) and all(by[t]["side"] in ("call", "put") for t in proposed)
-    assert "Intraday levels and 1-3 DTE spreads" in offline["_sent"][-1][2]
+    sent = offline["_sent"][-1][2]
+    assert "Intraday levels and 1-3 DTE spreads" in sent and "(proposal: " not in sent and "proposal: long" not in sent
     normal = ss.main(tickers="PULL", track_days=0, email="trader@example.com")
     assert normal["intraday_levels"] is None and "Intraday levels" not in offline["_sent"][-1][2]
 
