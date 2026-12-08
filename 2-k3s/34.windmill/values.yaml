@@ -5,7 +5,7 @@ ingress:
   enabled: false
 
 windmill:
-  tag: 1.902.3@sha256:c2c4e4d18e265f6cc93d3b627318d6fa54cca85e9e47e8b563bceaa19a7f7c94
+  tag: 1.904.1@sha256:bd507c09fd47edfd92bb9b28c221173cfb8453faf3fd60d1fdb01e0d9e5e502a
   imagePullPolicy: IfNotPresent
   appReplicas: 1
   extraReplicas: 0
