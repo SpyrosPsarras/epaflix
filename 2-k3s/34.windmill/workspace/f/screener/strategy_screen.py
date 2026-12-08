@@ -3692,98 +3692,111 @@ ROTATION_STYLE_TEXT = {
     "cyclical": "money is moving into cyclical areas (banks, industry, energy, materials): a bet on a stronger economy or "
                 "on inflation",
 }
-ROTATION_TOP = 3
 
 
 def rotation_style(ticker):
     return next((k for k, v in ROTATION_STYLES.items() if ticker in v), None)
 
 
-def rotation_reading(r):
-    """In plain words: why the ETF shows up as rotating."""
-    if r["rs10"] < 0:
-        text = "still behind SPY, but losing less than before"
-    elif r["rs63"] < 0:
-        text = "turning: behind SPY over 3 months, ahead over the last 2 weeks (new money coming in)"
-    else:
-        text = "leader speeding up: ahead of SPY over 3 months, and faster over the last 2 weeks"
-    return text + ("; cooled this week" if r["rs5"] < 0 <= r["rs10"] else "")
+# The theme and commodity ETFs of the rotation list under the nearest SPDR sector, so the email shows one table.
+ROTATION_SECTOR_ETFS = {
+    "XLK": ("SMH", "SOXX", "IGV", "SKYY", "CIBR", "BOTZ", "ARKK"), "XLC": ("FDN", "KWEB"), "XLV": ("XBI", "IBB", "IHI"),
+    "XLF": ("KRE", "KBE"), "XLY": ("ITB", "XHB", "XRT"), "XLI": ("IYT", "JETS", "PAVE", "ITA", "XAR"),
+    "XLE": ("XOP", "OIH", "USO", "URA"), "XLU": ("TAN", "ICLN"), "XLB": ("XME", "COPX", "LIT", "GDX", "GDXJ", "SIL", "GLD", "SLV"),
+}
+ROTATION_ETFS_SHOWN = 2  # accelerating theme ETFs per sector row
+FLOW_GRADES = {5: ("STRONG IN", GREEN), 4: ("IN", GREEN), 3: ("SLOWING", AMBER), 2: ("OUT", GREY), 1: ("STRONG OUT", RED)}
 
 
-def rotation_top(rotation, n=ROTATION_TOP):
-    """The n fastest accelerating ETFs, one per theme."""
-    out, seen = [], set()
-    for r in rotation or []:
-        if r.get("acceleration", 0) > 0 and r["name"] not in seen:
-            out.append(r)
-            seen.add(r["name"])
-    return out[:n]
-
-
-def rotation_html(rotation):
-    top = rotation_top(rotation)
-    if not top:
-        return ""
-    pct = lambda x: "N/A" if x is None else f"{x:+.1%}"
-    styles = [rotation_style(r["ticker"]) for r in top]
-    lead = max(set(styles), key=styles.count)
-    summary = (ROTATION_STYLE_TEXT[lead] if lead and styles.count(lead) * 2 > len(styles)
-               else "mixed: no single kind of sector leads")
-    rows = []
-    for r in top:
-        lv = r.get("levels") or {}
-        trend = ("above EMA50 and EMA200" if lv.get("above_ema50") and lv.get("above_ema200") else
-                 "above EMA200, below EMA50" if lv.get("above_ema200") else
-                 "below EMA200, above EMA50" if lv.get("above_ema50") else "below EMA50 and EMA200" if lv else "N/A")
-        rows.append([f"{r['ticker']} ({r['name']})", f"{pct(r['rs5'])} / {pct(r['rs10'])} / {pct(r['rs20'])} / {pct(r['rs63'])}",
-                     pct(r["acceleration"]), _n(lv.get("close")),
-                     _n(lv.get("high_20")) + (" (closed above)" if lv and lv["close"] > lv["high_20"] else ""), _n(lv.get("low_20")), trend,
-                     rotation_reading(r)])
-    return (_section("Rotation: where the money is moving", "sector and theme ETFs against SPY")
-            + f"<div style='font-size:13px;margin:2px 0 4px'><b>Reading:</b> {escape(summary[0].upper() + summary[1:])}.</div>"
-            + _table(["ETF", "vs SPY 1w / 2w / 1m / 3m", "Acceleration", "Price", "Breaks out above", "Support", "Trend",
-                      "Why it shows up"], rows)
-            + "<div style='font-size:12px;color:#666666'>vs SPY: the ETF's return minus SPY's. Acceleration: the lead over SPY "
-              "in the last 2 weeks minus its usual 2-week lead over 3 months; above 0, money comes in faster than before. "
-              "Breaks out above: the 20-day high; support: the 20-day low. Information only: an ETF trade is proposed "
-              "above, among the proposals, only on a breakout by the rules (tested resistance, volume) in a bullish market."
-              "</div>")
-
-
-def sector_rank_reading(r):
-    """Rank in words; r carries rank, of, acceleration, rs63."""
-    where = ("top 3: money comes in fastest" if r["rank"] <= 3 else
-             "bottom 3: money leaves fastest" if r["rank"] > r["of"] - 3 else "middle")
+def sector_grade(r):
+    """Flow grade 1-5 of a ranked sector; r carries rank, of, acceleration, rs63. A reading, not a backtested score."""
     if r["acceleration"] > 0:
-        flow = "leader speeding up" if r["rs63"] > 0 else "turning up from behind SPY"
-    else:
-        flow = "leader slowing down" if r["rs63"] > 0 else "behind SPY and slowing"
-    return f"{where}; {flow}"
+        return 5 if r["rank"] <= 3 else 4
+    if r["rank"] > r["of"] - 3:
+        return 1
+    return 3 if r["rs63"] > 0 else 2
 
 
-def sector_rank_html(ranks, rows):
-    """Under the rotation table: the sector rank of each setup of the day, the full sector order, and what the rank means."""
+def _grade_cell(grade):
+    label, (edge, back) = FLOW_GRADES[grade]
+    dots = "\u25cf" * grade + "\u25cb" * (5 - grade)
+    return f"<td {TD[:-1]};background:{back};color:{edge};white-space:nowrap'>{dots} <b>{label}</b></td>"
+
+
+def _flow_bar_cell(x, top, width=48):
+    """Acceleration as a bar left (out, red) or right (in, green) of a centre line, then the number."""
+    w = 0 if not top else max(1, round(width * min(abs(x) / top, 1)))
+    bar = f"<span style='display:inline-block;width:{w}px;height:10px;background:{(GREEN if x > 0 else RED)[0]}'></span>"
+    left = f"<td style='width:{width}px;text-align:right;padding:0;border-right:1px solid #999999'>{bar if x <= 0 else ''}</td>"
+    right = f"<td style='width:{width}px;padding:0'>{bar if x > 0 else ''}</td>"
+    return (f"<td {TD[:-1]};white-space:nowrap'><table cellspacing='0' cellpadding='0' style='display:inline-table;"
+            f"vertical-align:middle'><tr>{left}{right}</tr></table> {x:+.1%}</td>")
+
+
+def _trend_text(levels):
+    if not levels:
+        return "N/A"
+    if levels.get("above_ema50") and levels.get("above_ema200"):
+        return "up"
+    return "mixed" if levels.get("above_ema50") or levels.get("above_ema200") else "down"
+
+
+def _sector_extras(sector, by_ticker, rows):
+    """The sector's accelerating theme ETFs (fastest first, breakouts and proposals marked) and today's setups in it."""
+    proposed = {c["ticker"] for c in rows or [] if c.get("etf") and c["action"] in TRADE_ACTIONS}
+    themes = sorted((by_ticker[t] for t in ROTATION_SECTOR_ETFS.get(sector, ()) if t in by_ticker),
+                    key=lambda r: -r["acceleration"])
+    shown = [r for r in themes if r["acceleration"] > 0][:ROTATION_ETFS_SHOWN]
+    shown += [r for r in themes if r["ticker"] in proposed and r not in shown]
+    out = [f"<b>{escape(sector)} PROPOSED</b>"] if sector in proposed else []
+    for r in shown:
+        lv = r.get("levels") or {}
+        mark = (" <b>PROPOSED</b>" if r["ticker"] in proposed else
+                f" breakout above {_n(lv['high_20'])}" if lv and lv["close"] > lv["high_20"] else "")
+        out.append(f"<b>{escape(r['ticker'])}</b> {r['acceleration']:+.1%}{mark}")
+    setups, seen = [], set()
+    for c in rows or []:
+        if c.get("sector_etf") == sector and c["ticker"] not in seen:
+            seen.add(c["ticker"])
+            setups.append(escape(c["ticker"]) + ("" if c["action"] in TRADE_ACTIONS else " (watch)"))
+    if setups:
+        out.append("setups: " + ", ".join(setups))
+    return f"<td {TD}>{' · '.join(out) or '-'}</td>"
+
+
+def rotation_html(rotation, ranks=None, rows=()):
+    """One table for the rotation: the 11 SPDR sectors ranked by acceleration against SPY with a flow grade and bar, each
+    with its accelerating theme ETFs and today's setups in that sector."""
     if not ranks:
         return ""
     pct = lambda x: "N/A" if x is None else f"{x:+.1%}"
-    by_etf = {r["ticker"]: r for r in ranks}
-    table, seen = [], set()
-    for c in rows or []:
-        r = by_etf.get(c.get("sector_etf"))
-        if r is None or c["ticker"] in seen:
-            continue
-        seen.add(c["ticker"])
-        table.append([c["ticker"] + ("" if c["action"] in TRADE_ACTIONS else " (watch)"), f"{r['ticker']} ({r['name']})",
-                      f"{r['rank']} of {r['of']}", pct(r["acceleration"]), pct(r["rs63"]), sector_rank_reading(r)])
-    order = ", ".join(f"{r['rank']} {r['ticker']}" for r in ranks)
-    return ("<div style='font-size:13px;color:#444444;margin-top:6px'><b>Sector rank of today's setups</b> (information)</div>"
-            + (_table(["Ticker", "Sector ETF", "Rank", "Acceleration", "vs SPY 3m", "Reading"], table) if table else "")
-            + f"<div style='font-size:12px;margin:2px 0'>All sectors, fastest first: {escape(order)}.</div>"
-            + "<div style='font-size:12px;color:#666666'>Rank: the 11 sector ETFs (XLK, XLF, ...) ordered by acceleration "
-              "against SPY; 1 = money is coming into the sector fastest right now, 11 = it is leaving fastest. In past data, "
-              "long setups in a top-3 sector did better on average, mostly breakouts and squeezes, and setups in a bottom-3 "
-              "sector worse; for pullbacks it made little difference, and in 2017-2020 it was the other way round. So it "
-              "does not change the proposals: it tells you how much wind the sector gives the trade.</div>")
+    by_ticker = {r["ticker"]: r for r in rotation or []}
+    top_acc = max(abs(r["acceleration"]) for r in ranks)
+    inflow = [r for r in ranks if r["acceleration"] > 0][:3]
+    outflow = [r for r in ranks[::-1] if r["acceleration"] < 0][:3]
+    styles = [rotation_style(r["ticker"]) for r in inflow]
+    lead = max(set(styles), key=styles.count) if styles else None
+    summary = (ROTATION_STYLE_TEXT[lead] if lead and styles.count(lead) * 2 > len(styles)
+               else "mixed: no single kind of sector leads")
+    names = lambda rs: ", ".join(f"{r['name']} ({r['ticker']})" for r in rs) or "none"
+    table = []
+    for r in ranks:
+        lv = (by_ticker.get(r["ticker"]) or {}).get("levels")
+        table.append([f"<td {TD[:-1]};text-align:right'><b>{r['rank']}</b></td>", f"<td {TD}><b>{escape(r['ticker'])}</b> "
+                      f"{escape(r['name'])}</td>", _grade_cell(sector_grade(r)), _flow_bar_cell(r["acceleration"], top_acc),
+                      f"{pct(r.get('rs10'))} / {pct(r.get('rs63'))}", _trend_text(lv), _sector_extras(r["ticker"], by_ticker, rows)])
+    return (_section("Rotation: where the money is moving", f"{len(ranks)} sectors against SPY, fastest inflow first")
+            + f"<div style='font-size:13px;margin:2px 0'><b>Money in:</b> {escape(names(inflow))} · <b>Money out:</b> "
+              f"{escape(names(outflow))}</div>"
+            + (f"<div style='font-size:13px;margin:2px 0 4px'><b>Reading:</b> {escape(summary[0].upper() + summary[1:])}.</div>"
+               if inflow else "")
+            + _table(["#", "Sector", "Flow", "Acceleration", "vs SPY 2w / 3m", "Trend", "ETFs and setups"], table)
+            + "<div style='font-size:12px;color:#666666'>Flow: 5 dots top 3 and accelerating, 4 accelerating, 3 a leader over "
+              "3 months that slows, 2 behind SPY and slowing, 1 bottom 3 and slowing. Acceleration: the lead over SPY in the "
+              "last 2 weeks minus its usual 2-week lead over 3 months; right of the line money comes in faster than before. "
+              "Trend: the sector ETF against its EMA50 and EMA200. ETFs: the sector's theme ETFs that accelerate, fastest "
+              "first; breakout = closed above the 20-day high. Long setups in a top-3 sector did better in past data, but not "
+              "in every period: a reading, not a rule. An ETF trade is proposed only on a breakout by the rules.</div>")
 
 
 def etf_levels(bars):
@@ -3854,8 +3867,7 @@ def compact_email_html(result):
 
     if result.get("positions") is not None:
         parts.append(positions_html(result["positions"]))
-    parts.append(rotation_html((result.get("etf_setups") or {}).get("rotation")))
-    parts.append(sector_rank_html(result.get("sector_ranks"), rows))
+    parts.append(rotation_html((result.get("etf_setups") or {}).get("rotation"), result.get("sector_ranks"), rows))
 
     backdrop = result.get("backdrop")
     if backdrop is not None:
