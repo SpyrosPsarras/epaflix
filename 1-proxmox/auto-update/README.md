@@ -15,6 +15,8 @@ After the reboot `pve-auto-update-boot.service` runs `pve-auto-update after-boot
 
 A failure uncordons the k3s nodes, ends the silence, writes `/etc/pve/auto-update/failed` and mails root. The rotation stops until that file is removed. Successful runs only log to the journal. Root mail reaches Discord through the PVE `system-mail` notification matcher.
 
+patroklos stays out of the rotation (its timer is disabled): rebooting it takes TrueNAS, and with it worker-62's root disk and every `truenas-iscsi` volume, down, and this script does not stop those consumers. Reboot patroklos by hand with [Storage maintenance](../../README.md#storage-maintenance). The `failed` marker from 2026-12-04 still blocks the rotation; remove it when the timers are re-enabled on the other three nodes.
+
 The `nebula-sync` CronJob skips 04:00 to 07:59, so a Pi-hole rebooting with its node cannot fail a sync.
 
 ## Install

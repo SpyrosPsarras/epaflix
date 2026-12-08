@@ -104,48 +104,22 @@ After a real loss, edit `cluster/postgres-cluster.yaml` before it is applied. Re
 
 ## Storage maintenance
 
-Every `truenas-iscsi` volume is a zvol under `pithari/k8s/iscsi/vols` on the TrueNAS pool `pithari`, a raidz2 of four 12 TB disks in patroklos. Paperless mounts NFS from `pithari/paperless/data` on the same pool. Both datasets are encrypted with keys that TrueNAS stores and loads at boot, with a copy of each key in the vault. Unlock after a reboot has not been tested yet, so check `keystatus` after the first one. TrueNAS snapshot task `pithari` keeps daily recursive snapshots for 30 days. If TrueNAS is away for more than 2 minutes, the app volumes go read-only. A cordon does not prevent that. Stop the consumers first. Vaultwarden is one of them, so fetch any secret you need beforehand.
+Every `truenas-iscsi` volume is a zvol under `pithari/k8s/iscsi/vols` on the TrueNAS pool `pithari`, a raidz2 of four 12 TB disks in patroklos. Paperless and Immich mount NFS from `pithari/paperless/data` and `pithari/immich`. All workers mount the media share from `mpara-tank-lan`, and k3s-worker-62 boots from a zvol on `mpara-tank-lan` ([patroklos README](1-proxmox/patroklos/README.md#worker-62-disk)). The `pithari` datasets are encrypted with HEX keys that TrueNAS keeps in its database and loads at boot (tested 2026-12-08), with a copy of each key in the vault. iSCSI sessions use a 600 s recovery timeout, but nothing guarantees how long writes survive an outage, so stop the consumers before planned downtime. Vaultwarden is one of them: the owner keeps SSH or console access that does not need it, and does any credential-dependent recovery that way.
 
-```sh
-k() { kubectl --context epaflix "$@"; }
-for a in app-of-apps authentik discord forgejo home-assistant homelable paperless remote-pi servarr vaultwarden; do
-  k -n argocd patch application $a --type json -p '[{"op":"remove","path":"/spec/syncPolicy/automated"}]'
-done
-k -n vaultwarden patch cronjob vaultwarden-backup -p '{"spec":{"suspend":true}}'
-for c in paperless-backup paperless-share-lists; do k -n paperless patch cronjob $c -p '{"spec":{"suspend":true}}'; done
-backup_ns="app-authentik discord-media discord-windmill forgejo home-assistant homelable remote-pi servarr"
-for n in $backup_ns; do
-  for c in $(k -n $n get cronjob -l app.kubernetes.io/component=volume-backup -o name); do k -n $n patch $c -p '{"spec":{"suspend":true}}'; done
-done
-# Wait for every unfinished Job, manual runs included; vaultwarden-backup and stop-mode volume backups scale their app up on exit.
-unfinished() { out=$(for n in vaultwarden paperless $backup_ns; do k -n $n get jobs -o json || exit 1; done) && printf '%s\n' "$out" | jq -s '[.[].items[]|select(any(.status.conditions[]?; (.type=="Complete" or .type=="Failed") and .status=="True")|not)]|length'; }
-until [ "$(unfinished)" = 0 ]; do sleep 10; done    # a failed kubectl or jq prints nothing and keeps waiting
-scale() {
-  k -n app-authentik scale deploy authentik-worker --replicas=$1
-  for n in discord-media discord-windmill; do k -n $n scale deploy openclaw --replicas=$1; done
-  k -n forgejo scale deploy forgejo --replicas=$1
-  k -n home-assistant scale deploy esphome home-assistant roborock --replicas=$1
-  k -n homelable scale deploy homelable --replicas=$1
-  k -n paperless scale deploy paperless paperless-gpt --replicas=$1
-  k -n remote-pi scale deploy cpa-manager-plus --replicas=$1
-  k -n servarr scale deploy bazarr bazarr-autotranslate cleanuparr jellysweep lidarr lingarr navidrome \
-    prowlarr qbittorrent radarr seerr sonarr streamystats tdarr --replicas=$1
-  k -n vaultwarden scale deploy vaultwarden --replicas=$1
-}
-scale 0
-k get volumeattachment | grep democratic-csi    # wait until this prints nothing
-k -n paperless get pods                         # Paperless uses NFS, not a VolumeAttachment; wait until only paperless-converters runs, then reboot
-```
+Before TrueNAS stops (a TrueNAS-only restart or a patroklos reboot):
 
-When TrueNAS is back, `ssh truenas zpool status pithari` is healthy and `ssh truenas zfs get -H keystatus pithari/k8s pithari/paperless` shows `available` twice, start again:
+1. Pause Renovate: pause `app-of-apps`, then `renovate`, scale Deployment `renovate` to 0, record which open PRs have auto-merge on and disable it.
+2. List the consumers from live specs, namespace by namespace, skipping `t3code-work` and `mcp-hub-work` (the owner checks those two): every Deployment, StatefulSet, DaemonSet and CronJob whose pod template mounts a `truenas-iscsi` claim, an NFS volume or `/mnt/k3s-media`. Record each one's replicas, CronJob `suspend`, `tdarr-node`'s node selector, and its owning Application (the `argocd.argoproj.io/tracking-id` annotation) with that Application's sync policy. On 2026-12-08 that was 69 workloads in 14 namespaces; `holyarrs-trial` has no Application, so its recorded replicas are the only way back.
+3. Pause `app-of-apps`, wait until its running operation has finished and read its policy back. Then pause each owning Application the same way, suspend the CronJobs, and list the consumers again; a new one goes through the same stop.
+4. Wait until no Job in those namespaces is unfinished, manual runs included: `vaultwarden-backup` and stop-mode volume backups scale their app back up when they exit.
+5. Scale the consumers to 0 and give `tdarr-node` a node selector no node has. Wait until their pods are gone and `kubectl get volumeattachment` is empty.
+6. Run the CNPG primary check for k3s-worker-62, cordon and drain it (and k3s-master-52 for a patroklos reboot), then `qm shutdown 1062`. Check on patroklos that `dmsetup info -c --noheadings -o name` shows no `truenas--w62-` device and `iscsiadm -m session` no `k3s-worker-62` session; if one remains, clean it up while TrueNAS is still up. Wait for PBS tasks to end, `pct shutdown 1031`, and check that `/mnt/pbs-datastore` is gone from `/proc/self/mountinfo`.
+7. Check that no `vzdump` runs and `/etc/pve/auto-update/` has no `pending-*` file or `lock`. Then stop TrueNAS or reboot patroklos. After a `qemu-server` upgrade (`/run/qemu-server/force-legacy-cleanup` exists) this manual path is the only safe way to reboot patroklos. Never stop or restart `open-iscsi` on patroklos while 1062 runs: its stop logs out every session.
 
-```sh
-scale 1
-k -n vaultwarden patch cronjob vaultwarden-backup -p '{"spec":{"suspend":false}}'
-for c in paperless-backup paperless-share-lists; do k -n paperless patch cronjob $c -p '{"spec":{"suspend":false}}'; done
-k -n argocd patch application app-of-apps --type merge -p '{"spec":{"syncPolicy":{"automated":{"selfHeal":true}}}}'
-```
+When TrueNAS is back (after a patroklos reboot, `onboot` starts 1200, 1031 and 1062 in order; after a TrueNAS-only restart, `pct start 1031` and `qm start 1062`):
 
-`app-of-apps` then restores the sync policy of the other Applications, and their self-heal returns the `backup-*` CronJobs (`2-k3s/_volume-backup/README.md`) to the `suspend` value in git. The consumer list is from 2026-11-23. Recheck it with `k get pvc -A | grep truenas-iscsi` and PVC `paperless/paperless-data`, which is bound to the NFS PV `paperless-data-pithari`.
+1. Check that `pithari` and `mpara-tank-lan` are ONLINE, `zfs get keystatus pithari/k8s pithari/paperless pithari/immich` shows `available` three times, and the NFS shares are enabled. Run `2-k3s/30.democratic-csi/test/iscsi-smoke.yaml` once and clean it up (delete the pod, wait for detach, then the claim). On every worker, `/mnt/k3s-media` must be the export in `/proc/self/mountinfo` and a file must read; hold-taint (`epaflix.com/hold=true:NoSchedule`) any worker that fails.
+2. Restore in three layers: each workload once its own storage passes (replicas, CronJob values, and remove the temporary `tdarr-node` node selector), each child Application once all its workloads are back, then Renovate (auto-merge on the recorded PRs, replicas, policy) and `app-of-apps` last. Uncordon k3s-master-52 once it is Ready and k3s-worker-62 once its root is read-write and its media read passes.
+3. Before replacing a CNPG replica, the primary's `pg_stat_archiver.last_archived_time` (`cnpg_pg_stat_archiver_last_archived_time`) must be later than the time TrueNAS came back.
 
-TrueNAS replicates `pithari/immich` to `mpara-tank-lan/replicas/immich` (raw, still encrypted) after snapshot task `pithari`, and `mpara-tank-lan/minio` to `pithari/replicas/minio` after snapshot task `mpara-tank-lan`. Both snapshot tasks exclude the `replicas` datasets. `0-truenas/scripts/offsite-check.sh` runs hourly as root and posts to Discord when a replica's newest snapshot or the last Google Drive sync of MinIO is older than 30 hours.
+Measured on 2026-12-08: the patroklos shutdown took 3 min 5 s, and TrueNAS took about 100 s from start to export.

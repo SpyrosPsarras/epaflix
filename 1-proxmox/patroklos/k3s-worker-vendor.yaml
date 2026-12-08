@@ -1,0 +1,7 @@
+#cloud-config
+# Vendor data for k3s-worker-62 (VM 1062): install the guest agent at first boot, so the
+# host can read the VM's SSH host key through Proxmox before anyone trusts it.
+packages:
+  - qemu-guest-agent
+runcmd:
+  - systemctl enable --now qemu-guest-agent

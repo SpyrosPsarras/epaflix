@@ -76,6 +76,18 @@ zpool trim -w -r 64M rpool
 zpool set autotrim=on rpool
 ```
 
+## Worker-62 disk
+
+VM 1062 (k3s-worker-62) boots from LVM volume group `truenas-w62` on a 420G thick zvol, `mpara-tank-lan/k3s-worker-62`, that TrueNAS (VM 1200) exports as `iqn.2005-10.org.freenas.ctl:k3s-worker-62` (extent block size 512). The target's own initiator group (13) holds only patroklos. The zvol is excluded from the `mpara-tank-lan` snapshot task. Proxmox has an `lvm` storage `truenas-w62` restricted to patroklos and no `iscsi` storage, so `pvestatd` never logs in. The hookscript `local:snippets/wait-truenas-lun.sh` ([source](wait-truenas-lun.sh)) owns the session: `pre-start` waits for TrueNAS, logs in and waits for the volume group; `post-stop` deactivates it and logs out of this target only. `iscsid.conf` sets `replacement_timeout = 600`, and the node record has `node.startup = manual`.
+
+Start order is TrueNAS 50 (`down=600`), Pi-hole CT 1035 60, master-52 100, PBS CT 1031 150, worker-62 200 (`down=300`). Planned TrueNAS downtime follows [Storage maintenance](../../README.md#storage-maintenance). `pve-auto-update.timer` stays off here until the updater follows it.
+
+Worker-62 holds only volumes with a copy on another host: in practice the CNPG instance. Future single-copy `local-path` workloads exclude `k3s-worker-62`. Losing `mpara-tank-lan` loses this disk, the PBS datastore and the CNPG archive together; the database then recovers from the instances on 61 and 63, minus transactions not yet replicated.
+
+The zvol has `sync=disabled` (owner decision, 2026-12-08). On raidz2 HDDs with no log device, a 300 s `fio --fsync=1` 4k random-write run gave 13 IOPS and fsync p99 261 ms; with `sync=disabled` it gives 934 IOPS and p99 1.8 ms, the same as worker-61's HP RAID 5 (825 IOPS, p99 2 ms). The cost: TrueNAS acknowledges writes from memory, so a TrueNAS crash or a power cut can lose the last few seconds of worker-62's writes and damage its root filesystem. Then rebuild the VM (below); Postgres rebuilds its instance from the primary, and if 62 held the primary, the last seconds of commits are lost.
+
+To rebuild the VM, follow phase 2 of `docs/superpowers/plans/2026-12-07-one-worker-per-host.md`: an Ubuntu 24.04 cloud image, the vendor snippet [`k3s-worker-vendor.yaml`](k3s-worker-vendor.yaml) installed as `local:snippets/k3s-worker-vendor.yaml`, which adds `qemu-guest-agent`, the node setup copied from worker-63, and the join with the bootstrap taint and the `k3s-agent` plan label.
+
 ## ssd-raid storage
 
 Storage `ssd-raid` is an LVM volume group on the evanthoulaki SSD RAID 5 (3 × 240 GB, P440ar logical drive 1). evanthoulaki shares that drive over iSCSI as `iqn.2026-11.com.epaflix:evanthoulaki.ssd-raid5` on `10.0.0.11:3260`. Its LIO ACL lists the initiators of shypowder and patroklos. `ssd-iscsi` and `ssd-raid` are enabled on those two nodes, and `ssd-raid` has `shared 1`. Its only disk is the k3s-worker-64 disk on shypowder.
