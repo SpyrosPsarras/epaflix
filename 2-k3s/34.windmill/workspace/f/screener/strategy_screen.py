@@ -4101,7 +4101,14 @@ def _levels_text(items):
     return ", ".join(f"{x['level']} {x['price']:g}" for x in items) or "none near"
 
 
+def _not_proposal(roles):
+    return [r for r in roles if not r.startswith("proposal")]
+
+
 def intraday_levels_html(items):
+    """The levels of the market and your positions at the top of an intraday email. The proposals have their cards below,
+    so a ticker that is only a proposal is left out here; the run result keeps its levels."""
+    items = [x for x in items or [] if _not_proposal(x["roles"])]
     if not items:
         return ""
     rows = []
@@ -4114,7 +4121,7 @@ def intraday_levels_html(items):
             mark = lambda side: " (the proposal's side)" if x["side"] == side else ""
             lines.append(f"{e['expiry']} ({e['sessions']} DTE, expected move ±{e['move']:g}): call spread buy {c['buy']:g} / sell "
                          f"{c['sell']:g} ({c['at']}){mark('call')}; put spread buy {p['buy']:g} / sell {p['sell']:g} ({p['at']}){mark('put')}")
-        head = (f"<b>{escape(x['ticker'])}</b> {x['price']:g} ({escape(', '.join(x['roles']))}), "
+        head = (f"<b>{escape(x['ticker'])}</b> {x['price']:g} ({escape(', '.join(_not_proposal(x['roles'])))}), "
                 f"{'above' if x['above_pivot'] else 'below'} the pivot {x['pivot']:g}, ATR {x['atr14']:g}")
         rows.append(f"<li>{head}<ul>" + "".join(f"<li>{escape(t)}</li>" for t in lines) + "</ul></li>")
     return ("<p><b>Intraday levels and 1-3 DTE spreads</b> (information, not a proposal: no option prices and no backtest of "
