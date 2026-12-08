@@ -3494,11 +3494,6 @@ def extreme_html(x):
             + "".join(f"<li>{escape(t)}</li>" for t in lines) + "</ul>")
 
 
-def _without_backtest(text):
-    """The advice without its backtest sentences: the short email gives the plan, the run result keeps the numbers."""
-    return " ".join(s for s in re.split(r"(?<=\.)\s+", text or "") if "backtest" not in s)
-
-
 def _why(row, clauses=3):
     """The reason of the setup, without backtest numbers, at most `clauses` parts."""
     text = row.get("recommendation") or ""
@@ -3846,11 +3841,7 @@ def compact_email_html(result):
     """The short daily email: market line, index trades, extreme move, recovery watch, the proposals as cards, your
     positions and the rotation as tables, and the alerts of the day; everything else stays in the run result."""
     m = result["market"]
-    phase = m.get("phase") or {}
-    parts = [market_html(m)]
-    if phase.get("switched") or phase.get("dead_cat") or m.get("index_long"):
-        parts.append(f"<p style='font-size:13px'>{escape(_without_backtest(phase.get('advice', '')))}</p>")
-    parts.append(index_cards(m))
+    parts = [market_html(m), index_cards(m)]  # the phase advice text repeats these cards and the proposals; it stays in the run result
     if result.get("extreme_move"):
         parts.append(extreme_html(result["extreme_move"]))
     if result.get("recovery_watch"):

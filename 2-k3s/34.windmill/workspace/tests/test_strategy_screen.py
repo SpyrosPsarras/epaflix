@@ -2936,7 +2936,7 @@ def test_main_marks_unscored_candidates(offline):
     assert all(c["scored"] == (c["strategy"] not in ss.UNSCORED) for c in result["candidates"]) and result["candidates"]
 
 
-def test_compact_proposals_spread_row_notes_and_advice_without_backtest():
+def test_compact_proposals_spread_row_and_notes():
     spread = {"legs": [{"buy": 301.08, "sell": 286.03}], "expiry_after": "2026-12-08", "take_profit": 0.5, "exit_by": "2026-12-01",
               "sessions": 5}
     rows = [{"ticker": "AVGO", "strategy": "rally_rejection", "action": "bear_put_spread", "score": 61, "entry": 301.08, "stop": 320.5,
@@ -2958,10 +2958,11 @@ def test_compact_proposals_spread_row_notes_and_advice_without_backtest():
     assert html.index("1. AVGO: BEAR PUT SPREAD · top pick") < html.index("2. MA: LONG</b>")
     assert html.count("border-left:6px solid #b71c1c") == 1 and html.count("border-left:6px solid #1b5e20") == 1
     assert "<b>Note:</b> same exposure as AXP (0.83); alternatives V" in html
-    advice = ("SWITCH today from bounce to falling. Decline, still falling: SHORT setups as bear put debit spreads only. In the "
-              "backtest the short-dated spreads lost about 0.06-0.13 of the debit per trade here (48% won). Keep each spread small.")
-    assert ss._without_backtest(advice) == ("SWITCH today from bounce to falling. Decline, still falling: SHORT setups as bear put "
-                                            "debit spreads only. Keep each spread small.")
+    advice = "SWITCH today from bounce to falling. ALERT: bounce inside a decline started today. Proposal: a tight long."
+    market = {**email_result([])["market"], "phase": {"phase": "bounce", "switched": True, "dead_cat": "EMA200", "advice": advice},
+              "index_long": {"ticker": "QQQ", "stop": 607.74, "target": 679.5, "target_line": "EMA200", "exit_by": "2026-12-22"}}
+    html = ss.email_html({**email_result([]), "market": market, "settings": {"compact_report": 1}})
+    assert "QQQ: TIGHT LONG (index)" in html and "SWITCH today" not in html and "Proposal: a tight long" not in html
 
 
 def rot(ticker, name, rs5, rs10, rs20, rs63, **levels):
