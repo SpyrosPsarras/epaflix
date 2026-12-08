@@ -2628,7 +2628,7 @@ def test_etf_breakout_needs_accelerating_rotation(offline):
     assert all(e["ticker"] != "USO" for e in result["data_errors"])
     assert "<td>ETF: Biotech</td>" in ss.email_html({**result, "settings": {**result["settings"], "compact_report": 0}})
     html = ss.email_html(result)
-    assert "XBI: LONG" in html and "breakout setup · ETF: Biotech" in html and ">XBI (Biotech)</td>" in html
+    assert "XBI: LONG" in html and "breakout setup · ETF: Biotech" in html and "<b>XBI</b> " in html and "<b>PROPOSED</b>" in html
     xbi = next(r for r in result["etf_setups"]["rotation"] if r["ticker"] == "XBI")
     assert set(xbi["levels"]) == {"close", "high_20", "low_20", "ema50", "ema200", "above_ema50", "above_ema200"}
     strict = ss.main(tickers="PULL", settings={"etf_min_acceleration": 0.5})
@@ -2969,37 +2969,55 @@ def rot(ticker, name, rs5, rs10, rs20, rs63, **levels):
             "acceleration": round(rs10 - rs63 * 10 / 63, 4), "levels": levels or None}
 
 
-def test_rotation_block_explains_levels_and_the_kind_of_flow():
+def test_rotation_block_is_one_sector_table_with_grades_etfs_and_setups():
     up = {"close": 100.0, "high_20": 104.0, "low_20": 95.0, "ema50": 99.0, "ema200": 97.0, "above_ema50": True,
           "above_ema200": True}
     rotation = [rot("XBI", "Biotech", 0.02, 0.12, 0.08, 0.03, **up), rot("IBB", "Biotech", 0.01, 0.08, 0.07, 0.09, **up),
                 rot("ARKK", "Innovation", -0.01, 0.05, -0.05, -0.07, **{**up, "above_ema50": False}),
-                rot("CIBR", "Cybersecurity", 0.05, 0.10, 0.07, 0.12, **up), rot("XLE", "Energy", 0.0, -0.01, 0.0, 0.05)]
-    assert [r["ticker"] for r in ss.rotation_top(rotation)] == ["XBI", "ARKK", "CIBR"]  # one per theme
-    assert ss.rotation_reading(rotation[0]).startswith("leader speeding up")
-    assert ss.rotation_reading(rotation[2]) == ("turning: behind SPY over 3 months, ahead over the last 2 weeks (new money "
-                                                "coming in); cooled this week")
-    assert ss.rotation_reading(rotation[4]) == "still behind SPY, but losing less than before"
-    html = ss.rotation_html(rotation)
-    assert "<b>Reading:</b> Money is moving into growth and speculative areas" in html
-    row = "".join(TD_ + v + "</td>" for v in ("XBI (Biotech)", "+2.0% / +12.0% / +8.0% / +3.0%", "+11.5%", "100", "104", "95",
-                                             "above EMA50 and EMA200"))
-    assert row in html and TD_ + "below EMA200, above EMA50" not in html and "above EMA200, below EMA50" in html
-    assert "Breaks out above: the 20-day high" in html and "closed above" not in html
-    assert TD_ + "104 (closed above)</td>" in ss.rotation_html([{**rotation[0], "levels": {**up, "close": 105.0}}])
-    mixed = [rot("XLP", "Consumer staples", 0.01, 0.03, 0.04, 0.05), rot("XLE", "Energy", 0.0, 0.04, 0.0, 0.01),
-             rot("SMH", "Semiconductors", 0.0, 0.02, 0.0, 0.0)]
-    html = ss.rotation_html(mixed)
-    assert "Mixed: no single kind of sector leads" in html and TD_ + "N/A</td>" in html
-    assert "Money is moving to defensive" in ss.rotation_html([mixed[0], rot("GLD", "Gold", 0.0, 0.03, 0.0, 0.0)])
-    assert ss.rotation_html([rotation[4]]) == "" and ss.rotation_html(None) == ""
+                rot("CIBR", "Cybersecurity", 0.05, 0.10, 0.07, 0.12, **{**up, "close": 105.0}),
+                rot("SMH", "Semiconductors", 0.0, 0.04, 0.0, 0.0), rot("XLE", "Energy", 0.0, -0.01, 0.0, 0.05),
+                rot("XLV", "Health care", 0.0, 0.03, 0.0, 0.0, **up), rot("XOP", "Oil & gas producers", 0.0, -0.02, 0.0, 0.0)]
+    ranks = [{"ticker": t, "name": n, "rs10": rs10, "rs63": rs63, "acceleration": acc, "rank": k, "of": 11}
+             for k, (t, n, rs10, rs63, acc) in enumerate([("XLV", "Healthcare", 0.03, 0.0, 0.03), ("XLK", "Technology", 0.02, 0.01, 0.01),
+                                                         ("XLF", "Financial", 0.0, 0.02, -0.005), ("XLU", "Utilities", -0.01, -0.01, -0.008),
+                                                         ("XLE", "Energy", -0.01, 0.05, -0.02)], 1)]
+    assert [ss.sector_grade(r) for r in ranks] == [5, 5, 3, 2, 3]
+    assert ss.sector_grade({**ranks[2], "rank": 2, "of": 11, "acceleration": 0.01}) == 5
+    assert ss.sector_grade({"rank": 5, "of": 11, "acceleration": 0.01, "rs63": -0.02}) == 4
+    assert ss.sector_grade({"rank": 5, "of": 11, "acceleration": -0.01, "rs63": -0.02}) == 2
+    rows = [{"ticker": "XLV", "etf": "Health care", "action": "long"}, {"ticker": "CIBR", "etf": "Cybersecurity", "action": "long"},
+            {"ticker": "NVDA", "sector_etf": "XLK", "action": "long"}, {"ticker": "AMD", "sector_etf": "XLK", "action": "watch"},
+            {"ticker": "XOM", "sector_etf": "XLE", "action": "watch"}]
+    html = ss.rotation_html(rotation, ranks, rows)
+    assert html.index("<b>XLV</b> Healthcare") < html.index("<b>XLK</b> Technology") < html.index("<b>XLE</b> Energy")
+    assert "<b>Money in:</b> Healthcare (XLV), Technology (XLK) · <b>Money out:</b> Energy (XLE), Utilities (XLU), " \
+           "Financial (XLF)" in html
+    assert "<b>Reading:</b> Mixed: no single kind of sector leads" in html  # XLV defensive, XLK growth
+    growth = ss.rotation_html(None, [{**ranks[1], "rank": 1}, {**ranks[0], "ticker": "XLC", "rank": 2}, ranks[2]])
+    assert "<b>Reading:</b> Money is moving into growth and speculative areas" in growth
+    assert "\u25cf\u25cf\u25cf\u25cf\u25cf <b>STRONG IN</b>" in html and "\u25cf\u25cf\u25cb\u25cb\u25cb <b>OUT</b>" in html
+    assert ss.sector_grade({**ranks[4], "rank": 11}) == 1 and "<b>STRONG OUT</b>" in ss.rotation_html(None, [{**ranks[4], "rank": 11}])
+    assert "\u25cf\u25cf\u25cf\u25cb\u25cb <b>SLOWING</b>" in html  # XLF: leader over 3 months, slowing
+    assert "+3.0%</td>" in html and "width:48px;height:10px" in html  # the fastest sector fills the bar
+    assert TD_ + "+3.0% / +0.0%</td>" + TD_ + "up</td>" in html and TD_ + "N/A</td>" in html  # no levels for XLK
+    tech = html[html.index("<b>XLK</b> Technology"):html.index("<b>XLF</b>")]
+    assert "<b>CIBR</b> +8.1% <b>PROPOSED</b> · <b>ARKK</b> +6.1% · setups: NVDA, AMD (watch)" in tech
+    assert "SMH" not in tech  # only the 2 fastest, plus a proposed one
+    assert "<b>XLV PROPOSED</b> · <b>XBI</b> +11.5%" in html and "<b>XBI</b> +11.5% breakout" not in html
+    energy = html[html.index("<b>XLE</b> Energy"):]
+    assert "setups: XOM (watch)" in energy and "XOP" not in energy  # no accelerating theme ETF
+    assert ss.rotation_html(rotation, [], rows) == "" and ss.rotation_html(None, None) == ""
+    quiet = ss.rotation_html(None, ranks[2:], None)
+    assert "Reading" not in quiet and "<b>Money in:</b> none" in quiet and TD_ + "-</td>" in quiet
+    breaking = ss.rotation_html([{**rotation[0], "levels": {**up, "close": 105.0}}], [{**ranks[0], "ticker": "XLV"}])
+    assert "<b>XBI</b> +11.5% breakout above 104" in breaking
     bars = make_bars(uptrend(260, 100, 0.2))
     lv = ss.etf_levels(bars)
     assert lv["high_20"] == round(max(bars.high[-21:-1]), 2) and lv["low_20"] == round(min(bars.low[-20:]), 2)
     assert lv["above_ema50"] and lv["above_ema200"] and lv["close"] == round(bars.close[-1], 2)
 
 
-def test_sector_rank_orders_sectors_by_acceleration_and_explains_the_rank():
+def test_sector_rank_orders_sectors_by_acceleration():
     days = [date(2026, 1, 1) + timedelta(days=i) for i in range(80)]
     spy = {d: 100.0 for d in days}
     fast = {d: 100.0 + (5.0 if i >= 70 else 0.0) for i, d in enumerate(days)}  # jumps in the last 10 sessions
@@ -3008,20 +3026,9 @@ def test_sector_rank_orders_sectors_by_acceleration_and_explains_the_rank():
     ranks = ss.sector_ranking({"XLK": slow, "XLE": fast, "XLU": down, "XLP": {days[0]: 1.0}}, spy)
     assert [(r["ticker"], r["rank"], r["of"]) for r in ranks] == [("XLE", 1, 3), ("XLK", 2, 3), ("XLU", 3, 3)]
     assert ranks[0]["name"] == "Energy" and ranks[0]["acceleration"] > 0 > ranks[1]["acceleration"] > ranks[2]["acceleration"]
-    assert ss.sector_rank_reading({"rank": 1, "of": 11, "acceleration": 0.02, "rs63": 0.05}) == \
-        "top 3: money comes in fastest; leader speeding up"
-    assert ss.sector_rank_reading({"rank": 10, "of": 11, "acceleration": -0.01, "rs63": -0.02}) == \
-        "bottom 3: money leaves fastest; behind SPY and slowing"
-    assert ss.sector_rank_reading({"rank": 5, "of": 11, "acceleration": 0.01, "rs63": -0.02}) == "middle; turning up from behind SPY"
-    rows = [{"ticker": "XOM", "sector_etf": "XLE", "action": "long"}, {"ticker": "KO", "sector_etf": "XLP", "action": "watch"},
-            {"ticker": "NEE", "sector_etf": "XLU", "action": "watch"}]
-    html = ss.sector_rank_html(ranks, rows)
-    assert TD_ + "XOM</td>" + TD_ + "XLE (Energy)</td>" + TD_ + "1 of 3</td>" in html
-    assert TD_ + "NEE (watch)</td>" in html and "KO" not in html  # no rank without the sector's data
-    assert "All sectors, fastest first: 1 XLE, 2 XLK, 3 XLU." in html and "1 = money is coming into the sector fastest" in html
-    assert "<table" not in ss.sector_rank_html(ranks, []) and ss.sector_rank_html([], rows) == ""
     result = {**email_result(None), "settings": {"compact_report": 1}, "candidates": [], "sector_ranks": ranks}
-    assert "Sector rank of today's setups" in ss.email_html(result)
+    html = ss.email_html(result)
+    assert "Rotation: where the money is moving" in html and "Sector rank of today" not in html
 
 
 def test_main_puts_the_sector_rank_on_candidates(offline):
