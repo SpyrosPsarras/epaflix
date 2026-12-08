@@ -84,7 +84,7 @@ Start order is TrueNAS 50 (`down=600`), Pi-hole CT 1035 60, master-52 100, PBS C
 
 Worker-62 holds only volumes with a copy on another host: in practice the CNPG instance. Future single-copy `local-path` workloads exclude `k3s-worker-62`. Losing `mpara-tank-lan` loses this disk, the PBS datastore and the CNPG archive together; the database then recovers from the instances on 61 and 63, minus transactions not yet replicated.
 
-The disk is slow for sync writes: a 300 s `fio --fsync=1` 4k random-write run on 2026-12-08 gave 13 IOPS, fsync p50 65 ms and p99 261 ms on worker-62, against 825 IOPS and p99 2 ms on worker-61's HP RAID 5. When the CNPG primary has moved to 62 after a cordon or failover, move it back: cordon 62, wait until the primary is Ready elsewhere, uncordon.
+The zvol has `sync=disabled` (owner decision, 2026-12-08). On raidz2 HDDs with no log device, a 300 s `fio --fsync=1` 4k random-write run gave 13 IOPS and fsync p99 261 ms; with `sync=disabled` it gives 934 IOPS and p99 1.8 ms, the same as worker-61's HP RAID 5 (825 IOPS, p99 2 ms). The cost: TrueNAS acknowledges writes from memory, so a TrueNAS crash or a power cut can lose the last few seconds of worker-62's writes and damage its root filesystem. Then rebuild the VM (below); Postgres rebuilds its instance from the primary, and if 62 held the primary, the last seconds of commits are lost.
 
 To rebuild the VM, follow phase 2 of `docs/superpowers/plans/2026-12-07-one-worker-per-host.md`: an Ubuntu 24.04 cloud image, the vendor snippet [`k3s-worker-vendor.yaml`](k3s-worker-vendor.yaml) installed as `local:snippets/k3s-worker-vendor.yaml`, which adds `qemu-guest-agent`, the node setup copied from worker-63, and the join with the bootstrap taint and the `k3s-agent` plan label.
 
