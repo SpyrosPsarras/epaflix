@@ -25,7 +25,7 @@ log_error() {
 }
 
 MASTER_IPS=(51 52 53)
-WORKER_IPS=(61 62 63 65)
+WORKER_IPS=(61 62 63)
 ALL_IPS=("${MASTER_IPS[@]}" "${WORKER_IPS[@]}")
 
 log_info "Starting DNS configuration for K3s cluster"

@@ -47,7 +47,6 @@ spec:
         - ipBlock: {cidr: 192.168.10.62/32}
         - ipBlock: {cidr: 192.168.10.63/32}
         - ipBlock: {cidr: 192.168.10.64/32}
-        - ipBlock: {cidr: 192.168.10.65/32}
         - ipBlock: {cidr: 192.168.10.200/32}
       ports:
         - {protocol: TCP, port: 22}
