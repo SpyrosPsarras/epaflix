@@ -148,7 +148,7 @@ class SetupTests(unittest.TestCase):
         settings = json.loads((self.agent / 'settings.json').read_text())
         self.assertEqual(settings['skills'], [
             '!**/.agents/skills/ponytail/**', str(self.home / 'work/ai-skills/plugins'),
-            *(str(self.home / 'tstack/skills' / name) for name in ('council', 'modernize', 'sol-loop'))])
+            *(str(self.home / 'tstack/skills' / name) for name in ('council', 'modernize'))])
 
     def test_settings_preserve_user_keys_and_rewrite_owned_resources(self):
         (self.agent / 'settings.json').write_text(json.dumps({
@@ -158,7 +158,8 @@ class SetupTests(unittest.TestCase):
         self.write()
         settings = json.loads((self.agent / 'settings.json').read_text())
         self.assertEqual(settings['theme'], 'light')
-        self.assertEqual(settings['skills'], ['!**/.agents/skills/ponytail/**', str(self.home / 'tstack/skills')])
+        self.assertEqual(settings['skills'], ['!**/.agents/skills/ponytail/**', str(self.home / 'tstack/skills'),
+                                              f'-{self.home / "tstack/skills/sol-loop"}'])
         self.assertEqual(settings['pi-cliproxyapi-provider'], {'userKey': True, 'gpt56ContextWindow': 'canonical'})
         self.assertEqual(settings['retry'], {'baseDelayMs': 1000, 'maxRetries': 8, 'provider': {
             'timeoutMs': 5000, 'maxRetries': 100, 'maxRetryDelayMs': 0}})
