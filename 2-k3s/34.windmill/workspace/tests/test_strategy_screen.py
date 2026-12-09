@@ -2504,12 +2504,17 @@ def test_key_levels_use_the_last_completed_session_and_todays_range():
     assert all(s["price"] < 102 for s in x["supports"]) and all(r["price"] > 102 for r in x["resistances"])
     assert x["expiries"] and all(e["call_spread"]["sell"] > e["call_spread"]["buy"] > e["put_spread"]["sell"] for e in x["expiries"])
     html = ss.intraday_levels_html([x])
-    assert "Intraday levels and 1-3 DTE spreads" in html and "no option prices" in html and "Weekly expiries only" in html
-    assert "(the proposal&#x27;s side)" in html and ss.intraday_levels_html([]) == ""
+    assert "Intraday levels and 1-3 DTE spreads" in html and "no option prices" in html and "weekly only (Fridays)" in html
+    assert "\u25c0 the proposal&#x27;s side" in html and ss.intraday_levels_html([]) == ""
+    assert html.count("1-3 DTE SPREADS</b>") == 1 and "border-left:6px solid #0d47a1" in html  # one card per ticker
+    assert ">Call spread buy / sell</th>" in html and ">Put spread buy / sell</th>" in html and "<li>" not in html
+    e = x["expiries"][0]
+    assert f"{e['expiry']}</td><td {ss.TD}>{e['sessions']}</td><td {ss.TD}>\u00b1{e['move']:g}</td>" in html
+    assert f"{e['put_spread']['buy']:g} / {e['put_spread']['sell']:g}" in html
     assert ss.intraday_levels_html([{**x, "roles": ["proposal: long breakout"]}]) == ""  # its card is below
     assert ss.intraday_levels_html([{**x, "roles": ["your position"]}]) == ""  # positions are in the evening email
     both = ss.intraday_levels_html([{**x, "roles": ["market", "your position", "proposal: long breakout"]}])
-    assert "(market)" in both and "your position" not in both and "proposal: long" not in both
+    assert "1-3 DTE SPREADS" in both and "your position" not in both and "proposal: long" not in both
     assert ss.intraday_levels(make_bars(rows[:10], "AAA"), bars.dates[-1], True, [], None) is None
 
 
