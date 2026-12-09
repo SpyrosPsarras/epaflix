@@ -89,6 +89,7 @@ jobs:
           python3 2-k3s/12.renovate/tools/manifests.test.py -v
           python3 2-k3s/22.gh-runner/tools/manifests.test.py -v
           python3 2-k3s/41.overlook/tools/manifests.test.py -v
+          python3 2-k3s/21.tailscale/policy.test.py -v
           python3 2-k3s/_volume-backup/minio-setup.test.py -v
           python3 2-k3s/_volume-backup/render.py --check
           python3 2-k3s/_volume-backup/tools/render.test.py -v

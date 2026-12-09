@@ -32,7 +32,8 @@ tailnet peers. Each pod joins the tailnet as `t3code-homelab` or `t3code-work`
 with `tag:t3code`. It accepts no subnet routes and no tailnet DNS. MagicDNS is
 off, so the pods resolve tailnet names only through `hostAliases`. The
 [tailnet policy](../../21.tailscale/policy.json) lets `tag:t3code` reach only
-`spylinux` on TCP 3773. Its identity lives on the `t3code-tailscale` PVC,
+`spylinux` on TCP 3773, plus homelab to work on TCP 3773 for
+[temporary work links](#temporary-work-link). Its identity lives on the `t3code-tailscale` PVC,
 which only the sidecar mounts.
 
 Set `namespace` to `t3code-homelab` or `t3code-work` for the commands below:
@@ -86,6 +87,16 @@ code=$(kubectl --context epaflix -n "$namespace" exec "$pod" -c t3 -- \
 url="http://$namespace.tailea078a.ts.net:3773/pair#token=$code"
 echo "$url"; qrencode -t ansiutf8 "$url"
 ```
+
+## Temporary work link
+
+A homelab thread may link the work backend only when Spyros asks for it in
+that thread. The agent calls `t3_environment_link` with hint `work` and
+read-only access unless he asks for more. Spyros approves the card, and the
+agent unlinks with `t3_environment_unlink` when that task ends. The tailnet
+host entries in `policy.json` pin both pods' addresses; update them with
+`40-tailnet.conf` if a pod is enrolled again. Work cannot reach homelab over
+the tailnet. Check with `python3 2-k3s/21.tailscale/policy.test.py -v`.
 
 ## Zed SSH access
 
