@@ -4,7 +4,9 @@
     "tag:t3code": ["spypsarras@gmail.com"]
   },
   "hosts": {
-    "spylinux": "100.119.235.123"
+    "spylinux": "100.119.235.123",
+    "t3code-homelab": "100.64.37.28",
+    "t3code-work": "100.114.66.85"
   },
   "grants": [{
     "src": ["spypsarras@gmail.com"],
@@ -17,6 +19,10 @@
   }, {
     "src": ["tag:t3code"],
     "dst": ["spylinux"],
+    "ip": ["tcp:3773"]
+  }, {
+    "src": ["t3code-homelab"],
+    "dst": ["t3code-work"],
     "ip": ["tcp:3773"]
   }, {
     "src": ["spypsarras@gmail.com"],
