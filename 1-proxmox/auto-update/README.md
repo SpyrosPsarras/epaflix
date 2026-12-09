@@ -1,6 +1,6 @@
 # Proxmox node auto-update
 
-Every night at 04:30 one Proxmox node installs all updates and reboots. The order is shypowder, takaros, evanthoulaki, patroklos, so each node updates every fourth night. Design: `docs/superpowers/specs/2026-12-02-proxmox-auto-update-design.md`.
+Every night at 05:20 host time (Europe/Oslo) one Proxmox node installs all updates and reboots. That is after the latest possible end of the k3s volume backups (02:00 to 03:37 UTC, 30-minute deadline), `aaaa-tripwire` (03:40 UTC, 30-minute deadline) and `cliproxy-heartbeat` (05:00 Oslo, 15-minute deadline), so the drain does not evict them. The order is shypowder, takaros, evanthoulaki, patroklos, so each node updates every fourth night. Design: `docs/superpowers/specs/2026-12-02-proxmox-auto-update-design.md`.
 
 `pve-auto-update.timer` starts `pve-auto-update run` on every node. Only today's node does anything:
 
@@ -15,7 +15,7 @@ After the reboot `pve-auto-update-boot.service` runs `pve-auto-update after-boot
 
 A failure uncordons the k3s nodes, ends the silence, writes `/etc/pve/auto-update/failed` and mails root. The rotation stops until that file is removed. Successful runs only log to the journal. Root mail reaches Discord through the PVE `system-mail` notification matcher.
 
-patroklos stays out of the rotation (its timer is disabled): rebooting it takes TrueNAS, and with it worker-62's root disk and every `truenas-iscsi` volume, down, and this script does not stop those consumers. Reboot patroklos by hand with [Storage maintenance](../../README.md#storage-maintenance). The `failed` marker from 2026-12-04 still blocks the rotation; remove it when the timers are re-enabled on the other three nodes.
+patroklos stays out of the rotation (its timer is disabled): rebooting it takes TrueNAS, and with it worker-62's root disk and every `truenas-iscsi` volume, down, and this script does not stop those consumers. Reboot patroklos by hand with [Storage maintenance](../../README.md#storage-maintenance).
 
 The `nebula-sync` CronJob skips 04:00 to 07:59, so a Pi-hole rebooting with its node cannot fail a sync.
 

@@ -1,8 +1,8 @@
 [Unit]
-Description=Start the nightly Proxmox node update at 04:30
+Description=Start the nightly Proxmox node update at 05:20
 
 [Timer]
-OnCalendar=*-*-* 04:30:00
+OnCalendar=*-*-* 05:20:00
 Persistent=false
 
 [Install]
