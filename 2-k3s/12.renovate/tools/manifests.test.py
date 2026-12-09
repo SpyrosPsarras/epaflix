@@ -10,7 +10,7 @@ RENOVATE = Path(__file__).resolve().parents[1]
 ALLOWED_COMMANDS = [
     r"^bash 2-k3s/13\.t3code/env/tools/sync-lock\.sh$",
     r"^bash 2-k3s/13\.t3code/env/tools/sync-runtime-image\.sh$",
-    r"^bash 2-k3s/13\.t3code/one/tools/sync-shared\.sh$",
+    r"^bash 2-k3s/13\.t3code/env/tools/sync-shared\.sh$",
     r"^bash images/openclaw-discord/sync-lock\.sh$",
     r"^bash images/llama-prism/sync-checksum\.sh$",
     r"^bash 2-k3s/36\.home-assistant/tools/sync-checksums\.sh$",

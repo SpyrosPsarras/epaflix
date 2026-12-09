@@ -123,8 +123,8 @@ rather than applying manifests directly.
 
 ## Owner-only vault and local agent steps
 
-Run this section in the owner's local shell, not as an agent or from the
-mixed pod. It requires homelab kubectl and the Bitwarden CLI installed as
+Run this section in the owner's local shell, not as an agent or from a T3
+pod. It requires homelab kubectl and the Bitwarden CLI installed as
 `bw`; no Azure or work account login is needed.
 
 1. O1: Unlock an existing vault CLI login without printing the session:
@@ -135,7 +135,7 @@ mixed pod. It requires homelab kubectl and the Bitwarden CLI installed as
    ```
 
    For a first login, configure the owner's vault server and use
-   `BW_SESSION="$(bw login --raw)"` instead. Do not copy the mixed pod's login
+   `BW_SESSION="$(bw login --raw)"` instead. Do not copy a T3 pod's login
    cache or session.
 
 2. O2: Copy the four tokens into separate vault items. Each invocation asks

@@ -1,10 +1,5 @@
 **
 !versions.env
-!one/
-!one/files/
-!one/files/cc-safety-net-install.py
-!one/files/cc-safety-net.patch
-!one/files/cc-safety-net-hashes.json
 !env/
 !env/Dockerfile
 !env/tools/
@@ -13,6 +8,9 @@
 !env/tools/package.json
 !env/tools/package-lock.json
 !env/files/
+!env/files/cc-safety-net-install.py
+!env/files/cc-safety-net.patch
+!env/files/cc-safety-net-hashes.json
 !env/files/vault-client.py
 !env/files/keeper-client.py
 !env/files/vpn.sh

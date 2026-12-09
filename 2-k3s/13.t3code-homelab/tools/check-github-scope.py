@@ -22,7 +22,7 @@ def backend_check():
 
 def owner_check():
     if os.environ.get('KUBERNETES_SERVICE_HOST'):
-        raise ValueError('Run the owner step on a desktop, not in the mixed pod')
+        raise ValueError('Run the owner step on a desktop, not in a pod')
     result = subprocess.run(['gh', 'api', '--paginate',
         'user/repos?affiliation=organization_member&visibility=private&per_page=100',
         '--jq', '.[] | select(.private and .owner.type == "Organization") | .full_name'],

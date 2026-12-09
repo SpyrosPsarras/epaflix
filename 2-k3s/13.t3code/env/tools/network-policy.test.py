@@ -142,7 +142,7 @@ class NetworkPolicyTest(unittest.TestCase):
                                           f'mcp-hub-{environment}', {'app': 'mcp-hub'}, pod=ROLLOUT))
 
     def test_homelab_ssh_covers_inventory_and_lan_while_work_stays_restricted(self):
-        config = (ROOT / '13.t3code/one/files/homelab-ssh.conf').read_text()
+        config = (ROOT / '13.t3code-homelab/files/homelab-ssh.conf').read_text()
         hosts = [line.split()[1] for line in config.splitlines() if line.strip().startswith('HostName ')]
         self.assertTrue(hosts)
         for host in hosts:

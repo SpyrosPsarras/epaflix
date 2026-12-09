@@ -3,7 +3,7 @@
 Every `address=/<name>.epaflix.lan/<ip>` line preceded by `# ssh-user=<user>`
 becomes `Host <name>`. Keys and host-key policy come from a per-machine file,
 ~/.ssh/homelab-identity.conf, included for these hosts only:
-homePC and the laptop point it at Bitwarden, the t3code pod at its vault agent.
+homePC and the laptop point it at Bitwarden, the homelab T3 pod at its vault agent.
 
 Usage: gen-homelab-ssh.py [--check]   (--check exits 1 if homelab.conf is stale)
 """

@@ -381,8 +381,8 @@ implementation.
    stop new requests. Stop the homelab T3 backend through its approved maintenance
    procedure before replacing its reviewed inputs. Keep it stopped until P4.
    Do not restart pods, scale workloads or sync Applications without approval.
-   Keep the reader available until all consumers have moved. Do not change work
-   or the mixed hub, and do not rerun account enrollment or first provisioning.
+   Keep the reader available until all consumers have moved. Do not change work,
+   and do not rerun account enrollment or first provisioning.
 2. P2: In an approved in-cluster administrative process, mint a fresh independent
    `search_token = secrets.token_urlsafe(48)`. Create the Opaque Secret
    `mcp-hub-homelab/mcp-hub-searxng` with exactly the key `token`.
@@ -483,7 +483,7 @@ python3 -m venv /tmp/hub-fixture-venv
 /tmp/hub-fixture-venv/bin/python -m unittest discover -s 2-k3s/23.mcp-hub/tests -v
 /tmp/hub-fixture-venv/bin/python 2-k3s/23.mcp-hub/files/mcp_hub.py --selftest
 python3 2-k3s/23.mcp-hub/tools/hub_clients.py --selftest
-bash 2-k3s/13.t3code/one/tools/sync-shared.sh --check
+bash 2-k3s/13.t3code/env/tools/sync-shared.sh --check
 ```
 
 CI runs these fixture and render checks. The requests use the real gateway,

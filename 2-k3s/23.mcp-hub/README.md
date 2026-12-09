@@ -51,6 +51,6 @@ follow the pin in `main` ([local clients](instances/local-clients.md#pi-skills-p
 
 Shared gateway modules live in `files/`. `tools/hub_clients.py` and
 `tools/hub_services.py` have byte copies maintained by
-`../13.t3code/one/tools/sync-shared.sh`; run it after changing either tool.
+`../13.t3code/env/tools/sync-shared.sh`; run it after changing either tool.
 The [Notion ADR](docs/adr/0001-hosted-notion-behind-the-hub.md) records the
 original hosted-Notion decision.

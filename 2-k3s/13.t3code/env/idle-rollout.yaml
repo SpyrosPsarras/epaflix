@@ -1,7 +1,9 @@
 ---
 # The StatefulSet uses OnDelete, so a new revision waits until this job sees
-# t3code-0 idle for 30 minutes (files/idle-rollout.sh) and deletes it. Force a
-# rollout now with `kubectl -n t3code delete pod t3code-0`.
+# the runtime pod idle for 30 minutes (files/idle-rollout.sh) and deletes it.
+# Force a rollout now by deleting the pod, e.g.
+# `kubectl -n t3code-homelab delete pod homelab-0`. Overlays replace the
+# placeholder namespace and names below.
 apiVersion: batch/v1
 kind: CronJob
 metadata:

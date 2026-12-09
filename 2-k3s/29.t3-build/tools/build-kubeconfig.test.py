@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""build-kubeconfig.py against an in-memory kubectl, like manager-kubeconfig.test.py."""
+"""build-kubeconfig.py against an in-memory kubectl."""
 import base64
 import contextlib
 import copy

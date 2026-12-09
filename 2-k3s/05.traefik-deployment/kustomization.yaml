@@ -13,7 +13,6 @@ resources:
   - ingress/truenas-proxy.yaml
   - ingress/pdm-proxy.yaml
   - ingress/minio-proxy.yaml
-  - ingress/t3code-proxy.yaml
   - ingress/traefik-api-service.yaml
   - servicemonitor.yaml
 helmCharts:

@@ -2,14 +2,9 @@
 # Run after changing the shared inventory or image inputs, before committing.
 set -euo pipefail
 dir=$(cd "$(dirname "$0")" && pwd)
-for variant in mixed homelab work; do
-  overlay=one
-  [[ $variant == mixed ]] || overlay=../13.t3code-$variant
+for variant in homelab work; do
   tag=$(bash "$dir/runtime-tag.sh" "$variant")
-  prefix=inputs
-  [[ $variant == mixed ]] || prefix=$variant-inputs
-  paths=("$dir/../../$overlay/statefulset.yaml")
-python3 - "$prefix-$tag" "${paths[@]}" <<'PY'
+python3 - "$variant-inputs-$tag" "$dir/../../../13.t3code-$variant/statefulset.yaml" <<'PY'
 import pathlib, re, sys
 for arg in sys.argv[2:]:
     path = pathlib.Path(arg)

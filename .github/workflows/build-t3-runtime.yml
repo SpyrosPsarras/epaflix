@@ -16,17 +16,17 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        variant: [mixed, homelab, work]
+        variant: [homelab, work]
     env:
       T3_RUNTIME_VARIANT: ${{ matrix.variant }}
-      LOCAL_IMAGE: ${{ matrix.variant == 'mixed' && 't3-runtime:dev' || format('t3-runtime:{0}-dev', matrix.variant) }}
+      LOCAL_IMAGE: t3-runtime:${{ matrix.variant }}-dev
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Image references and shared files match their inputs
         run: |
           bash 2-k3s/13.t3code/env/tools/sync-runtime-image.sh
-          git diff --exit-code -- 2-k3s/13.t3code/one/statefulset.yaml 2-k3s/13.t3code-homelab/statefulset.yaml 2-k3s/13.t3code-work/statefulset.yaml
-          bash 2-k3s/13.t3code/one/tools/sync-shared.sh --check
+          git diff --exit-code -- 2-k3s/13.t3code-homelab/statefulset.yaml 2-k3s/13.t3code-work/statefulset.yaml
+          bash 2-k3s/13.t3code/env/tools/sync-shared.sh --check
       - name: Set up Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
@@ -59,10 +59,7 @@ jobs:
           image=ghcr.io/spyrospsarras/t3-runtime
           variant=${{ matrix.variant }}
           tag=$(bash 2-k3s/13.t3code/env/tools/runtime-tag.sh "$variant")
-          source=$LOCAL_IMAGE
-          prefix=
-          if [[ $variant != mixed ]]; then prefix=$variant-; fi
-          for target in "${prefix}inputs-$tag" "${prefix}${{ github.sha }}" "${prefix}latest"; do
-            docker tag "$source" "$image:$target"
+          for target in "$variant-inputs-$tag" "$variant-${{ github.sha }}" "$variant-latest"; do
+            docker tag "$LOCAL_IMAGE" "$image:$target"
             for attempt in 1 2 3; do docker push "$image:$target" && break; [[ $attempt == 3 ]] && exit 1; sleep $((attempt * 15)); done
           done

@@ -15,8 +15,7 @@ import time
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
-for directory in (ROOT.parent / '13.t3code/env/files', ROOT.parent / '13.t3code/one/files'):
-    sys.path.insert(0, str(directory))
+sys.path.insert(0, str(ROOT.parent / '13.t3code/env/files'))
 validator = importlib.import_module('isolated-config')
 CONTEXT = 'epaflix'
 NAMESPACE = 't3code-homelab'
@@ -62,7 +61,7 @@ def add_github_token(files, grants, token):
 
 
 def public_inputs(skill_file=DEFAULT_SKILL_FILE):
-    version = runpy.run_path(str(ROOT.parent / '13.t3code/one/files/cc-safety-net-install.py'))['VERSION']
+    version = runpy.run_path(str(ROOT.parent / '13.t3code/env/files/cc-safety-net-install.py'))['VERSION']
     cli = f'.local/share/pi/cc-safety-net/{version}/dist/bin/cc-safety-net.js'
     def encoded(value):
         return {'data': base64.b64encode(value if isinstance(value, bytes) else json_bytes(value)).decode(), 'executable': False}
@@ -210,7 +209,7 @@ def main():
     parser = argparse.ArgumentParser(description='Prepare only the homelab backend private inputs without displaying secrets.')
     commands = parser.add_subparsers(dest='command', required=True)
     commands.add_parser('github', help='Owner-only hidden-input fine-grained personal PAT installer')
-    prepare = commands.add_parser('provision', help='First provisioning; no mixed-home imports')
+    prepare = commands.add_parser('provision', help='First provisioning; no imports from another home')
     prepare.add_argument('--authorized-keys', type=Path, required=True)
     prepare.add_argument('--skill-file', type=Path, default=DEFAULT_SKILL_FILE)
     args = parser.parse_args()

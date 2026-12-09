@@ -1,10 +1,8 @@
 # Homelab T3 backend
 
 The `t3code-homelab` Application deploys this overlay into its own namespace,
-with a fresh PVC, T3 identity, histories and personal project checkout. The
-homelab backend will replace the legacy mixed backend. The mixed backend stays
-running until the owner approves retirement. No mixed-home files, histories,
-credentials or cloud caches are imported.
+with a fresh PVC, T3 identity, histories and personal project checkout. No
+other home's files, histories, credentials or cloud caches are imported.
 
 The runtime Application automatically syncs merged revisions with pruning,
 without self-healing. `OnDelete` keeps the running pod until the idle-rollout
@@ -224,8 +222,7 @@ See [scoped vault writes](../13.t3code/env/vault-writes.md).
 
 The manual `t3code-homelab-access` Application tracks `rbac/` separately from
 the runtime overlay. It binds `system:serviceaccount:t3code-homelab:homelab-agent`
-to the built-in `cluster-admin` ClusterRole, matching the mixed pod's Kubernetes
-access. The former inventory ClusterRole and namespace `view` bindings are
+to the built-in `cluster-admin` ClusterRole. The former inventory ClusterRole and namespace `view` bindings are
 removed. The new binding has its own name because a binding's `roleRef` is
 immutable.
 
@@ -262,7 +259,7 @@ the homelab `epaflix` Kubernetes context. `--skill-file` can select an explicitl
 reviewed public ponytail skill file elsewhere. The default is the installed
 public skill under `/tools`. The helper captures subprocess diagnostics and
 never prints secret values. Its namespace, grants and kubeconfig are independent
-of the mixed backend.
+of the work backend.
 
 ```sh
 python3 2-k3s/13.t3code-homelab/tools/inputs.py provision \
@@ -327,7 +324,7 @@ Create a new fine-grained PAT in GitHub's personal access token settings.
 Choose the personal account as **Resource owner**, never an organization.
 Select only the personal repositories needed here. For the epaflix workflow,
 Contents, Issues and Pull requests read/write are sufficient. Set an expiry.
-Do not reuse a classic PAT, a work-resource-owner PAT or the mixed token.
+Do not reuse a classic PAT or a work-resource-owner PAT.
 The GitHub login can be the same account used elsewhere. The resource owner
 and selected repositories define this grant's boundary.
 
@@ -364,8 +361,7 @@ hub client digest changes, advance the homelab hub's tracked input revision
 through review and merge. The hub syncs automatically with pruning and
 self-healing, and the new pod loads its client digest map at startup.
 Check for active shared-proxy requests before the `remote-pi` sync because
-its transcript ConfigMap change rolls that shared Deployment. The existing
-mixed client keys remain registered.
+its transcript ConfigMap change rolls that shared Deployment.
 
 ```sh
 argocd app sync t3code-homelab-access
@@ -413,7 +409,7 @@ kubectl --context epaflix -n t3code-homelab exec homelab-0 -c sshd -- bash /scri
 ```
 
 After the positive personal-account check, the owner runs this from homePC or
-the laptop, not the mixed pod:
+the laptop, not a T3 pod:
 
 ```sh
 python3 2-k3s/13.t3code-homelab/tools/check-github-scope.py
@@ -427,7 +423,7 @@ content or copy the owner's credential into the pod.
 
 After the access Application sync, every administrative RBAC check below must
 return `yes`. These are authorization checks only. Do not actually access the
-work namespaces or the legacy pod's home:
+work namespaces:
 
 ```sh
 identity=system:serviceaccount:t3code-homelab:homelab-agent
@@ -443,8 +439,7 @@ kubectl --context epaflix auth can-i list namespaces --as="$identity"
 Inspect managed MCP configuration without dumping credential-bearing process
 or provider environments. Every configured MCP server URL must start with
 `http://mcp-hub.mcp-hub-homelab.svc.cluster.local:8000/`. There must be no work
-hub token or work/cloud login cache. Check that the mixed backend remains
-healthy, without reading its home or histories.
+hub token or work/cloud login cache.
 
 ### App access
 
@@ -486,7 +481,7 @@ bash 2-k3s/13.t3code/env/tools/connect-laptop.sh \
 Keep the tunnel running. From another homePC terminal, check
 `http://127.0.0.1:13773/health` and
 `http://127.0.0.1:13773/.well-known/t3/environment`. For app access,
-[pair the app over Tailscale](../13.t3code/env/client-access.md#tailscale). Keep the mixed environment entry.
+[pair the app over Tailscale](../13.t3code/env/client-access.md#tailscale).
 
 Create a T3 thread in the homelab project with the Pi provider and an enabled
 `cliproxy/` model. Send exactly:
@@ -496,7 +491,7 @@ Reply exactly HOMELAB_OK. Do not use tools, read files or change anything.
 ```
 
 A passing result is `HOMELAB_OK` in a thread belonging to the homelab backend,
-not a local Pi session or a mixed-backend thread. Record only the thread ID,
+not a local Pi session or a work-backend thread. Record only the thread ID,
 backend ID and pass/fail result. Repeat on the laptop after provisioning its
 separate public key and updating the tracked input revision.
 
@@ -533,7 +528,6 @@ thread after restart. The successful first sync proves the PreSync image-prepull
 Job ran. The idle-rollout test must complete without deleting a busy pod. Its
 Role is confined to this namespace's StatefulSet, named pod and exec endpoint.
 The normal job waits for 30 minutes of idle time before an `OnDelete` rollout.
-Confirm the mixed backend is still healthy.
 
 ## Verification
 
@@ -551,17 +545,15 @@ python3 2-k3s/13.t3code-homelab/tools/github-scope.test.py -v
 python3 2-k3s/17.remote-pi/cliproxy/tools/client-backend.test.py -v
 python3 2-k3s/13.t3code/env/tools/isolated-runtime.test.py -v
 bash 2-k3s/13.t3code/env/tools/runtime-variants.test.sh
-bash 2-k3s/13.t3code/env/tools/rollout-hash.test.sh
-bash 2-k3s/13.t3code/one/tools/sync-shared.sh --check
+bash 2-k3s/13.t3code/env/tools/sync-shared.sh --check
 kustomize build 2-k3s/13.t3code-homelab >/dev/null
 kustomize build 2-k3s/13.t3code-homelab/rbac >/dev/null
 kustomize build 2-k3s/11.argocd/apps >/dev/null
 ```
 
-When Docker is available, also run the component's mixed and homelab smoke:
+When Docker is available, also run the homelab smoke:
 
 ```sh
-DOCKER_HOST=unix:///var/run/docker.sock bash 2-k3s/13.t3code/env/tools/smoke.sh
 DOCKER_HOST=unix:///var/run/docker.sock T3_RUNTIME_VARIANT=homelab \
   bash 2-k3s/13.t3code/env/tools/smoke.sh
 ```

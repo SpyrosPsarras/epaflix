@@ -20,26 +20,8 @@ def fixture():
         k: {'data': base64.b64encode(v.encode()).decode(), 'executable': False} for k, v in files.items()}}
 
 
-def overlay(root):
-    import yaml
-    path = root / 'kustomization.yaml'
-    cfg = yaml.safe_load(path.read_text())
-    cfg.pop('generators')
-    cfg['resources'].append('synthetic-private.yaml')
-    path.write_text(yaml.safe_dump(cfg))
-    secret = {'apiVersion': 'v1', 'kind': 'Secret', 'metadata': {
-        'name': 't3code-private-config', 'annotations': {'t3code.epaflix.com/private-revision': 'synthetic-v1'}},
-        'type': 'Opaque', 'data': {'bundle.json': base64.b64encode(json.dumps(fixture()).encode()).decode()}}
-    model = {'apiVersion': 'v1', 'kind': 'Secret', 'metadata': {
-        'name': 'cliproxy-secrets'},
-        'type': 'Opaque', 'stringData': {'omp-api-key': 'synthetic'}}
-    (root / 'synthetic-private.yaml').write_text(yaml.safe_dump_all([secret, model]))
-
-
 if __name__ == '__main__':
-    if len(sys.argv) == 3 and sys.argv[1] == 'overlay':
-        overlay(Path(sys.argv[2]))
-    elif len(sys.argv) == 3 and sys.argv[1] == 'fixture':
+    if len(sys.argv) == 3 and sys.argv[1] == 'fixture':
         Path(sys.argv[2]).write_text(json.dumps(fixture()))
     else:
         with tempfile.TemporaryDirectory() as tmp:
@@ -107,4 +89,4 @@ if __name__ == '__main__':
             except ValueError:
                 pass
             assert (home / '.claude/skills/implement/SKILL.md').read_text() == 'changed'
-        print('ok: private config pack, migration, updates, native paths, and rejection')
+        print('ok: private config bundle, migration, updates, native paths, and rejection')

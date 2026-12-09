@@ -2,7 +2,7 @@
 set -euo pipefail
 trap 'status=$?; if (( status != 0 )); then echo "inventory: line $LINENO failed ($status): $BASH_COMMAND" >&2; fi' EXIT
 root=$(cd "$(dirname "$0")/../.." && pwd)
-variant=${T3_RUNTIME_VARIANT:-mixed}
+variant=${T3_RUNTIME_VARIANT:-}
 for tool in tree kubectl gh tea helm kustomize argocd sops git curl ssh python3; do
   command -v "$tool" >/dev/null
 done
@@ -10,12 +10,6 @@ done
 if compgen -G '/etc/ssh/ssh_host_*' >/dev/null; then exit 1; fi
 kubectl version --client >/dev/null
 case "$variant" in
-  mixed)
-    command -v az >/dev/null
-    az version >/dev/null
-    command -v bw >/dev/null
-    [[ ! -e /usr/local/bin/keeper && ! -e /opt/keeper ]]
-    ;;
   homelab)
     command -v bw >/dev/null
     [[ -x /usr/local/bin/vault ]]

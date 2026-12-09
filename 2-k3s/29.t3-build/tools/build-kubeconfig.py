@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Owner-only: give one T3 pod a kubeconfig scoped to its t3-build-<pod> namespace.
 
-Modelled on 13.t3code/one/tools/manager-kubeconfig.py. Creates the
-builder-token Secret in t3-build-<pod>, waits for the token controller, and
-writes Secret t3-build-kubeconfig into t3code-<pod>. The context's namespace is
-how the pod's helpers find their namespace. Never prints values.
+Creates the builder-token Secret in t3-build-<pod>, waits for the token
+controller, and writes Secret t3-build-kubeconfig into t3code-<pod>. The
+context's namespace is how the pod's helpers find their namespace. Never prints
+values.
 """
 import argparse
 import base64

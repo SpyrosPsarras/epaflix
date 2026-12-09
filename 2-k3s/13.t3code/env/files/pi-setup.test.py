@@ -309,7 +309,7 @@ print('wrapper OK')
 ''')
         binary.chmod(0o700)
         wrapper = self.home / 'pi.sh'
-        wrapper.write_text((ROOT / 'pi.sh').read_text()
+        wrapper.write_text((ROOT / 'isolated-pi.sh').read_text()
                            .replace('/tools/node_modules/.bin/pi', str(binary)))
         result = subprocess.run(['bash', str(wrapper), '--mode', 'rpc', 'argument with spaces'],
                                 env={**os.environ, 'ANTHROPIC_AUTH_TOKEN': 'fake-key',

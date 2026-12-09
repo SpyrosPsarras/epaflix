@@ -30,7 +30,7 @@ The `team-routing` scheduler plugin answers 429 with `Retry-After` instead of
 sending a request when its cached quota reading shows the account's plan quota
 spent. For Claude it also stops an account after Anthropic marks a reply as paid
 extra usage, until a new 5-hour window starts. Pi waits and retries
-(`retry.provider` in `2-k3s/13.t3code/one/files/pi-setup.py`).
+(`retry.provider` in `2-k3s/13.t3code/env/files/pi-setup.py`).
 
 In best-effort mode this cuts extra usage but does not stop all of it. Requests
 sent at the same moment, or before the next quota reading (every 5 minutes), can
