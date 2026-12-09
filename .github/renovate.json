@@ -232,7 +232,7 @@
       "enabled": false
     },
     {
-      "description": "CLIProxyAPI plugin pins (#997): NEVER auto-merge, and this rule overrides the repo-wide automerge. Renovate cannot compute the sha256 of a release zip, so it bumps the version and leaves the checksum stale. The fetch script fails CLOSED on a mismatch with exit 1, which fails the initContainer, which means an auto-merged patch bump would take cliproxy.epaflix.com down at the next sync rather than merely skipping a plugin. The ci.yml step 'CLIProxyAPI plugin pins match upstream checksums' turns that stale checksum into a red gate instead of an outage, but this rule is the first line: a human updates the checksum from the release's own checksums.txt and pushes it to the Renovate branch before merging.",
+      "description": "CLIProxyAPI plugin pins (#997): NEVER auto-merge, and this rule overrides the repo-wide automerge. Every agent session goes through cliproxy, so a plugin bump waits for a quiet moment. fetch-plugin.sh fails CLOSED on a checksum mismatch, which fails the initContainer and takes cliproxy.epaflix.com down at the next sync, so sync-checksums.sh copies each zip's sha256 from its release checksums.txt into the args, and the ci.yml step 'CLIProxyAPI plugin pins match upstream checksums' fails the PR when one is stale.",
       "matchManagers": ["custom.regex"],
       "matchPackageNames": [
         "abix5/pi-cliproxyapi-bridge",
@@ -242,7 +242,11 @@
         "Yousha-dev/team-routing"
       ],
       "automerge": false,
-      "labels": ["renovate", "renovate:needs-checksum"]
+      "postUpgradeTasks": {
+        "commands": ["bash 2-k3s/17.remote-pi/cliproxy/tools/sync-checksums.sh"],
+        "fileFilters": ["2-k3s/17.remote-pi/cliproxy/deployment.yaml"],
+        "executionMode": "branch"
+      }
     },
     {
       "description": "Home Assistant custom integrations tibber_pulse_mqtt, zaptec, localthings, samsung_tv_notify, homeconnect_ws and samsung_ac_drc. The init container fails closed on a sha256 mismatch, so sync-checksums.sh downloads each pinned zip from the URL the init container uses and writes its sha256 into the matching *_SHA256 env. CI runs the same script and fails when a pin is stale, so these auto-merge like other updates.",
