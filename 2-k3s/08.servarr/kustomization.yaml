@@ -132,7 +132,7 @@ images:
   - name: ghcr.io/haveagitgat/tdarr_node
     newTag: 3.11.00@sha256:02fc2fc17c29165297111604de3a5c362d831f7f63061f65e9052eec1dbdf66d
   - name: docker.io/library/python
-    newTag: 3.15-alpine@sha256:054632d15e82d6f4a4e032f48dae000b34c13c813c2b21aae99ec9238301b709
+    newTag: 3.15-alpine@sha256:bbd1ee7fbacaa4773bb3043ab007801c98685f4b0098083e75e85b5a155e49cb
   - name: ghcr.io/raydak-labs/configarr
     newTag: 1.41.1@sha256:7dcce2a8517f4f9424ce7e198cfd9e3e3779ce499127b8f56668b00f885b9120
   - name: ghcr.io/linuxserver/sonarr
