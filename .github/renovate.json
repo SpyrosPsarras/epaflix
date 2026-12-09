@@ -299,6 +299,11 @@
       "automerge": false
     },
     {
+      "description": "Hold postgres-cluster on Postgres 18. The cluster preloads vchord, and ghcr.io/tensorchord/vchord-scratch has no pg19 tag yet (latest pg18-v1.1.1, checked 2026-12-09), so a 19 image would not start and every database would go down. Change ^18 to the next major once vchord-scratch publishes a pg<major> tag, then follow the major rule below.",
+      "matchPackageNames": ["ghcr.io/cloudnative-pg/postgresql"],
+      "allowedVersions": "/^18\\./"
+    },
+    {
       "description": "Postgres majors for postgres-cluster: merge only once ghcr.io/tensorchord/vchord-scratch has a pg<new major> tag, and move the vchord extension image and the barman serverName in the same PR. The merge stops every database and runs pg_upgrade, so follow step 3 of docs/superpowers/specs/2026-11-26-postgres-18-design.md.",
       "matchPackageNames": ["ghcr.io/cloudnative-pg/postgresql"],
       "matchUpdateTypes": ["major"],
