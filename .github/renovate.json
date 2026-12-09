@@ -245,11 +245,14 @@
       "labels": ["renovate", "renovate:needs-checksum"]
     },
     {
-      "description": "Home Assistant custom integrations tibber_pulse_mqtt, zaptec, localthings, samsung_tv_notify, homeconnect_ws and samsung_ac_drc: NEVER auto-merge. Renovate cannot compute the sha256 of the release zip, and the home-assistant init container fails closed on a mismatch, so an auto-merged bump would stop Home Assistant at the next sync. A human copies the release asset's sha256 into the matching *_SHA256 env (TIBBER_PULSE_MQTT_SHA256, ZAPTEC_SHA256, LOCALTHINGS_SHA256, SAMSUNG_TV_NOTIFY_SHA256, HOMECONNECT_WS_SHA256 or SAMSUNG_AC_DRC_SHA256) on the Renovate branch before merging. samsung_ac_drc has no release asset: hash the tag's source archive, https://github.com/SpyrosPsarras/samsung_ac_drc/archive/refs/tags/v<version>.zip.",
+      "description": "Home Assistant custom integrations tibber_pulse_mqtt, zaptec, localthings, samsung_tv_notify, homeconnect_ws and samsung_ac_drc. The init container fails closed on a sha256 mismatch, so sync-checksums.sh downloads each pinned zip from the URL the init container uses and writes its sha256 into the matching *_SHA256 env. CI runs the same script and fails when a pin is stale, so these auto-merge like other updates.",
       "matchManagers": ["custom.regex"],
       "matchPackageNames": ["mrhedstrom/ha-tibber-pulse-mqtt", "custom-components/zaptec", "mbillow/localthings", "SpyrosPsarras/samsung-tv-notify", "vemboy200/homeconnect_local_hass", "SpyrosPsarras/samsung_ac_drc"],
-      "automerge": false,
-      "labels": ["renovate", "renovate:needs-checksum"]
+      "postUpgradeTasks": {
+        "commands": ["bash 2-k3s/36.home-assistant/tools/sync-checksums.sh"],
+        "fileFilters": ["2-k3s/36.home-assistant/home-assistant.yaml"],
+        "executionMode": "branch"
+      }
     },
     {
       "description": "Pin the CI validate-gate helm to 4.x. This gate's only job is to predict whether ArgoCD's repo-server can render this repo, so its helm MAJOR must match the repo-server's. The repo-server bundles helm 4.2.1 (argo-cd chart 10.9.2 / ArgoCD v3.5.3, observed 2026-09-25). A gate rendering with a different helm major than the thing that actually deploys is a false green: it passes on templating/OCI semantics ArgoCD then rejects. #384/#386 are exactly that failure, already survived once, with a chart major instead of a helm major. The rule stays mechanical, not a soak: when the ArgoCD repo-server image ships helm 5.x, raise this cap to <6 in the same PR as the argo-cd chart bump. Check with `helm version --short` inside the running repo-server pod. Within-major drift is fine and expected, only the major has to match. #221/#164/#331.",
