@@ -19,6 +19,10 @@ HolyArrs matches a returning person by the Authentik user UUID (`sub_mode: user_
 - `HOLYARRS_TRACKER_CHECK=off`: the seeder check would scrape trackers from the home address, outside qBittorrent's VPN.
 - Every Jellyfin notification ends in a full library refresh.
 
+## Prowlarr
+
+Prowlarr syncs indexers to three HolyArrs apps, set in Prowlarr's UI: `HolyArrs Movies` and `HolyArrs TV shows` are untagged, and `HolyArrs Music` carries the `music` tag, as the old Lidarr app does. Prowlarr skips an indexer whose categories do not overlap the app's sync categories, and the `prowlarr-appsync-drift` check cannot see categories. An untagged music app made the check fail from 2026-12-06 on AvistaZ, which offers only movie and TV categories. Tag a new indexer `music` only if it carries audio categories.
+
 ## What is paused
 
 These CronJobs are suspended because they call Sonarr, Radarr, Cleanuparr or Jellysweep: `configarr`, `blind-queue-check`, `cleanuparr-policy`, `cleanuparr-queuecleaner-health`, `lingarr-arr-key-drift-check`, `orphan-census`, `seadexarr`, `seadexarr-import`, `sonarr-alias-search`, `sonarr-regrab-census`, `first-dates-star-download` and `jellysweep-order-executor`. The Down alerts of the scaled apps stay quiet while their Deployment asks for 0 replicas, and the Rangarr log alerts are removed. The Discord media agent, the Tdarr notify proxy, Overlook's Sonarr and Radarr rows and Lingarr's own library sync still point at Sonarr and Radarr and fail until this is reverted or they are moved to HolyArrs. HolyArrs uses Lingarr only through its translation API, which works without them.
