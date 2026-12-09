@@ -288,7 +288,8 @@ DEFAULTS = {
     # ETF spreads (1 on, 0 off, needs etf_setups): today's setups of the screener on the ETFs of ETF_WATCH, each as a call
     # spread (long setup) or put spread (short setup), with the flow grade of its sector and whether it agrees, and the
     # watched ETFs near their 20-day high or low. In past data (47 ETFs, 2000-2026, the setup rules in R, not the spread)
-    # only breakouts with agreeing flow made money; the short setups lost even with agreeing flow. A reading, not a rule.
+    # only breakouts with agreeing flow made money; the short setups lost even with agreeing flow. A reading, not a rule,
+    # except that a put spread is shown only when the sector's flow grade is 1-2.
     "etf_watch": 1,
     # Market backdrop in the result and the email (1 on, 0 off): Fed, VIX, oil, metals, theme rotation, correlations.
     # Information only; about 45 more requests.
@@ -3801,6 +3802,8 @@ def etf_watch(etf_series, sector_ranks, as_of, strategies, cfg, run_cfg):
             exit_by = add_sessions(as_of, days)
             flow = (None if grade is None else "agrees" if grade in ((4, 5) if long else (1, 2))
                     else "against" if grade in ((1, 2) if long else (4, 5)) else "neutral")
+            if not long and flow != "agrees":
+                continue  # put spreads only with the sector's money flowing out (grade 1-2)
             signals.append({
                 "ticker": etf, "name": ETF_SETUPS.get(etf, etf), "strategy": strategy, "direction": direction,
                 "setups": [s for s in found if DIRECTIONS[s] == direction],
@@ -3822,7 +3825,8 @@ def etf_watch(etf_series, sector_ranks, as_of, strategies, cfg, run_cfg):
     return {"signals": signals, "levels": near,
             "note": "Spreads from the screener's setups on ETFs with liquid options; flow is the sector's grade in the rotation. "
                     "Past data (setup rules in R, not the spread): only breakouts with agreeing flow made money, the short "
-                    "setups lost even with agreeing flow. A reading, not a rule."}
+                    "setups lost even with agreeing flow. A reading, not a rule. Put spreads only when the sector's flow is out "
+                    "(grade 1-2)."}
 
 
 FLOW_TEXT = {"agrees": ("flow agrees", GREEN), "neutral": ("flow neutral", AMBER), "against": ("flow against", RED),
