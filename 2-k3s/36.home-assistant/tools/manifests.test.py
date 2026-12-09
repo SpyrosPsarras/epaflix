@@ -615,8 +615,31 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(manager["customType"], "regex")
         for repo in ("mrhedstrom/ha-tibber-pulse-mqtt", "custom-components/zaptec", "mbillow/localthings", "SpyrosPsarras/samsung-tv-notify", "vemboy200/homeconnect_local_hass", "SpyrosPsarras/samsung_ac_drc"):
             rule = next(r for r in renovate["packageRules"] if repo in r.get("matchPackageNames", []))
-            self.assertIs(rule["automerge"], False)
-            self.assertEqual(rule["labels"], ["renovate", "renovate:needs-checksum"])
+            self.assertNotIn("automerge", rule)
+            self.assertEqual(rule["postUpgradeTasks"]["commands"], ["bash 2-k3s/36.home-assistant/tools/sync-checksums.sh"])
+            self.assertEqual(rule["postUpgradeTasks"]["fileFilters"], ["2-k3s/36.home-assistant/home-assistant.yaml"])
+
+    def test_sync_checksums(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "ha/tools").mkdir(parents=True)
+            manifest = root / "ha/home-assistant.yaml"
+            manifest.write_text((HA / "home-assistant.yaml").read_text())
+            (root / "ha/tools/sync-checksums.sh").write_text((HA / "tools/sync-checksums.sh").read_text())
+            env = {e["name"]: e["value"] for e in self.pod["initContainers"][0]["env"]}
+            want = {}
+            for domain, prefix, repo, asset in self.COMPONENTS:
+                version = env[f"{prefix}_VERSION"]
+                tag = version if domain in self.UNPREFIXED_TAGS else f"v{version}"
+                path = root / "gh" / repo / (f"archive/refs/tags/{tag}.zip" if domain in self.SOURCE_ARCHIVES else f"releases/download/{tag}/{asset}")
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(domain.encode())
+                want[f"{prefix}_SHA256"] = hashlib.sha256(domain.encode()).hexdigest()
+            subprocess.run(["bash", str(root / "ha/tools/sync-checksums.sh")], env={**os.environ, "HA_GITHUB": f"file://{root}/gh"}, check=True, capture_output=True)
+            [deployment] = [d for d in yaml.safe_load_all(manifest.read_text()) if d and d["kind"] == "Deployment"]
+            synced = {e["name"]: e["value"] for e in deployment["spec"]["template"]["spec"]["initContainers"][0]["env"]}
+            self.assertEqual({name: synced[name] for name in want}, want)
+            self.assertEqual({k: v for k, v in synced.items() if k not in want}, {k: v for k, v in env.items() if k not in want})
 
     def test_ha_network_policy(self):
         policy = next(d for d in documents("network-policy.yaml") if d["spec"]["podSelector"] == {"matchLabels": {"app": "home-assistant"}})

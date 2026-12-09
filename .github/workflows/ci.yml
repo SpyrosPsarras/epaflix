@@ -296,6 +296,11 @@ jobs:
           print(f"\nAll {len(pins)} plugin pins checked ({len(warn)} unreachable).")
           PY
 
+      - name: Home Assistant integration pins match their release zips
+        run: |
+          bash 2-k3s/36.home-assistant/tools/sync-checksums.sh
+          git diff --exit-code -- 2-k3s/36.home-assistant/home-assistant.yaml
+
       - name: Kustomize build (sops-free dirs)
         run: |
           set -euo pipefail
