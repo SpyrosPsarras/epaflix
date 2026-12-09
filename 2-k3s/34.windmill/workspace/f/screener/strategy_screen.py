@@ -285,6 +285,11 @@ DEFAULTS = {
     # (8 / 22) without it; about 35 more requests.
     "etf_setups": 1,
     "etf_min_acceleration": 0.0,
+    # ETF spreads (1 on, 0 off, needs etf_setups): today's setups of the screener on the ETFs of ETF_WATCH, each as a call
+    # spread (long setup) or put spread (short setup), with the flow grade of its sector and whether it agrees, and the
+    # watched ETFs near their 20-day high or low. In past data (47 ETFs, 2000-2026, the setup rules in R, not the spread)
+    # only breakouts with agreeing flow made money; the short setups lost even with agreeing flow. A reading, not a rule.
+    "etf_watch": 1,
     # Market backdrop in the result and the email (1 on, 0 off): Fed, VIX, oil, metals, theme rotation, correlations.
     # Information only; about 45 more requests.
     "backdrop": 1,
@@ -3254,6 +3259,8 @@ def email_view(result, intraday):
         rows = [c for c in result.get("candidates") or []
                 if c.get("direction", "long") == "long" and not c.get("tight_long")]
     view = {**result, "market": market, "candidates": rows}
+    if not intraday and view.get("etf_watch"):  # spreads are opened while the market is open; the evening keeps the levels
+        view["etf_watch"] = {**view["etf_watch"], "signals": []}
     if intraday:
         view.update(positions=None, sizing=None, sector_ranks=None)
     if view.get("backdrop") and view["backdrop"].get("mapping"):
@@ -3264,10 +3271,11 @@ def email_view(result, intraday):
 
 def email_scope_note(intraday):
     return ("<div style='font-size:12px;color:#666666;margin:2px 0 6px'>" + (
-        "Intraday email: short-term trades only (put spreads, squeezes, tight longs, call spreads, 1-3 DTE levels). "
+        "Intraday email: short-term trades only (put spreads, squeezes, tight longs, call spreads, ETF spreads, 1-3 DTE "
+        "levels). "
         "Your positions and the 30-45 session longs are in the evening email."
-        if intraday else "Evening email: your positions and the 30-45 session longs. Put spreads and tight longs are in "
-                         "the intraday email, while the market is open.") + "</div>")
+        if intraday else "Evening email: your positions, the 30-45 session longs and the ETFs near a key level. Put "
+                         "spreads, tight longs and ETF spreads are in the intraday email, while the market is open.") + "</div>")
 
 
 def build_email(result):
@@ -3737,6 +3745,12 @@ ROTATION_SECTOR_ETFS = {
     "XLF": ("KRE", "KBE"), "XLY": ("ITB", "XHB", "XRT"), "XLI": ("IYT", "JETS", "PAVE", "ITA", "XAR"),
     "XLE": ("XOP", "OIH", "USO", "URA"), "XLU": ("TAN", "ICLN"), "XLB": ("XME", "COPX", "LIT", "GDX", "GDXJ", "SIL", "GLD", "SLV"),
 }
+# Sector and theme ETFs with liquid options, watched for setups that can be traded as spreads (XLC, XLRE and the thin
+# theme ETFs are left out).
+ETF_WATCH = ("XLK", "XLF", "XLE", "XLV", "XLI", "XLY", "XLP", "XLU", "XLB", "SMH", "SOXX", "XBI", "KRE", "XOP", "USO", "OIH",
+             "GLD", "GDX", "GDXJ", "SLV", "KWEB", "XRT", "ITB", "XHB", "XME", "IYT", "ARKK", "TAN", "URA")
+ETF_WATCH_NEAR = 0.02  # an ETF within this share of its 20-day high or low is shown as near a key level
+ETF_CALL_SPREAD_WIDTH = 0.05  # sell strike above the buy strike when the setup has no target above the price
 ROTATION_ETFS_SHOWN = 2  # accelerating theme ETFs per sector row
 FLOW_GRADES = {5: ("STRONG IN", GREEN), 4: ("IN", GREEN), 3: ("SLOWING", AMBER), 2: ("OUT", GREY), 1: ("STRONG OUT", RED)}
 
@@ -3748,6 +3762,107 @@ def sector_grade(r):
     if r["rank"] > r["of"] - 3:
         return 1
     return 3 if r["rs63"] > 0 else 2
+
+
+def etf_watch(etf_series, sector_ranks, as_of, strategies, cfg, run_cfg):
+    """Today's setups on the ETFs of ETF_WATCH as debit spreads with the sector's flow, and the watched ETFs near their
+    20-day high or low. etf_series: ticker -> (bars, series). A long setup is a call spread (buy at the money, sell at the
+    setup's target), a short one a put spread (buy at the money, sell at the target); held as long as the setup."""
+    grades = {r["ticker"]: sector_grade(r) for r in sector_ranks or []}
+    parent = {t: k for k, ts in ROTATION_SECTOR_ETFS.items() for t in ts}
+    signals, near = [], []
+    for etf in ETF_WATCH:
+        if etf not in etf_series:
+            continue
+        bars, series = etf_series[etf]
+        t, close = len(bars) - 1, bars.close[-1]
+        sector = parent.get(etf, etf)
+        grade = grades.get(sector)
+        levels = etf_levels(bars)
+        found, best = [], {}  # best: direction -> (score, strategy, signal); one card per ETF and direction
+        for strategy in strategies:
+            signal = EVALUATORS[strategy](bars, series, t, run_cfg)
+            if not all(c["passed"] for c in signal["checks"]):
+                continue
+            found.append(strategy)
+            score = None if strategy in UNSCORED else signal.get("score")
+            direction = DIRECTIONS[strategy]
+            if direction not in best or (score or 0) > (best[direction][0] or 0):
+                best[direction] = (score, strategy, signal)
+        for direction, (score, strategy, signal) in best.items():
+            long = direction == "long"
+            target = signal["levels"].get("target")
+            if long:
+                sell = target if target and target > close * 1.005 else close * (1 + ETF_CALL_SPREAD_WIDTH)
+                days = horizon_for(cfg, series, t)
+            else:
+                sell = target if target and target < close * 0.995 else close * PUT_SPREAD_STRIKES[1]
+                days = cfg["put_spread_days"]
+            exit_by = add_sessions(as_of, days)
+            flow = (None if grade is None else "agrees" if grade in ((4, 5) if long else (1, 2))
+                    else "against" if grade in ((1, 2) if long else (4, 5)) else "neutral")
+            signals.append({
+                "ticker": etf, "name": ETF_SETUPS.get(etf, etf), "strategy": strategy, "direction": direction,
+                "setups": [s for s in found if DIRECTIONS[s] == direction],
+                "spread": "call" if long else "put", "score": score,
+                "buy": round(close, 2), "sell": round(sell, 2), "close": round(close, 2),
+                "stop": signal["levels"].get("stop"), "target": target, "sessions": days, "exit_by": exit_by.isoformat(),
+                "expiry_after": (exit_by + timedelta(days=cfg["put_spread_expiry_days"])).isoformat(),
+                "take_profit": cfg["put_spread_take_profit"], "sector_etf": sector, "flow_grade": grade, "flow": flow,
+                "levels": levels})
+        high, low = levels["high_20"], levels["low_20"]
+        to_high, to_low = high / close - 1, close / low - 1 if low else None
+        if found or to_high <= ETF_WATCH_NEAR or (to_low is not None and to_low <= ETF_WATCH_NEAR):
+            near.append({"ticker": etf, "name": ETF_SETUPS.get(etf, etf), "sector_etf": sector, "flow_grade": grade,
+                         "to_high_20": round(to_high, 4), "to_low_20": None if to_low is None else round(to_low, 4),
+                         "setups": found, **levels})
+    order = {"agrees": 0, "neutral": 1, None: 2, "against": 3}
+    signals.sort(key=lambda x: (order[x["flow"]], -(x["score"] or 0), x["ticker"]))
+    near.sort(key=lambda x: (-(x["flow_grade"] or 0), x["ticker"]))
+    return {"signals": signals, "levels": near,
+            "note": "Spreads from the screener's setups on ETFs with liquid options; flow is the sector's grade in the rotation. "
+                    "Past data (setup rules in R, not the spread): only breakouts with agreeing flow made money, the short "
+                    "setups lost even with agreeing flow. A reading, not a rule."}
+
+
+FLOW_TEXT = {"agrees": ("flow agrees", GREEN), "neutral": ("flow neutral", AMBER), "against": ("flow against", RED),
+             None: ("flow unknown", GREY)}
+
+
+def etf_watch_html(watch):
+    """The ETF spreads as compact cards (call green, put red) with the score and the flow, then the ETFs near a key level."""
+    if not watch or not (watch.get("signals") or watch.get("levels")):
+        return ""
+    parts = [_section("ETF spreads", f"{len(watch['signals'])} setups on sector and theme ETFs, flow agreeing first")]
+    for x in watch["signals"]:
+        side = x["spread"].upper()
+        label, color = FLOW_TEXT[x["flow"]]
+        grade = x.get("flow_grade")
+        dots = "" if grade is None else " " + "\u25cf" * grade + "\u25cb" * (5 - grade) + f" {FLOW_GRADES[grade][0]}"
+        lv = x["levels"]
+        setups = " + ".join(SETUP_NAMES.get(k, k) for k in x.get("setups") or [x["strategy"]])
+        parts.append(_card(f"{x['ticker']}: {side} SPREAD \u00b7 {setups}",
+                           GREEN if x["spread"] == "call" else RED, [
+            ("Score", "n/a" if x["score"] is None else f"{x['score']:g}"), (f"Buy {x['spread']}", _n(x["buy"])),
+            (f"Sell {x['spread']}", _n(x["sell"])), ("Expiry after", x["expiry_after"]), ("Close by", x["exit_by"])],
+            [f"<span style='color:{color[0]}'><b>{escape(label.upper())}</b></span>: {escape(x['sector_etf'])}"
+             f"{escape(dots)}",
+             _line("Levels", f"close {_n(x['close'])}, 20-day high {_n(lv['high_20'])}, low {_n(lv['low_20'])}, EMA50 "
+                             f"{_n(lv['ema50'])}, EMA200 {_n(lv['ema200'])}; setup stop {_n(x['stop'])}"),
+             _line("Plan", f"debit spread, take profit at {x['take_profit']:.0%} of the width; the most you can lose is "
+                           "the debit")],
+            subtitle=x["name"]))
+    if watch.get("levels"):
+        pct = lambda v: "N/A" if v is None else f"{v:.1%}"
+        rows = [[x["ticker"], _grade_cell(x["flow_grade"]) if x["flow_grade"] else "-", _n(x["close"]),
+                 f"{_n(x['high_20'])} ({pct(x['to_high_20'])})", f"{_n(x['low_20'])} ({pct(x['to_low_20'])})",
+                 _trend_text(x), ", ".join(SETUP_NAMES.get(s, s) for s in x["setups"]) or "-"] for x in watch["levels"]]
+        parts.append("<div style='font-size:13px;color:#444444;margin-top:6px'><b>Near a key level</b> (within "
+                     f"{ETF_WATCH_NEAR:.0%} of the 20-day high or low)</div>"
+                     + _table(["ETF", "Sector flow", "Close", "20-day high (to go)", "20-day low (above)", "Trend", "Setup"],
+                              rows))
+    parts.append(f"<div style='font-size:12px;color:#666666'>{escape(watch['note'])}</div>")
+    return "".join(parts)
 
 
 def _grade_cell(grade):
@@ -3887,6 +4002,7 @@ def compact_email_html(result):
 
     rows = result.get("candidates") or []
     parts.append(proposals_html(rows))
+    parts.append(etf_watch_html(result.get("etf_watch")))
     sizing = result.get("sizing")
     if sizing and any(r["action"] == "long" for r in rows):
         state = (f"{sizing['open']} open, {sizing['to_sell']} to sell, {sizing['proposed']} proposed today, {sizing['free']} free"
@@ -4377,9 +4493,9 @@ def main(finviz_url: str = "", tickers: str = "", strategy: str = "all", max_tic
         time.sleep(cfg["request_pause"])
         position_data[name] = ("; ".join(problems) if problems else
                                (bars, compute(bars, {b: benchmarks[b] for b in rs_benchmarks}, cfg, beta_closes)))
-    etf_bars, etf_rotation, etf_missing = {}, [], []
+    etf_bars, etf_rotation, etf_missing, etf_series = {}, [], [], {}
     spy_bars = context_bars.get("SPY") or benchmark_bars.get("SPY")
-    if cfg["etf_setups"] and "breakout" in strategies:
+    if cfg["etf_setups"] and ("breakout" in strategies or cfg["etf_watch"]):
         for etf in (["SPY"] if spy_bars is None else []) + list(ETF_SETUPS):
             bars = sector_bars.get(etf) or context_bars.get(etf) or benchmark_bars.get(etf)
             if bars is None:
@@ -4402,9 +4518,10 @@ def main(finviz_url: str = "", tickers: str = "", strategy: str = "all", max_tic
         for etf, bars in etf_bars.items():
             signal, series, rotation = etf_breakout(bars, {b: benchmarks[b] for b in rs_benchmarks}, reference, spy_closes, cfg,
                                                     run_cfg, beta_closes)
+            etf_series[etf] = (bars, series)
             if rotation:
                 etf_rotation.append({"ticker": etf, "name": ETF_SETUPS[etf], **rotation, "levels": etf_levels(bars)})
-            if not signal["qualified"] or etf in names:
+            if not signal["qualified"] or etf in names or "breakout" not in strategies:
                 continue
             beta = _beta_at(series, len(bars) - 1)
             hold = horizon_for(cfg, series, len(bars) - 1)
@@ -4451,6 +4568,8 @@ def main(finviz_url: str = "", tickers: str = "", strategy: str = "all", max_tic
         closes_by_ticker.setdefault(name, dict(_finite(bars)))
     sector_ranks = sector_ranking(sector_closes, benchmarks.get("SPY") or benchmarks[rs_benchmarks[0]])
     by_etf = {r["ticker"]: r for r in sector_ranks}
+    watch = (etf_watch(etf_series, sector_ranks, as_of, strategies, cfg, run_cfg)
+             if cfg["etf_setups"] and cfg["etf_watch"] and etf_series else None)
     for c in candidates:
         r = by_etf.get(c.get("sector_etf"))
         c["sector_rank"] = None if r is None else {k: r[k] for k in ("rank", "of", "acceleration", "rs63")}
@@ -4504,6 +4623,7 @@ def main(finviz_url: str = "", tickers: str = "", strategy: str = "all", max_tic
         "extreme_move": extreme,
         "recovery_watch": recovery,
         "sector_ranks": sector_ranks,
+        "etf_watch": watch,
         "etf_setups": None if not cfg["etf_setups"] or "breakout" not in strategies else {
             "checked": len(etf_bars), "missing": etf_missing, "rotation": etf_rotation,
             "note": "Breakout rules on sector and theme ETFs, proposed only when the rotation against SPY accelerates. The "
