@@ -152,7 +152,7 @@ images:
   - name: ghcr.io/onedr0p/exportarr
     newTag: v2.3.0@sha256:af535d94061cf97a52e1661945ffba78c03f9443eae7c0da1a80a5a4be56b520
   - name: ghcr.io/linuxserver/radarr
-    newTag: 6.4.4@sha256:7a20f20de63706eee2ff6e4ac1f989a70c961f456aa47ccb6c78f2bb7657d9ae
+    newTag: 7.0.3@sha256:aadd795db4c32fd8a94afce373491d37e8030a1c876b845b5eb37f18e79b9bda
   - name: ghcr.io/linuxserver/prowlarr
     newTag: 2.7.0@sha256:6660787a99b2e58203539583663c973b48979fc00ff2cb78dc0ea17429e1f6ef
   - name: holyarrs/holyarrs
