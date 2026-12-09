@@ -1299,9 +1299,12 @@ def test_main_emails_candidates_only_when_asked(offline):
     assert to == "trader@example.com" and result["email"] == {"to": "trader@example.com", "subject": subject, "status": "sent",
                                                                 "short_report": False}
     assert result["errors"] == {}
-    assert subject.startswith(f"Strategy screen {result['as_of']}: market bullish, 2 setups")
-    assert "PULL" in html and "RALY" in html and "Favoured: pullback, breakout, squeeze" in html and "TLT " in html
-    assert "<b>Proposed</b>: 1 of 2 setups" in html and "PULL: PROPOSED LONG pullback" in html and "RALY: WATCH ONLY" in html
+    assert subject.startswith(f"Strategy screen {result['as_of']}: market bullish, 1 long setups")
+    assert "PULL" in html and "RALY" not in html and "Favoured: pullback, breakout, squeeze" in html and "TLT " in html
+    assert "<b>Proposed</b>: 1 of 1 setups" in html and "PULL: PROPOSED LONG pullback" in html
+    assert "Evening email: your positions and the 30-45 session longs" in html
+    short = ss.email_html(ss.email_view(result, True))
+    assert "RALY: WATCH ONLY" in short and "PULL" not in short
     with pytest.raises(ValueError, match="email"):
         ss.main(tickers="PULL", email="not an address")
 
@@ -1829,7 +1832,9 @@ def test_main_proposes_bear_put_debit_spreads_in_a_correction(offline):
     assert row["put_spread"] == q["put_spread"] and "PROPOSED BEAR PUT DEBIT SPREAD" in row["recommendation"]
     assert result["results"]["pullback"]["qualified"][0]["put_spread"] is None
     html = offline["_sent"][0][2]
-    assert "<b>Market phase " in html and "RALY: PROPOSED BEAR PUT DEBIT SPREAD" in html and "<b>Proposed</b>: 2 of 2 setups" in html
+    assert "<b>Market phase " in html and "RALY: PROPOSED" not in html and "<b>Proposed</b>: 1 of 1 setups" in html
+    short = ss.email_html(ss.email_view(result, True))  # the spreads are in the intraday email
+    assert "RALY: PROPOSED BEAR PUT DEBIT SPREAD" in short and "<b>Proposed</b>: 1 of 1 setups" in short and "PULL:" not in short
 
 
 def test_settings_check_run_break_and_phase_windows():
@@ -1899,7 +1904,8 @@ def test_main_proposes_an_index_debit_spread_on_a_dead_cat_rejection(offline):
     spread = market["index_put_spread"]
     assert spread["ticker"] == "QQQ" and spread["legs"][0] == {"buy": 169.0, "sell": 160.55} and spread["type"] == "bear put debit spread"
     assert market["actions"]["dead_cat"] == "bear_put_spread"
-    html = offline["_sent"][0][2]
+    assert "BEAR PUT SPREAD" not in offline["_sent"][0][2]  # evening email: long side only
+    html = ss.email_html(ss.email_view(result, True))
     assert "QQQ: BEAR PUT SPREAD (index)" in html and "<td style='padding:0 14px 0 0;font-size:15px'><b>169</b></td><td style='padding:0 14px 0 0;font-size:15px'><b>160.55</b></td>" in html
 
 
@@ -1924,7 +1930,9 @@ def test_main_proposes_tight_longs_on_a_bounce_inside_a_decline(offline):
     assert pull["action"] == "long" and pull["tight_long"] and pull["holding_days"] == 10
     row = next(c for c in result["candidates"] if c["strategy"] == "pullback")
     assert "tight long on a bounce inside a decline" in row["recommendation"] and "(10 sessions)" in row["recommendation"]
-    assert "QQQ: TIGHT LONG (index)" in offline["_sent"][0][2] and "next open" in offline["_sent"][0][2]
+    assert "TIGHT LONG" not in offline["_sent"][0][2]  # the evening email: 30-45 session longs only
+    day = ss.email_html(ss.email_view(result, True))
+    assert "QQQ: TIGHT LONG (index)" in day and "next open" in day and "PULL" in day
 
 
 def cooling_rows():
@@ -2491,7 +2499,7 @@ def test_key_levels_use_the_last_completed_session_and_todays_range():
     assert levels["20-day low"] == 98 and "EMA200" not in levels
     done, k = ss.key_levels(bars, partial=False)
     assert k == len(bars) - 1 and done["previous high"] == 105 and "today's open" not in done
-    x = ss.intraday_levels(bars, bars.dates[-1], True, ["your position"], "call")
+    x = ss.intraday_levels(bars, bars.dates[-1], True, ["market"], "call")
     assert x["price"] == 102 and x["pivot"] == round((106 + 99 + 104) / 3, 2) and not x["daily_expiry"]
     assert all(s["price"] < 102 for s in x["supports"]) and all(r["price"] > 102 for r in x["resistances"])
     assert x["expiries"] and all(e["call_spread"]["sell"] > e["call_spread"]["buy"] > e["put_spread"]["sell"] for e in x["expiries"])
@@ -2499,8 +2507,9 @@ def test_key_levels_use_the_last_completed_session_and_todays_range():
     assert "Intraday levels and 1-3 DTE spreads" in html and "no option prices" in html and "Weekly expiries only" in html
     assert "(the proposal&#x27;s side)" in html and ss.intraday_levels_html([]) == ""
     assert ss.intraday_levels_html([{**x, "roles": ["proposal: long breakout"]}]) == ""  # its card is below
-    both = ss.intraday_levels_html([{**x, "roles": ["your position", "proposal: long breakout"]}])
-    assert "(your position)" in both and "proposal: long" not in both
+    assert ss.intraday_levels_html([{**x, "roles": ["your position"]}]) == ""  # positions are in the evening email
+    both = ss.intraday_levels_html([{**x, "roles": ["market", "your position", "proposal: long breakout"]}])
+    assert "(market)" in both and "your position" not in both and "proposal: long" not in both
     assert ss.intraday_levels(make_bars(rows[:10], "AAA"), bars.dates[-1], True, [], None) is None
 
 
@@ -2513,6 +2522,9 @@ def test_main_intraday_adds_levels_for_the_market_and_proposals(offline, monkeyp
     assert proposed and proposed <= set(by) and all(by[t]["side"] in ("call", "put") for t in proposed)
     sent = offline["_sent"][-1][2]
     assert "Intraday levels and 1-3 DTE spreads" in sent and "(proposal: " not in sent and "proposal: long" not in sent
+    subject = offline["_sent"][-1][1]
+    assert " short-term setups" in subject and "positions" not in subject and "Intraday email: short-term trades" in sent
+    assert "PULL: LONG" not in sent and "My positions" not in sent and "Sizing:" not in sent
     normal = ss.main(tickers="PULL", track_days=0, email="trader@example.com")
     assert normal["intraday_levels"] is None and "Intraday levels" not in offline["_sent"][-1][2]
 
@@ -2535,7 +2547,8 @@ def test_main_intraday_reads_positions_but_saves_nothing(offline, db, monkeypatc
     result = ss.main(tickers="PULL,BRK", track_days=5, persist=True, settings={"intraday": 1}, email="trader@example.com")
     assert result["positions"]["open"] == 1 and result["positions"]["items"][0]["sessions_held"] == 9
     assert "persistence" not in result and result["errors"] == {}
-    assert "positions 1/10" in offline["_sent"][-1][1]
+    subject = offline["_sent"][-1][1]
+    assert "positions" not in subject and "short-term setups" in subject  # positions are in the evening email
     signals = db.one("SELECT count(*) AS n FROM screener.signals")["n"] if db.one(
         "SELECT to_regclass('screener.signals') AS t")["t"] else 0
     runs = db.one("SELECT count(*) AS n FROM screener.runs")["n"] if db.one(
@@ -2882,12 +2895,14 @@ def test_compact_email_is_the_default(offline):
     result = ss.main(tickers="PULL,RALY", email="trader@example.com")
     html = offline["_sent"][-1][2]
     assert result["settings"]["compact_report"] == 1 and "PROPOSED LONG" not in html
-    assert "Proposals <span style='color:#666666;font-size:12px'>1 of 2 setups, best first" in html
+    assert "Proposals <span style='color:#666666;font-size:12px'>1 of 1 setups, best first" in html
     assert "1. PULL: LONG · top pick</b> <span style='color:#555555;font-size:13px'>pullback setup · Software · score 83" in html
     assert ">Entry</td>" in html and "".join(f"<td style='padding:0 14px 0 0;font-size:15px'><b>{v}</b></td>" for v in ("237.81", "170.25", "245.5", "0.11", "30 sessions",
                                                                          "2026-04-13", "10%")) in html
     assert "<b>Why:</b> pullback in an uptrend" in html and "the stop or the target" in html
-    assert "<b>Watch only</b>" in html and f"<td style='padding:4px 8px;border-top:1px solid #dddddd;font-size:13px'>RALY</td><td style='padding:4px 8px;border-top:1px solid #dddddd;font-size:13px'>rally rejected</td><td style='padding:4px 8px;border-top:1px solid #dddddd;font-size:13px'>against the bullish market</td>" in html
+    assert "<b>Watch only</b>" not in html and "RALY" not in html  # short side: intraday email
+    html = ss.email_html(ss.email_view(result, True))
+    assert "<b>Watch only</b>" in html and "My positions" not in html and "Sizing:" not in html and f"<td style='padding:4px 8px;border-top:1px solid #dddddd;font-size:13px'>RALY</td><td style='padding:4px 8px;border-top:1px solid #dddddd;font-size:13px'>rally rejected</td><td style='padding:4px 8px;border-top:1px solid #dddddd;font-size:13px'>against the bullish market</td>" in html
     assert "backtest" not in html.split("Extreme move")[0]
     assert result["extreme_move"]["change"] == 0.045 and "Extreme move: QQQ +4.5% today" in html
     assert result["recovery_watch"] is None and "Recovery watch" not in html
@@ -3092,3 +3107,28 @@ def test_extreme_move_up_in_a_decline_notes_the_recent_tight_long():
     assert ss.extreme_move(up, up.dates[-1], {"decline": None}, CFG)["recent"] is None
     down = make_bars(jump_rows(-0.04), "QQQ")
     assert ss.extreme_move(down, down.dates[-1], {"decline": "correction"}, CFG)["recent"] is None
+
+
+def test_email_view_puts_short_term_trades_intraday_and_positions_and_swing_longs_in_the_evening():
+    market = {"regime": "neutral", "index_long": {"ticker": "QQQ"}, "index_put_spread": {"ticker": "QQQ"}}
+    rows = [{"ticker": "AAA", "direction": "long", "strategy": "pullback", "action": "long"},
+            {"ticker": "BBB", "direction": "short", "strategy": "rally_rejection", "action": "bear_put_spread"},
+            {"ticker": "CCC", "direction": "short", "strategy": "breakdown", "action": "watch"},
+            {"ticker": "EEE", "direction": "long", "strategy": "squeeze", "action": "long"},
+            {"ticker": "FFF", "direction": "long", "strategy": "pullback", "action": "long", "tight_long": True}]
+    recovery = {"status": "return"}
+    result = {"market": market, "candidates": rows, "positions": {"items": [{"ticker": "DDD"}]}, "sizing": {"open": 1},
+              "sector_ranks": [{"ticker": "XLK"}], "recovery_watch": recovery,
+              "backdrop": {"mapping": [{"ticker": t} for t in ("AAA", "BBB", "DDD", "EEE")]}}
+    day = ss.email_view(result, True)
+    assert [c["ticker"] for c in day["candidates"]] == ["BBB", "CCC", "EEE", "FFF"]
+    assert day["market"]["index_long"] and day["market"]["index_put_spread"] and day["recovery_watch"] is recovery
+    assert day["positions"] is day["sizing"] is day["sector_ranks"] is None
+    assert [m["ticker"] for m in day["backdrop"]["mapping"]] == ["BBB", "EEE"]
+    evening = ss.email_view(result, False)
+    assert [c["ticker"] for c in evening["candidates"]] == ["AAA", "EEE"]
+    assert "index_put_spread" not in evening["market"] and "index_long" not in evening["market"]
+    assert evening["positions"] and evening["sizing"] and evening["sector_ranks"]
+    assert [m["ticker"] for m in evening["backdrop"]["mapping"]] == ["AAA", "DDD", "EEE"]
+    assert result["candidates"] == rows and "index_long" in market  # the run result keeps everything
+    assert "Intraday email: short-term trades" in ss.email_scope_note(True) and "Evening email" in ss.email_scope_note(False)

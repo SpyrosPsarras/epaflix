@@ -42,8 +42,11 @@ With `persist`, every signal is stored in the Windmill data table `main` (schema
 closes, even after its ticker leaves the screen; closed signals cannot change (enforced by the database).
 With `intraday` 1 (an input of its own, or the setting; for a manual run while the market is open) today's unfinished bar is kept, so prices,
 setups and your positions show the state at the time of the run; the email says so, and nothing is saved. It adds key
-levels (pivots, the previous session, 20-day range, moving averages) and 1-3 DTE option spread strikes for QQQ, SPY, your
-positions and today's proposals: information only, without option prices and without a backtest.
+levels (pivots, the previous session, 20-day range, moving averages) and 1-3 DTE option spread strikes for QQQ and SPY
+(the run result also has them for your positions and today's proposals): information only, without option prices and
+without a backtest. The email splits by horizon: the intraday email shows the short-term trades (put spreads, short
+setups, squeezes, tight longs, the index tight long and put spread, the recovery call spread), the evening email your
+positions and the 30-45 session longs with sizing, rotation and the rest of the info.
 """
 
 import bisect
@@ -3147,7 +3150,7 @@ def candidate_row(strategy, q):
     return {"ticker": q["ticker"], "strategy": strategy, "direction": q["direction"], "action": q["action"], "score": q["score"],
             "scored": strategy not in UNSCORED,
             "priority": STRATEGY_PRIORITY.get(strategy, (9, ""))[0], "recommendation": recommendation({**q, "strategy": strategy}),
-            "beta": q["beta"], "holding_days": q["holding_days"], "time_exit": q["time_exit"],
+            "beta": q["beta"], "holding_days": q["holding_days"], "time_exit": q["time_exit"], "tight_long": bool(q.get("tight_long")),
             "entry": levels["entry"], "stop": levels["stop"], "target": levels["target"], "reward_risk": levels["reward_risk"],
             "sector": q["sector"], "industry": q.get("industry"), "sector_etf": q.get("sector_etf"),
             "sector_trend": q["sector_trend"], "warnings": q["warnings"], "put_spread": q.get("put_spread"), "etf": q.get("etf"), "rotation": q.get("rotation"),
@@ -3230,6 +3233,41 @@ def fallback_email_html(result, error):
         parts.append("<p><b>My positions</b></p><ul>" + "".join(f"<li>{escape(x)}</li>" for x in lines) + "</ul>")
     parts.append("<p>Screening only, not advice.</p>")
     return "".join(parts)
+
+
+def is_short_term(c):
+    """A setup traded on a short horizon while the market is open: the put spreads and short setups, the squeeze and the
+    tight long on a bounce (10 sessions)."""
+    return c.get("direction") == "short" or c.get("strategy") == "squeeze" or bool(c.get("tight_long"))
+
+
+def email_view(result, intraday):
+    """What the email shows. The intraday email has the short-term trades: put spreads and short setups, squeezes, tight
+    longs, the index tight long and put spread, the recovery call spread and the 1-3 DTE levels. The evening email has
+    your positions and the 30-45 session longs (pullback, breakout, squeeze) with sizing, the rotation and the rest of the
+    info, without put spreads or tight longs, which cannot be opened at the close. The run result keeps everything."""
+    market = dict(result.get("market") or {})
+    if intraday:
+        rows = [c for c in result.get("candidates") or [] if is_short_term(c)]
+    else:
+        market.pop("index_long", None), market.pop("index_put_spread", None)
+        rows = [c for c in result.get("candidates") or []
+                if c.get("direction", "long") == "long" and not c.get("tight_long")]
+    view = {**result, "market": market, "candidates": rows}
+    if intraday:
+        view.update(positions=None, sizing=None, sector_ranks=None)
+    if view.get("backdrop") and view["backdrop"].get("mapping"):
+        shown = {c["ticker"] for c in rows} | {p.get("ticker") for p in (view.get("positions") or {}).get("items") or []}
+        view["backdrop"] = {**view["backdrop"], "mapping": [m for m in view["backdrop"]["mapping"] if m["ticker"] in shown]}
+    return view
+
+
+def email_scope_note(intraday):
+    return ("<div style='font-size:12px;color:#666666;margin:2px 0 6px'>" + (
+        "Intraday email: short-term trades only (put spreads, squeezes, tight longs, call spreads, 1-3 DTE levels). "
+        "Your positions and the 30-45 session longs are in the evening email."
+        if intraday else "Evening email: your positions and the 30-45 session longs. Put spreads and tight longs are in "
+                         "the intraday email, while the market is open.") + "</div>")
 
 
 def build_email(result):
@@ -4101,14 +4139,14 @@ def _levels_text(items):
     return ", ".join(f"{x['level']} {x['price']:g}" for x in items) or "none near"
 
 
-def _not_proposal(roles):
-    return [r for r in roles if not r.startswith("proposal")]
+def _market_roles(roles):
+    return [r for r in roles if r == "market"]
 
 
 def intraday_levels_html(items):
-    """The levels of the market and your positions at the top of an intraday email. The proposals have their cards below,
-    so a ticker that is only a proposal is left out here; the run result keeps its levels."""
-    items = [x for x in items or [] if _not_proposal(x["roles"])]
+    """The levels of QQQ and SPY at the top of an intraday email. Proposals have their cards below and positions are in
+    the evening email, so tickers that are only those are left out here; the run result keeps their levels."""
+    items = [x for x in items or [] if _market_roles(x["roles"])]
     if not items:
         return ""
     rows = []
@@ -4121,7 +4159,7 @@ def intraday_levels_html(items):
             mark = lambda side: " (the proposal's side)" if x["side"] == side else ""
             lines.append(f"{e['expiry']} ({e['sessions']} DTE, expected move ±{e['move']:g}): call spread buy {c['buy']:g} / sell "
                          f"{c['sell']:g} ({c['at']}){mark('call')}; put spread buy {p['buy']:g} / sell {p['sell']:g} ({p['at']}){mark('put')}")
-        head = (f"<b>{escape(x['ticker'])}</b> {x['price']:g} ({escape(', '.join(_not_proposal(x['roles'])))}), "
+        head = (f"<b>{escape(x['ticker'])}</b> {x['price']:g} ({escape(', '.join(_market_roles(x['roles'])))}), "
                 f"{'above' if x['above_pivot'] else 'below'} the pivot {x['pivot']:g}, ATR {x['atr14']:g}")
         rows.append(f"<li>{head}<ul>" + "".join(f"<li>{escape(t)}</li>" for t in lines) + "</ul></li>")
     return ("<p><b>Intraday levels and 1-3 DTE spreads</b> (information, not a proposal: no option prices and no backtest of "
@@ -4523,10 +4561,13 @@ def main(finviz_url: str = "", tickers: str = "", strategy: str = "all", max_tic
         }
     if email.strip():
         when = f" intraday {result['intraday']['at']}" if intraday else ""
-        subject = f"Strategy screen {as_of.isoformat()}{when}: market {market_info['regime']}, {len(candidates)} setups"
-        if persist:
+        view = email_view(result, intraday)
+        side = "short-term" if intraday else "long"
+        subject = f"Strategy screen {as_of.isoformat()}{when}: market {market_info['regime']}, {len(view['candidates'])} {side} setups"
+        if persist and not intraday:
             subject += f", positions {len(statuses)}/{sizing['max_open_trades']}" + (f", {sizing['to_sell']} to sell" if sizing["to_sell"] else "")
-        html, problem = build_email(result)
+        html, problem = build_email(view)
+        html = email_scope_note(intraday) + html
         if problem:
             errors["email_format"] = problem
             subject += " (short report)"
