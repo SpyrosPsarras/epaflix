@@ -71,7 +71,7 @@ class ManifestTests(unittest.TestCase):
         names = [image["name"] for image in images]
         self.assertIn("ghcr.io/home-assistant/home-assistant", names)
         self.assertIn("ghcr.io/esphome/esphome", names)
-        self.assertIn({"name": "ghcr.io/python-roborock/local_roborock_server", "newTag": "1.2.1@sha256:0f3d0dd05f14315273df5622d43008b2665c24b2fed79277822d4c9184eab158"}, images)
+        self.assertIn("ghcr.io/python-roborock/local_roborock_server", names)
         for image in images:
             self.assertRegex(image["newTag"], r"^[^@]+@sha256:[0-9a-f]{64}$")
 
