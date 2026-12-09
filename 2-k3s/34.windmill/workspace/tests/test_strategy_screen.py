@@ -3180,6 +3180,10 @@ def test_etf_watch_put_spread_flow_and_order(monkeypatch):
     assert call["spread"] == "call" and call["flow"] == "against" and call["sessions"] == 30
     assert call["sell"] == round(close * (1 + ss.ETF_CALL_SPREAD_WIDTH), 2)
     assert [r["ticker"] for r in out["levels"]] == ["XLE"]
+    ranks[-1], ranks[0] = {**ranks[0], "ticker": "XLE"}, {**ranks[-1], "ticker": "XLK"}  # XLE now leads: the put is hidden
+    hidden = ss.etf_watch({"XLE": (bars, series)}, ranks, date(2026, 1, 5), ["pullback", "rally_rejection"], ss.DEFAULTS,
+                          ss.DEFAULTS)
+    assert [x["spread"] for x in hidden["signals"]] == ["call"] and hidden["levels"][0]["setups"] == ["pullback", "rally_rejection"]
     html = ss.etf_watch_html(out)
     assert "XLE: PUT SPREAD · rally rejected" in html and "FLOW AGREES" in html and "FLOW AGAINST" in html
     assert html.index("PUT SPREAD") < html.index("CALL SPREAD") and "STRONG OUT" in html
