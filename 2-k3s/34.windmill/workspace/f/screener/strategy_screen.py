@@ -4143,28 +4143,40 @@ def _market_roles(roles):
     return [r for r in roles if r == "market"]
 
 
+BLUE = ("#0d47a1", "#e3f2fd")
+
+
+def _spread_cell(x, e, side):
+    sp = e[f"{side}_spread"]
+    mine = " \u25c0 the proposal's side" if x["side"] == side else ""
+    return f"{sp['buy']:g} / {sp['sell']:g} ({sp['at']}){mine}"
+
+
 def intraday_levels_html(items):
-    """The levels of QQQ and SPY at the top of an intraday email. Proposals have their cards below and positions are in
-    the evening email, so tickers that are only those are left out here; the run result keeps their levels."""
+    """The levels of QQQ and SPY at the top of an intraday email, one card each: price against the pivot, the nearest
+    levels and per expiry the call and the put debit spread. Proposals have their cards below and positions are in the
+    evening email, so tickers that are only those are left out here; the run result keeps their levels."""
     items = [x for x in items or [] if _market_roles(x["roles"])]
     if not items:
         return ""
-    rows = []
+    cards = []
     for x in items:
-        lines = [f"Supports: {_levels_text(x['supports'])}. Resistances: {_levels_text(x['resistances'])}."]
+        near = lambda xs: f"{xs[0]['price']:g} ({xs[0]['level']})" if xs else "none near"
+        cells = [("Price", _n(x["price"])), ("Pivot", f"{x['pivot']:g} ({'above' if x['above_pivot'] else 'below'})"),
+                 ("ATR", _n(x["atr14"])), ("Support", near(x["supports"])), ("Resistance", near(x["resistances"]))]
+        rows = [[e["expiry"], str(e["sessions"]), f"\u00b1{e['move']:g}", _spread_cell(x, e, "call"), _spread_cell(x, e, "put")]
+                for e in x["expiries"]]
+        lines = [_line("Supports", _levels_text(x["supports"])), _line("Resistances", _levels_text(x["resistances"]))]
         if not x["daily_expiry"]:
-            lines.append("Weekly expiries only (Fridays); a 1-3 DTE expiry exists only if the chain lists one.")
-        for e in x["expiries"]:
-            c, p = e["call_spread"], e["put_spread"]
-            mark = lambda side: " (the proposal's side)" if x["side"] == side else ""
-            lines.append(f"{e['expiry']} ({e['sessions']} DTE, expected move ±{e['move']:g}): call spread buy {c['buy']:g} / sell "
-                         f"{c['sell']:g} ({c['at']}){mark('call')}; put spread buy {p['buy']:g} / sell {p['sell']:g} ({p['at']}){mark('put')}")
-        head = (f"<b>{escape(x['ticker'])}</b> {x['price']:g} ({escape(', '.join(_market_roles(x['roles'])))}), "
-                f"{'above' if x['above_pivot'] else 'below'} the pivot {x['pivot']:g}, ATR {x['atr14']:g}")
-        rows.append(f"<li>{head}<ul>" + "".join(f"<li>{escape(t)}</li>" for t in lines) + "</ul></li>")
-    return ("<p><b>Intraday levels and 1-3 DTE spreads</b> (information, not a proposal: no option prices and no backtest of "
-            "1-3 DTE trades; strikes rounded to a typical step, check the chain; expiry dates ignore market holidays):</p><ul>"
-            + "".join(rows) + "</ul>")
+            lines.append(_line("Expiries", "weekly only (Fridays); a 1-3 DTE expiry exists only if the chain lists one"))
+        if rows:
+            lines.append(_table(["Expiry", "DTE", "Move", "Call spread buy / sell", "Put spread buy / sell"], rows))
+        cards.append(_card(f"{x['ticker']}: 1-3 DTE SPREADS", BLUE, cells, lines,
+                           subtitle=f"{'above' if x['above_pivot'] else 'below'} the pivot"))
+    return (_section("Intraday levels and 1-3 DTE spreads", "information, not a proposal: no option prices and no backtest")
+            + "".join(cards) + "<div style='font-size:12px;color:#666666'>Buy at the money, sell at the farthest key level "
+            "inside the expected move (ATR \u00d7 \u221aDTE). Strikes rounded to a typical step, check the chain; expiry "
+            "dates ignore market holidays.</div>")
 
 
 def main(finviz_url: str = "", tickers: str = "", strategy: str = "all", max_tickers: int = 50, track_days: int = 10,
