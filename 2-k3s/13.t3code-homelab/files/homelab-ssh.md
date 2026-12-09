@@ -1,11 +1,10 @@
 # Homelab SSH and cluster access
 
 This agent has cluster-admin and full homelab SSH access. The work boundary is
-an operating rule, not a technical restriction, just as in the legacy mixed pod.
-Never read, exec, log, port-forward or copy anything in namespaces `t3code-work`
-and `mcp-hub-work`, the legacy `t3code` pod's home, or node paths holding their
-volumes. Never use an Azure or Entra login or any work credential. Confirm
-with the owner before deleting data.
+an operating rule, not a technical restriction. Never read, exec, log,
+port-forward or copy anything in namespaces `t3code-work` and `mcp-hub-work`,
+or node paths holding their volumes. Never use an Azure or Entra login or any
+work credential. Confirm with the owner before deleting data.
 
 The owner or an admin performs the first access-app sync, only after confirming
 this guide is mounted in the replacement pod. The homelab agent cannot patch

@@ -93,7 +93,7 @@ class PiResumeTests(unittest.TestCase):
                     process.wait()
 
     def test_managed_arguments_restore_direct_tools_removed_from_the_transcript(self):
-        spec = importlib.util.spec_from_file_location('pi_settings', ROOT / 'one/files/t3-pi-settings.py')
+        spec = importlib.util.spec_from_file_location('pi_settings', ROOT / 'env/files/t3-pi-settings.py')
         settings = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(settings)
         with tempfile.TemporaryDirectory() as directory:

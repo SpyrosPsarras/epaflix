@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
-"""Encrypt skills/instructions for Git, or install a mounted private bundle."""
-import argparse
+"""Bundle personal skills and instructions, and install a bundle into a home."""
 import base64
 import hashlib
 import json
 import os
 from pathlib import Path, PurePosixPath
 import shutil
-import subprocess
 import tempfile
 
 
@@ -79,38 +77,3 @@ def install(payload, home, instructions=b''):
         temp.symlink_to(target / relative)
         temp.replace(link)
     print('private agent configuration installed')
-
-
-def pack(home, output):
-    payload = json.dumps(bundle(home), sort_keys=True, separators=(',', ':')).encode()
-    if len(payload) > 900_000:
-        raise ValueError('Private configuration exceeds Secret size budget')
-    secret = {'apiVersion': 'v1', 'kind': 'Secret', 'metadata': {
-        'name': 't3code-private-config', 'namespace': 't3code',
-        'annotations': {
-            'argocd.argoproj.io/sync-options': 'ServerSideApply=true',
-            't3code.epaflix.com/private-revision': hashlib.sha256(payload).hexdigest()}},
-        'type': 'Opaque', 'data': {'bundle.json': base64.b64encode(payload).decode()}}
-    result = subprocess.run(['sops', '--encrypt', '--input-type', 'json', '--output-type', 'yaml',
-                             '--filename-override', str(output), '/dev/stdin'],
-                            input=json.dumps(secret).encode(), capture_output=True)
-    if result.returncode:
-        raise RuntimeError('SOPS encryption failed; destination unchanged')
-    # Only ciphertext is written to the repository.
-    with tempfile.NamedTemporaryFile(dir=output.parent, delete=False) as f:
-        f.write(result.stdout)
-        name = f.name
-    os.replace(name, output)
-    print('encrypted private configuration updated')
-
-
-if __name__ == '__main__':
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=['pack', 'install'])
-    parser.add_argument('path', type=Path)
-    parser.add_argument('--home', type=Path, default=Path.home())
-    args = parser.parse_args()
-    if args.action == 'pack':
-        pack(args.home.resolve(), args.path)
-    else:
-        install(args.path.read_bytes(), args.home.resolve())

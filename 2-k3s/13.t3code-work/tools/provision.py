@@ -274,8 +274,7 @@ def inputs(directory):
     require_stopped()
     directory = Path(directory).resolve()
     root = Path(__file__).resolve().parents[2]
-    for path in (root / '13.t3code/env/files', root / '13.t3code/one/files'):
-        sys.path.insert(0, str(path))
+    sys.path.insert(0, str(root / '13.t3code/env/files'))
     validator = importlib.import_module('isolated-config')
     names = validator.WORK_INPUTS | {'runtime.json'}
     if {path.name for path in directory.iterdir() if not path.name.startswith('.')} != names:

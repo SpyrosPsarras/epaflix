@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Register every hub path in one home's agent configs. Shared by
 tools/local-clients.py and isolated runtime setup (a byte copy in
-13.t3code/one/files, kept in sync by 13.t3code/one/tools/sync-shared.sh).
+13.t3code/env/files, kept in sync by 13.t3code/env/tools/sync-shared.sh).
 
   hub_clients.py opencode <opencode.json> <hub url> <Authorization value>
   hub_clients.py claude   <.claude.json>  <hub url> <Authorization value | helper:CMD>

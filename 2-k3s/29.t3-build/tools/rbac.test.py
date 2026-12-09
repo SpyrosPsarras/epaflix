@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Allow/deny matrix for the t3-build ServiceAccounts, evaluated like manager-rbac.test.py."""
+"""Allow/deny matrix for the t3-build ServiceAccounts."""
 from itertools import product
 from pathlib import Path
 import subprocess
@@ -69,7 +69,7 @@ class BuilderRbacTest(unittest.TestCase):
 
     def test_nothing_in_the_other_builder_namespace_or_anywhere_else(self):
         for home, namespace, (group, resource), verb in product(
-                BUILDERS, (*BUILDERS, 't3code-homelab', 't3code-work', 't3code', 'default', 'kube-system', 'argocd'),
+                BUILDERS, (*BUILDERS, 't3code-homelab', 't3code-work', 'default', 'kube-system', 'argocd'),
                 RESOURCES, VERBS):
             if namespace == home:
                 continue

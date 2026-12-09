@@ -1,9 +1,6 @@
 # Isolated backend network policies
 
-The homelab backend is replacing the legacy mixed backend. Read-only inspection
-of the mixed namespace `t3code` found no NetworkPolicies, and its kubeconfig
-answered `yes` to `kubectl auth can-i '*' '*' --all-namespaces`. Homelab now
-uses the same cluster-admin access and broad runtime egress. Work keeps the
+Homelab uses cluster-admin access and broad runtime egress. Work keeps the
 restricted policy introduced in #1851.
 
 Both overlays default-deny ingress and egress. Every pod can use CoreDNS in
@@ -24,8 +21,7 @@ observability. The exact-inventory SSH IP list is no longer needed.
 The #1851 Loki, private-network and nonessential cluster-service restrictions
 no longer apply to homelab. Direct work-namespace pod traffic remains excluded.
 The [mounted homelab guide](../../13.t3code-homelab/files/homelab-ssh.md) is the
-authoritative operating rule for work resources, the legacy pod's home, node
-volume paths, Azure/Entra logins and work credentials. Cluster-admin, SSH,
+authoritative operating rule for work resources, node volume paths, Azure/Entra logins and work credentials. Cluster-admin, SSH,
 node traffic and shared proxies can bypass NetworkPolicy. These are policy
 boundaries, not technical isolation. Do not query work logs through shared
 observability or use a proxy to reach work resources.
@@ -68,7 +64,7 @@ owner's devices, and homelab for work, may reach it, and T3 pairing still authen
 
 DNS and API rules cover every pod so idle-rollout can use Kubernetes exec
 without a direct runtime HTTP connection. Image-prepull runs `true`; node image
-pulls do not use pod egress. No mixed-backend or observability policy is changed.
+pulls do not use pod egress. No observability policy is changed.
 
 ## Historical #1851 evidence and accepted boundary
 
@@ -89,9 +85,8 @@ from both pods, confirming enforcement. Source-node NAT translates
 selects that backend port. Kubernetes Service `10.43.0.1:443` similarly becomes
 `10.0.0.51`, `.52` or `.53` on 6443. Recheck after CNI, kube-proxy or endpoint changes.
 
-R3: The internal HTTPS listener also exposes both environment hubs and
-`traefik-system/t3code-https`, which forwards to the mixed
-T3 backend on 3773, plus other configured internal apps. NetworkPolicy cannot
+R3: The internal HTTPS listener also exposes both environment hubs and other
+configured internal apps. NetworkPolicy cannot
 filter TLS hostnames or Host headers. Pod traffic to `.102` is masqueraded,
 so a Traefik ipAllowList cannot distinguish those sources either. Foreign-hub
 access therefore relies on application-layer token rejection, as accepted in
@@ -218,7 +213,7 @@ the homelab agent.
 
 7. A7: Through administrative Grafana, run a count-only Loki query for the fresh
    harmless model request. Confirm Alloy collection, ingestion, datasource health,
-   Prometheus targets, normal alert delivery and the mixed backend's health.
+   Prometheus targets and normal alert delivery.
 
 ## Offline verification
 
@@ -244,4 +239,3 @@ adds cluster-admin and removes obsolete read grants. The homelab agent cannot
 patch Applications before this first grant. Follow the guide's resource-scoped
 Kubernetes API patch, dry-run first, then run the README's `auth can-i` checks.
 Neither the service-account token nor its kubeconfig input needs rotation.
-Retiring the mixed pod or deleting its home requires a separate owner decision.

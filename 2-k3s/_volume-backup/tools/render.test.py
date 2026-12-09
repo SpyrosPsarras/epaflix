@@ -15,7 +15,7 @@ sys.path.insert(0, str(HERE))
 import render  # noqa: E402
 
 COMPONENT = {"app.kubernetes.io/component": "volume-backup"}
-WORK = {"t3code", "t3code-work", "mcp-hub-work"}
+WORK = {"t3code-work", "mcp-hub-work"}
 STOP_APPS = {"app-discord.yaml": {("discord-media", "openclaw"), ("discord-windmill", "openclaw")},
              "app-remote-pi.yaml": {("remote-pi", "cpa-manager-plus")},
              "app-homelable.yaml": {("homelable", "homelable")},

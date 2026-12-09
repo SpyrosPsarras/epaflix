@@ -312,7 +312,6 @@ jobs:
             2-k3s/11.argocd/apps
             2-k3s/13.t3code-homelab
             2-k3s/13.t3code-homelab/rbac
-            2-k3s/13.t3code/manager-access
             2-k3s/13.t3code-work
             2-k3s/23.mcp-hub/instances/homelab
             2-k3s/23.mcp-hub/instances/work
@@ -431,8 +430,8 @@ jobs:
           /tmp/mcp-hub/bin/python 2-k3s/23.mcp-hub/files/mcp_hub.py --selftest
           python3 2-k3s/23.mcp-hub/tools/hub_clients.py --selftest
           python3 2-k3s/23.mcp-hub/tools/follow-pi-mcp-ext.py --selftest
-          # The t3code pod's copy of hub_clients.py (and the other shared inputs) must not drift.
-          bash 2-k3s/13.t3code/one/tools/sync-shared.sh --check
+          # The T3 runtime's copy of hub_clients.py (and the other shared inputs) must not drift.
+          bash 2-k3s/13.t3code/env/tools/sync-shared.sh --check
           python3 2-k3s/34.windmill/deploy.test.py -v
           node --test 2-k3s/34.windmill/deploy.test.mjs
           EOF
@@ -462,14 +461,13 @@ jobs:
           python3 -m pip install --disable-pip-version-check \
             -r .github/hooks/requirements.txt
           bash .github/scripts/install-ci-tools.sh helm kustomize
-          npm install --prefix /tmp/ssh-policy-check --ignore-scripts --no-audit --no-fund cc-safety-net@2.6.4
 
       - name: Runtime image pins match their inputs
         if: matrix.shard == 0
         run: |
           set -euo pipefail
           bash 2-k3s/13.t3code/env/tools/sync-runtime-image.sh
-          git diff --exit-code -- 2-k3s/13.t3code/one/statefulset.yaml 2-k3s/13.t3code-homelab/statefulset.yaml 2-k3s/13.t3code-work/statefulset.yaml
+          git diff --exit-code -- 2-k3s/13.t3code-homelab/statefulset.yaml 2-k3s/13.t3code-work/statefulset.yaml
 
       - name: T3 config and placement tests
         timeout-minutes: 10
@@ -490,39 +488,33 @@ jobs:
           python3 2-k3s/13.t3code/env/tools/keeper-client.test.py -v
           python3 2-k3s/13.t3code/env/tools/vpn.test.py -v
           python3 2-k3s/13.t3code/env/tools/work-ssh.test.py -v
-          python3 2-k3s/13.t3code/one/files/vault-ssh-agent.test.py
           python3 2-k3s/25.fytorium/minio-credentials.test.py -v
           python3 2-k3s/13.t3code/env/tools/startup.test.py -v
           python3 2-k3s/13.t3code/env/tools/instructions-sync.test.py -v
           python3 2-k3s/13.t3code/env/tools/homelab-ssh.test.py -v
           python3 2-k3s/13.t3code/env/tools/t3-build.test.py -v
           bash 2-k3s/13.t3code/env/tools/runtime-variants.test.sh
-          python3 2-k3s/13.t3code/one/tools/manager-runtime.test.py -v
-          python3 2-k3s/13.t3code/one/files/idle-rollout.test.py
-          python3 2-k3s/13.t3code/one/files/pi-setup.test.py
+          python3 2-k3s/13.t3code/env/files/idle-rollout.test.py
+          python3 2-k3s/13.t3code/env/files/pi-setup.test.py
           bash 1-proxmox/pihole/push.test.sh
           bash 1-proxmox/pihole/keepalived/check-dns.test.sh
           bash 1-proxmox/pihole/aaaa-tripwire.test.sh
           bash 1-proxmox/auto-update/pve-auto-update.test.sh
-          SAFETY_NET_CLI=/tmp/ssh-policy-check/node_modules/.bin/cc-safety-net python3 2-k3s/13.t3code/one/files/ssh-policy.test.py
           python3 2-k3s/13.t3code-homelab/tools/inputs.test.py -v
           python3 2-k3s/13.t3code/env/tools/image-commands.test.py -v
-          bash 2-k3s/13.t3code/env/tools/rollout-hash.test.sh
           bash 2-k3s/28.kured/kured.test.sh
-          python3 2-k3s/13.t3code/one/tools/manager-rbac.test.py -v
           python3 2-k3s/13.t3code/env/tools/network-policy.test.py -v
           python3 2-k3s/13.t3code-work/tools/provision.test.py -v
           bash 2-k3s/28.kured/node-apt/apply.test.sh
           python3 2-k3s/13.t3code-homelab/tools/github-scope.test.py -v
           python3 2-k3s/13.t3code/env/tools/rotate-skills.test.py -v
           python3 2-k3s/13.t3code/env/tools/forgejo-grant.test.py -v
-          python3 2-k3s/13.t3code/one/tools/manager-kubeconfig.test.py -v
           python3 2-k3s/29.t3-build/tools/build-kubeconfig.test.py -v
           python3 2-k3s/29.t3-build/tools/rbac.test.py -v
           python3 2-k3s/13.t3code/env/tools/vault-org-denial.test.py -v
           bash 2-k3s/maintenance/containerd-cleanup-removed.test.sh
           python3 2-k3s/17.remote-pi/search-guard/search-guard.test.py
-          python3 2-k3s/13.t3code/one/files/t3-pi-settings.test.py
+          python3 2-k3s/13.t3code/env/files/t3-pi-settings.test.py
           python3 2-k3s/17.remote-pi/cliproxy/tools/client-backend.test.py -v
           python3 2-k3s/17.remote-pi/cliproxy/tools/ha.test.py -v
           python3 2-k3s/13.t3code-homelab/tools/rbac.test.py -v
@@ -553,7 +545,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [mixed, homelab, work]
+        variant: [homelab, work]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -573,9 +565,7 @@ jobs:
             echo "skip=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          prefix=
-          [[ $VARIANT == mixed ]] || prefix=$VARIANT-
-          image=ghcr.io/spyrospsarras/t3-runtime:${prefix}inputs-$(bash 2-k3s/13.t3code/env/tools/runtime-tag.sh "$VARIANT")
+          image=ghcr.io/spyrospsarras/t3-runtime:$VARIANT-inputs-$(bash 2-k3s/13.t3code/env/tools/runtime-tag.sh "$VARIANT")
           # The tag hashes every image input, so a published image with it was built from these files.
           if docker pull -q "$image"; then
             echo "ref=$image" >> "$GITHUB_OUTPUT"

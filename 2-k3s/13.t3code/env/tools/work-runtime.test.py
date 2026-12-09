@@ -524,38 +524,37 @@ class WorkRuntimeTests(unittest.TestCase):
         for name in ('13.t3code', '13.t3code-homelab', '13.t3code-work'):
             self.assertIn(f'2-k3s/{name}/**', paths)
         build = workflow['jobs']['build']
-        self.assertEqual(build['strategy']['matrix']['variant'], ['mixed', 'homelab', 'work'])
+        self.assertEqual(build['strategy']['matrix']['variant'], ['homelab', 'work'])
         steps = {step.get('name'): step for step in build['steps'] if 'name' in step}
         verification = steps['Image references and shared files match their inputs']['run']
         self.assertEqual(steps['Build and save the layer cache PR builds read']['with']['build-args'],
                          'T3_RUNTIME_VARIANT=${{ matrix.variant }}')
         self.assertIn('smoke.sh', steps['Boot without production credentials']['run'])
-        for name in ('13.t3code/one', '13.t3code-homelab', '13.t3code-work'):
+        for name in ('13.t3code-homelab', '13.t3code-work'):
             self.assertIn(f'2-k3s/{name}/statefulset.yaml', verification)
         publish = steps['Publish the tested image']['run']
         self.assertIn('ghcr.io/spyrospsarras/t3-runtime', publish)
-        self.assertIn('source=$LOCAL_IMAGE', publish)
-        self.assertEqual(build['env']['LOCAL_IMAGE'], "${{ matrix.variant == 'mixed' && 't3-runtime:dev' || format('t3-runtime:{0}-dev', matrix.variant) }}")
+        self.assertIn('"$LOCAL_IMAGE"', publish)
+        self.assertEqual(build['env']['LOCAL_IMAGE'], 't3-runtime:${{ matrix.variant }}-dev')
         ci = yaml.load((ROOT.parents[1] / '.github/workflows/ci.yml').read_text(), Loader=yaml.BaseLoader)
         ci_steps = {step.get('name'): step for job in ci['jobs'].values()
                     for step in job['steps'] if 'name' in step}
         self.assertIn('2-k3s/13.t3code-work', ci_steps['Kustomize build (sops-free dirs)']['run'])
         self.assertIn('work-runtime.test.py', ci_steps['T3 config and placement tests']['run'])
         smoke = ci_steps['T3 install and runtime smoke']
-        self.assertEqual(ci['jobs']['smoke']['strategy']['matrix']['variant'], ['mixed', 'homelab', 'work'])
+        self.assertEqual(ci['jobs']['smoke']['strategy']['matrix']['variant'], ['homelab', 'work'])
         self.assertEqual(smoke['env']['T3_RUNTIME_VARIANT'], '${{ matrix.variant }}')
         self.assertIn('smoke.sh', smoke['run'])
         self.assertIn('2-k3s/13.t3code 2-k3s/13.t3code-homelab 2-k3s/13.t3code-work', ci_steps['Pick the runtime image']['run'])
         pins = ci_steps['Runtime image pins match their inputs']['run']
-        for name in ('13.t3code/one', '13.t3code-homelab', '13.t3code-work'):
+        for name in ('13.t3code-homelab', '13.t3code-work'):
             self.assertIn(f'2-k3s/{name}/statefulset.yaml', pins)
         allowed = {line[1:] for line in (ROOT / 'env/Dockerfile.dockerignore').read_text().splitlines() if line.startswith('!')}
         self.assertEqual(allowed, {'versions.env', 'env/', 'env/Dockerfile', 'env/tools/',
             'env/tools/os-packages.txt', 'env/tools/install-cluster-tools.sh',
             'env/tools/package.json', 'env/tools/package-lock.json',
             'env/files/', 'env/files/vault-client.py', 'env/files/keeper-client.py', 'env/files/vpn.sh', 'env/files/isolated-guidance.md',
-            'one/', 'one/files/', 'one/files/cc-safety-net-install.py',
-            'one/files/cc-safety-net.patch', 'one/files/cc-safety-net-hashes.json'})
+            'env/files/cc-safety-net-install.py', 'env/files/cc-safety-net.patch', 'env/files/cc-safety-net-hashes.json'})
 
     def test_gitops_work_overlay_and_jobs_are_independent_and_revision_tracked(self):
         import yaml

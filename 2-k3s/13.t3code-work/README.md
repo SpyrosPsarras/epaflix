@@ -1,9 +1,9 @@
 # Work T3 backend
 
 This is a separate backend, not a deployment claim. Issue #1837 tracks its
-first deployment and live acceptance. Mixed and homelab keep their Applications
-and homes. Employer approval is confirmed. Azure enrollment, the dedicated
-GitHub CLI login and Tailscale enrollment remain owner steps.
+first deployment and live acceptance. Homelab keeps its Application and home.
+Employer approval is confirmed. Azure enrollment, the dedicated GitHub CLI
+login and Tailscale enrollment remain owner steps.
 
 The work namespace `t3code-work` has its own PVC, clean home, T3 identity,
 provider grants, histories, SSH host key and `projects/work` checkout. The
@@ -277,7 +277,7 @@ Review exact inputs and grants for work use. A context name, hostname or
 account display name does not prove organizational ownership. The approval
 references and digests bind operator-reviewed bytes and grants; they are not
 an automatic account classifier or a signature from an external authority.
-Do not infer inputs from legacy files or export a desktop or mixed home.
+Do not infer inputs from legacy files or export a desktop or another pod's home.
 
 Provision external, stable-name Secrets in `t3code-work` through the approved
 private provisioner. Argo owns only the public overlay, never these Secrets.
@@ -303,7 +303,7 @@ explicit work differences:
 
 - `environment` is `work` in runtime, policy and service files.
 - `hubUrl` is exactly
-  `http://mcp-hub.mcp-hub-work.svc.cluster.local:8000`. No mixed or homelab hub
+  `http://mcp-hub.mcp-hub-work.svc.cluster.local:8000`. No homelab hub
   is registered. Only the work-prefixed hub grant is accepted.
 - `projectUrl`, `modelUrl`, instruction/skill bundle and grant hashes come
   from their work reviews. No model or Git grant is copied from another home.
@@ -432,7 +432,7 @@ The namespace's PreSync image-prepull and idle-rollout jobs use the work image,
 not either other backend's image. Rollout RBAC names only its local StatefulSet
 and pod. `OnDelete` and retained PVCs preserve sessions and state; the shared
 idle check waits for 30 minutes without T3/terminal activity. Image builds,
-smokes and publication cover distinct mixed, homelab and work input-derived
+smokes and publication cover distinct homelab and work input-derived
 tags under the existing public `ghcr.io/spyrospsarras/t3-runtime` repository.
 
 ## First deployment for #1837
@@ -477,7 +477,7 @@ tracing or shell recording enabled.
    `github-token` and its `grantSha256` entry in `runtime.json`.
 3. B3: Prepare the five private files listed in I1 in a dedicated private
    directory. Keep required organizational instructions, skills, hooks and
-   actual allow/deny checks. Do not export a mixed home or use test fixtures.
+   actual allow/deny checks. Do not export another pod's home or use test fixtures.
    Use `gitAuth: github-token`, set
    `modelUrl` to `http://cliproxy.remote-pi.svc.cluster.local:8317`, and
    include the approved public login keys from both homePC and laptop.
@@ -531,8 +531,8 @@ tracing or shell recording enabled.
    bash 2-k3s/13.t3code-work/tools/owner-login.sh azure
    ```
 
-   Azure session files remain in the work PVC, not a Kubernetes Secret or the
-   mixed home. Add clusters as in [Kubernetes clusters](#kubernetes-clusters).
+   Azure session files remain in the work PVC, not a Kubernetes Secret or another
+   pod's home. Add clusters as in [Kubernetes clusters](#kubernetes-clusters).
    Connect homePC and laptop: [pair the app over Tailscale](../13.t3code/env/client-access.md#tailscale).
    Complete one harmless thread on each, verify instructions/hooks, discovery,
    read-only cluster access and restart persistence before accepting #1837.
@@ -591,7 +591,7 @@ change `~/.ssh/config`, import a keyring or use a general SSH agent.
    agent forwarding. The server permits forwarding only to T3 on port 3773.
 4. A4: Check `http://127.0.0.1:23773/health` and
    `http://127.0.0.1:23773/.well-known/t3/environment`. For app access,
-   [pair the app over Tailscale](../13.t3code/env/client-access.md#tailscale); retain homelab and mixed.
+   [pair the app over Tailscale](../13.t3code/env/client-access.md#tailscale); retain homelab.
 
 This login is inbound backend access, not an outbound work SSH grant.
 
@@ -726,8 +726,7 @@ shellcheck 2-k3s/13.t3code-work/tools/owner-login.sh
 python3 2-k3s/13.t3code/env/tools/isolated-runtime.test.py -v
 python3 2-k3s/13.t3code/env/tools/work-runtime.test.py -v
 bash 2-k3s/13.t3code/env/tools/runtime-variants.test.sh
-bash 2-k3s/13.t3code/env/tools/rollout-hash.test.sh
-bash 2-k3s/13.t3code/one/tools/sync-shared.sh --check
+bash 2-k3s/13.t3code/env/tools/sync-shared.sh --check
 kustomize build 2-k3s/13.t3code-work >/dev/null
 DOCKER_HOST=unix:///var/run/docker.sock T3_RUNTIME_VARIANT=work \
   bash 2-k3s/13.t3code/env/tools/smoke.sh
@@ -744,7 +743,7 @@ pipeline assertions no longer run.
 
 - L1: Provide exact private inputs/grants and routing approval, then provision
   before merging the runtime revision and wait for automatic sync. Verify the
-  work jobs and continued mixed/homelab health. Neither backend is claimed
+  work jobs and continued homelab health. Neither backend is claimed
   live-accepted by offline tests.
 - L2: Log in to Azure, add one work cluster, exercise the required policy
   checks and make one harmless read-only API request. Confirm the epaflix API

@@ -20,7 +20,7 @@ import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(ROOT / 'env/files'), str(ROOT / 'one/files'), str(ROOT / 'env/tools')]
+sys.path[:0] = [str(ROOT / 'env/files'), str(ROOT / 'env/tools')]
 runtime = importlib.import_module('isolated-config')
 fixture_spec = importlib.util.spec_from_file_location('private_fixture', ROOT / 'env/tools/private-config.test.py')
 private_fixture = importlib.util.module_from_spec(fixture_spec)
@@ -701,33 +701,28 @@ nested = {"🏠" = ["fixture", {enabled = false}]}
             tree = Path(tmp)
             for name in ('13.t3code', '13.t3code-homelab', '13.t3code-work'):
                 shutil.copytree(ROOT.parent / name, tree / name, ignore=shutil.ignore_patterns('__pycache__'))
-            private_fixture.overlay(tree / '13.t3code/one')
             addresses = []
-            for overlay, expected in (('13.t3code/one', '192.168.10.112'),
-                                      ('13.t3code-homelab', '192.168.10.113'),
+            for overlay, expected in (('13.t3code-homelab', '192.168.10.113'),
                                       ('13.t3code-work', '192.168.10.114')):
                 with self.subTest(overlay=overlay):
                     docs = list(yaml.safe_load_all(subprocess.check_output(['kustomize', 'build', str(tree / overlay)])))
-                    if overlay == '13.t3code/one':
-                        sts = next(doc for doc in docs if doc['kind'] == 'StatefulSet')
-                        self.assertEqual(sts['metadata']['name'], 't3code')
-                        role = next(doc for doc in docs if doc['kind'] == 'Role')
-                        self.assertEqual([rule['resourceNames'] for rule in role['rules']],
-                                         [['t3code'], ['t3code-0'], ['t3code-0']])
-                    if overlay != '13.t3code/one':
-                        sts = next(doc for doc in docs if doc['kind'] == 'StatefulSet')
-                        governing = next(doc for doc in docs if doc['kind'] == 'Service'
-                                         and doc['metadata']['name'] == sts['spec']['serviceName'])
-                        self.assertEqual(governing['spec']['ports'], [{'name': 'ssh', 'port': 2222, 'targetPort': 'ssh'}])
-                        self.assertFalse(any(port['port'] == 3773 for doc in docs if doc['kind'] == 'Service'
-                                             for port in doc['spec']['ports']))
+                    sts = next(doc for doc in docs if doc['kind'] == 'StatefulSet')
+                    name = sts['metadata']['name']
+                    role = next(doc for doc in docs if doc['kind'] == 'Role' and doc['metadata']['name'] == 't3code-idle-rollout')
+                    self.assertEqual([rule['resourceNames'] for rule in role['rules']],
+                                     [[name], [f'{name}-0'], [f'{name}-0']])
+                    governing = next(doc for doc in docs if doc['kind'] == 'Service'
+                                     and doc['metadata']['name'] == sts['spec']['serviceName'])
+                    self.assertEqual(governing['spec']['ports'], [{'name': 'ssh', 'port': 2222, 'targetPort': 'ssh'}])
+                    self.assertFalse(any(port['port'] == 3773 for doc in docs if doc['kind'] == 'Service'
+                                         for port in doc['spec']['ports']))
                     service = next(doc for doc in docs if doc and doc['kind'] == 'Service'
                                    and doc['metadata']['name'] == 't3code-ssh')
                     self.assertEqual(service['spec']['type'], 'LoadBalancer')
                     address = service['spec'].get('loadBalancerIP')
                     self.assertEqual(address, expected)
                     addresses.append(address)
-            self.assertEqual(len(set(addresses)), 3)
+            self.assertEqual(len(set(addresses)), 2)
 
     def test_gitops_environment_labels_are_t3_only_and_content_hashed(self):
         import yaml
@@ -735,9 +730,7 @@ nested = {"🏠" = ["fixture", {enabled = false}]}
             tree = Path(tmp)
             for name in ('13.t3code', '13.t3code-homelab', '13.t3code-work'):
                 shutil.copytree(ROOT.parent / name, tree / name, ignore=shutil.ignore_patterns('__pycache__'))
-            private_fixture.overlay(tree / '13.t3code/one')
-            for overlay, label in (('13.t3code/one', 'manager'),
-                                   ('13.t3code-homelab', 'homelab'), ('13.t3code-work', 'work')):
+            for overlay, label in (('13.t3code-homelab', 'homelab'), ('13.t3code-work', 'work')):
                 with self.subTest(overlay=overlay):
                     directory = tree / overlay
                     docs = list(yaml.safe_load_all(subprocess.check_output(['kustomize', 'build', str(directory)])))

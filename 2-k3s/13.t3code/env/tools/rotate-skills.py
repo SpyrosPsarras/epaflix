@@ -11,7 +11,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(ROOT / 'env/files'), str(ROOT / 'one/files')]
+sys.path[:0] = [str(ROOT / 'env/files')]
 validator = importlib.import_module('isolated-config')
 
 

@@ -1044,17 +1044,9 @@ tests:
               runbook_url: https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubepersistentvolumeinodesfillingup
               summary: PersistentVolumeInodes are filling up.
 
-  # OnDelete updates wait for idle users in all three t3code environments.
+  # OnDelete updates wait for idle users in both t3code environments.
   - interval: 1m
     input_series:
-      - series: 'kube_statefulset_status_current_revision{namespace="t3code",statefulset="t3code",job="kube-state-metrics",cluster="epaflix",revision="old"}'
-        values: "1+0x30"
-      - series: 'kube_statefulset_status_update_revision{namespace="t3code",statefulset="t3code",job="kube-state-metrics",cluster="epaflix",revision="new"}'
-        values: "1+0x30"
-      - series: 'kube_statefulset_replicas{namespace="t3code",statefulset="t3code",job="kube-state-metrics",cluster="epaflix"}'
-        values: "1+0x30"
-      - series: 'kube_statefulset_status_replicas_updated{namespace="t3code",statefulset="t3code",job="kube-state-metrics",cluster="epaflix"}'
-        values: "0+0x30"
       - series: 'kube_statefulset_status_current_revision{namespace="t3code-homelab",statefulset="homelab",job="kube-state-metrics",cluster="epaflix",revision="old"}'
         values: "1+0x30"
       - series: 'kube_statefulset_status_update_revision{namespace="t3code-homelab",statefulset="homelab",job="kube-state-metrics",cluster="epaflix",revision="new"}'
@@ -2808,24 +2800,24 @@ tests:
         values: "1x30"
       - series: 'kube_job_failed{namespace="servarr",job_name="blind-queue-check-29862400",condition="true"}'
         values: "1x30"
-      - series: 'kube_job_status_start_time{namespace="t3code",job_name="t3code-image-prepull"}'
+      - series: 'kube_job_status_start_time{namespace="t3code-homelab",job_name="t3code-image-prepull"}'
         values: "1750000000x30"
-      - series: 'kube_job_owner{namespace="t3code",job_name="t3code-image-prepull",owner_kind="<none>",owner_name="<none>",owner_is_controller="<none>"}'
+      - series: 'kube_job_owner{namespace="t3code-homelab",job_name="t3code-image-prepull",owner_kind="<none>",owner_name="<none>",owner_is_controller="<none>"}'
         values: "1x30"
-      - series: 'kube_job_failed{namespace="t3code",job_name="t3code-image-prepull",condition="true"}'
+      - series: 'kube_job_failed{namespace="t3code-homelab",job_name="t3code-image-prepull",condition="true"}'
         values: "1x30"
     alert_rule_test:
       - eval_time: 20m
         alertname: KubeJobFailedLastRun
         exp_alerts:
           - exp_labels:
-              namespace: t3code
+              namespace: t3code-homelab
               job_name: t3code-image-prepull
               severity: warning
               component: kubernetes
             exp_annotations:
-              summary: "Job t3code/t3code-image-prepull failed"
-              description: "Job t3code/t3code-image-prepull (no CronJob owner) failed. For the servarr reporter CronJobs a non-zero exit is a FINDING, not a crash - read the Job log for the report before touching anything. This alert clears by itself 90m after a later run starts, unless that run fails too; deleting the failed Job object is not required and is not a fix."
+              summary: "Job t3code-homelab/t3code-image-prepull failed"
+              description: "Job t3code-homelab/t3code-image-prepull (no CronJob owner) failed. For the servarr reporter CronJobs a non-zero exit is a FINDING, not a crash - read the Job log for the report before touching anything. This alert clears by itself 90m after a later run starts, unless that run fails too; deleting the failed Job object is not required and is not a fix."
 
   - name: Vaultwarden backup exceeds 30 hours with duplicate KSM series
     interval: 1m

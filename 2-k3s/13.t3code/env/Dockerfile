@@ -1,7 +1,7 @@
 FROM docker.io/library/node:26-bookworm@sha256:9f86aa4ebc43c4d83c6c53ed61ec5b969a5204c6c59af9ff36a1d566b9b6218f
 LABEL org.opencontainers.image.source="https://github.com/SpyrosPsarras/epaflix"
-ARG T3_RUNTIME_VARIANT=mixed
-RUN case "$T3_RUNTIME_VARIANT" in mixed|homelab|work) ;; *) exit 1 ;; esac
+ARG T3_RUNTIME_VARIANT
+RUN case "$T3_RUNTIME_VARIANT" in homelab|work) ;; *) exit 1 ;; esac
 ENV T3_RUNTIME_VARIANT=$T3_RUNTIME_VARIANT
 
 # Build from 2-k3s/13.t3code. Only public tool inputs enter the image.
@@ -24,7 +24,7 @@ COPY env/tools/package.json env/tools/package-lock.json /tools/
 # npm 11 drops T3's bundled native package on glibc; npm 10 installs it correctly.
 RUN cd /tools && npx --no-audit --yes npm@10.9.4 ci --no-fund --no-audit \
     && npm cache clean --force
-COPY one/files/cc-safety-net-install.py one/files/cc-safety-net.patch one/files/cc-safety-net-hashes.json /tmp/safety-net-build/
+COPY env/files/cc-safety-net-install.py env/files/cc-safety-net.patch env/files/cc-safety-net-hashes.json /tmp/safety-net-build/
 RUN /usr/bin/python3 -I -S /tmp/safety-net-build/cc-safety-net-install.py --image-build \
     && rm -rf /tmp/safety-net-build
 # Run the native server directly so container TERM reaches it without a CLI shim.
@@ -39,8 +39,7 @@ RUN native="/tools/node_modules/@t3code/t3-$(node -p process.platform)-$(node -p
 ENV PATH="/tools/node_modules/.bin:${PATH}"
 COPY env/files/isolated-guidance.md /opt/t3/isolated-guidance.md
 COPY env/files/vault-client.py /tmp/vault-client.py
-RUN if [ "$T3_RUNTIME_VARIANT" = homelab ] || [ "$T3_RUNTIME_VARIANT" = work ]; then install -m 0555 /tmp/vault-client.py /usr/local/bin/vault; fi \
-    && rm /tmp/vault-client.py
+RUN install -m 0555 /tmp/vault-client.py /usr/local/bin/vault && rm /tmp/vault-client.py
 # Work only: Keeper Commander for the keeper sidecar (uid 1002) and its client.
 # shortcut: only keepercommander itself is pinned, its dependencies float; add a hashed constraints file if a dependency release breaks the build.
 COPY env/files/keeper-client.py /tmp/keeper-client.py
@@ -61,10 +60,10 @@ RUN if [ "$T3_RUNTIME_VARIANT" = work ]; then \
     fi \
     && rm /tmp/vpn.sh
 # The vault sidecar runs as uid 1001. OpenSSH tools (ssh-keygen validates work host keys) refuse a uid without a passwd entry.
-RUN if [ "$T3_RUNTIME_VARIANT" != mixed ]; then groupadd -g 1001 vault && useradd -u 1001 -g 1001 -M -d /vault -s /usr/sbin/nologin vault; fi
+RUN groupadd -g 1001 vault && useradd -u 1001 -g 1001 -M -d /vault -s /usr/sbin/nologin vault
 ENV HOME=/home/t3
 RUN mkdir -p /home/t3 && chown 1000:1000 /home/t3 \
-    && if [ "$T3_RUNTIME_VARIANT" != mixed ]; then mkdir -m 0700 /etc/codex && chown 1000:1000 /etc/codex; fi
+    && mkdir -m 0700 /etc/codex && chown 1000:1000 /etc/codex
 USER 1000:1000
 WORKDIR /home/t3
 CMD ["bash", "/scripts/entrypoint.sh"]

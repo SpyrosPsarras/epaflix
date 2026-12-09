@@ -229,8 +229,7 @@ python3 2-k3s/13.t3code/env/tools/vault-org-denial.test.py -v
 python3 2-k3s/13.t3code/env/tools/vault-startup.test.py -v
 bash 2-k3s/13.t3code/env/tools/sync-runtime-image.sh
 bash 2-k3s/13.t3code/env/tools/runtime-variants.test.sh
-bash 2-k3s/13.t3code/env/tools/rollout-hash.test.sh
-bash 2-k3s/13.t3code/one/tools/sync-shared.sh --check
+bash 2-k3s/13.t3code/env/tools/sync-shared.sh --check
 ```
 
 The fixture runs both lifecycle variants, including failure cleanup, against a

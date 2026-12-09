@@ -1099,7 +1099,7 @@ spec:
 
     - name: kube-statefulset-rollout
       rules:
-        # t3code uses OnDelete; its idle-rollout CronJob waits for 30 idle minutes.
+        # The T3 runtimes use OnDelete; their idle-rollout CronJob waits for 30 idle minutes.
         # Keep the chart 92.3.1 rule unchanged except for those StatefulSets.
         - alert: KubeStatefulSetUpdateNotRolledOut
           expr: |
@@ -1122,8 +1122,7 @@ spec:
             )
             unless on (namespace, statefulset)
             (
-              kube_statefulset_replicas{namespace="t3code", statefulset="t3code"}
-              or kube_statefulset_replicas{namespace="t3code-homelab", statefulset="homelab"}
+              kube_statefulset_replicas{namespace="t3code-homelab", statefulset="homelab"}
               or kube_statefulset_replicas{namespace="t3code-work", statefulset="work"}
             )
           for: 15m
@@ -1976,22 +1975,22 @@ spec:
           expr: |
             (
               (
-                time() - max by (namespace, cronjob) (kube_cronjob_status_last_successful_time{cronjob=~"backup-.+", cronjob!="backup-maintenance", namespace!~"t3code|t3code-work|mcp-hub-work"}) > 30 * 3600
+                time() - max by (namespace, cronjob) (kube_cronjob_status_last_successful_time{cronjob=~"backup-.+", cronjob!="backup-maintenance", namespace!~"t3code-work|mcp-hub-work"}) > 30 * 3600
                 or
-                (time() - max by (namespace, cronjob) (kube_cronjob_created{cronjob=~"backup-.+", cronjob!="backup-maintenance", namespace!~"t3code|t3code-work|mcp-hub-work"}) > 30 * 3600)
-                  unless on (namespace, cronjob) max by (namespace, cronjob) (kube_cronjob_status_last_successful_time{cronjob=~"backup-.+", namespace!~"t3code|t3code-work|mcp-hub-work"})
+                (time() - max by (namespace, cronjob) (kube_cronjob_created{cronjob=~"backup-.+", cronjob!="backup-maintenance", namespace!~"t3code-work|mcp-hub-work"}) > 30 * 3600)
+                  unless on (namespace, cronjob) max by (namespace, cronjob) (kube_cronjob_status_last_successful_time{cronjob=~"backup-.+", namespace!~"t3code-work|mcp-hub-work"})
               )
-              and on (namespace, cronjob) max by (namespace, cronjob) (max_over_time(kube_cronjob_spec_suspend{cronjob=~"backup-.+", cronjob!="backup-maintenance", namespace!~"t3code|t3code-work|mcp-hub-work"}[30h])) == 0
+              and on (namespace, cronjob) max by (namespace, cronjob) (max_over_time(kube_cronjob_spec_suspend{cronjob=~"backup-.+", cronjob!="backup-maintenance", namespace!~"t3code-work|mcp-hub-work"}[30h])) == 0
             )
             or
             (
               (
-                time() - max by (namespace, cronjob) (kube_cronjob_status_last_successful_time{cronjob="backup-maintenance", namespace!~"t3code|t3code-work|mcp-hub-work"}) > 8 * 86400
+                time() - max by (namespace, cronjob) (kube_cronjob_status_last_successful_time{cronjob="backup-maintenance", namespace!~"t3code-work|mcp-hub-work"}) > 8 * 86400
                 or
-                (time() - max by (namespace, cronjob) (kube_cronjob_created{cronjob="backup-maintenance", namespace!~"t3code|t3code-work|mcp-hub-work"}) > 8 * 86400)
-                  unless on (namespace, cronjob) max by (namespace, cronjob) (kube_cronjob_status_last_successful_time{cronjob="backup-maintenance", namespace!~"t3code|t3code-work|mcp-hub-work"})
+                (time() - max by (namespace, cronjob) (kube_cronjob_created{cronjob="backup-maintenance", namespace!~"t3code-work|mcp-hub-work"}) > 8 * 86400)
+                  unless on (namespace, cronjob) max by (namespace, cronjob) (kube_cronjob_status_last_successful_time{cronjob="backup-maintenance", namespace!~"t3code-work|mcp-hub-work"})
               )
-              and on (namespace, cronjob) max by (namespace, cronjob) (max_over_time(kube_cronjob_spec_suspend{cronjob="backup-maintenance", namespace!~"t3code|t3code-work|mcp-hub-work"}[8d])) == 0
+              and on (namespace, cronjob) max by (namespace, cronjob) (max_over_time(kube_cronjob_spec_suspend{cronjob="backup-maintenance", namespace!~"t3code-work|mcp-hub-work"}[8d])) == 0
             )
           for: 10m
           labels:
@@ -2005,17 +2004,17 @@ spec:
             max by (namespace, owner_name) (
               (
                 (
-                  max by (namespace, job_name) (kube_job_status_start_time{namespace!~"t3code|t3code-work|mcp-hub-work"})
+                  max by (namespace, job_name) (kube_job_status_start_time{namespace!~"t3code-work|mcp-hub-work"})
                   * on (namespace, job_name) group_left(owner_name)
-                  max by (namespace, job_name, owner_name) (kube_job_owner{owner_kind="CronJob", owner_name=~"backup-.+", namespace!~"t3code|t3code-work|mcp-hub-work"})
+                  max by (namespace, job_name, owner_name) (kube_job_owner{owner_kind="CronJob", owner_name=~"backup-.+", namespace!~"t3code-work|mcp-hub-work"})
                 )
-                and on (namespace, job_name) (max by (namespace, job_name) (kube_job_failed{namespace!~"t3code|t3code-work|mcp-hub-work"}) > 0)
+                and on (namespace, job_name) (max by (namespace, job_name) (kube_job_failed{namespace!~"t3code-work|mcp-hub-work"}) > 0)
               )
               >= on (namespace, owner_name) group_left()
               max by (namespace, owner_name) (
-                max by (namespace, job_name) (kube_job_status_start_time{namespace!~"t3code|t3code-work|mcp-hub-work"})
+                max by (namespace, job_name) (kube_job_status_start_time{namespace!~"t3code-work|mcp-hub-work"})
                 * on (namespace, job_name) group_left(owner_name)
-                max by (namespace, job_name, owner_name) (kube_job_owner{owner_kind="CronJob", owner_name=~"backup-.+", namespace!~"t3code|t3code-work|mcp-hub-work"})
+                max by (namespace, job_name, owner_name) (kube_job_owner{owner_kind="CronJob", owner_name=~"backup-.+", namespace!~"t3code-work|mcp-hub-work"})
               )
             )
           for: 5m
@@ -2027,9 +2026,9 @@ spec:
             description: "The latest Job of CronJob {{ $labels.namespace }}/{{ $labels.owner_name }} failed. Read its log; a stop-mode job logs whether it resumed the app. Runbook: 2-k3s/_volume-backup/README.md."
         - alert: VolumeBackupMissing
           expr: |
-            max by (namespace, persistentvolumeclaim) (kube_persistentvolumeclaim_info{storageclass="truenas-iscsi", namespace!~"t3code|t3code-work|mcp-hub-work"})
+            max by (namespace, persistentvolumeclaim) (kube_persistentvolumeclaim_info{storageclass="truenas-iscsi", namespace!~"t3code-work|mcp-hub-work"})
             unless on (namespace, persistentvolumeclaim)
-            label_replace(max by (namespace, cronjob) (kube_cronjob_info{cronjob=~"backup-.+", namespace!~"t3code|t3code-work|mcp-hub-work"}), "persistentvolumeclaim", "$1", "cronjob", "backup-(.+)")
+            label_replace(max by (namespace, cronjob) (kube_cronjob_info{cronjob=~"backup-.+", namespace!~"t3code-work|mcp-hub-work"}), "persistentvolumeclaim", "$1", "cronjob", "backup-(.+)")
             unless on (namespace, persistentvolumeclaim)
             (
               kube_persistentvolumeclaim_info{namespace="immich",persistentvolumeclaim="immich-ml-cache"}
@@ -2051,9 +2050,9 @@ spec:
             description: "truenas-iscsi PVC {{ $labels.namespace }}/{{ $labels.persistentvolumeclaim }} has no backup-{{ $labels.persistentvolumeclaim }} CronJob and is not exempt. Add it to 2-k3s/_volume-backup/volumes.yaml (or to exempt with a reason) and run render.py. Runbook: 2-k3s/_volume-backup/README.md."
         - alert: VolumeBackupSuspended
           expr: |
-            min_over_time((max by (namespace, cronjob) (kube_cronjob_spec_suspend{cronjob=~"backup-.+", namespace!~"t3code|t3code-work|mcp-hub-work"}))[72h:10m]) == 1
+            min_over_time((max by (namespace, cronjob) (kube_cronjob_spec_suspend{cronjob=~"backup-.+", namespace!~"t3code-work|mcp-hub-work"}))[72h:10m]) == 1
             and on (namespace, cronjob)
-            (time() - max by (namespace, cronjob) (kube_cronjob_created{cronjob=~"backup-.+", namespace!~"t3code|t3code-work|mcp-hub-work"})) > 72 * 3600
+            (time() - max by (namespace, cronjob) (kube_cronjob_created{cronjob=~"backup-.+", namespace!~"t3code-work|mcp-hub-work"})) > 72 * 3600
           for: 10m
           labels:
             severity: warning

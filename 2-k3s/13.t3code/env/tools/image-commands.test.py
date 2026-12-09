@@ -99,7 +99,7 @@ chmod 700 "$T3CODE_HOME/runtime/versions/0.1.1-test" "$T3CODE_HOME/runtime/versi
         instructions = [line[4:] for line in dockerfile.splitlines() if line.startswith('RUN ') and
                         any(word in line for word in ('npm', 'npx', '/tmp/vault-client.py'))]
         dependencies = json.loads((ROOT / 'env/tools/package.json').read_text())['dependencies']
-        for variant, overlay in (('mixed', ROOT / 'one'), ('homelab', ROOT.parent / '13.t3code-homelab'),
+        for variant, overlay in (('homelab', ROOT.parent / '13.t3code-homelab'),
                                  ('work', ROOT.parent / '13.t3code-work')):
             with self.subTest(variant=variant), tempfile.TemporaryDirectory() as temporary:
                 image = Path(temporary)
@@ -109,10 +109,6 @@ chmod 700 "$T3CODE_HOME/runtime/versions/0.1.1-test" "$T3CODE_HOME/runtime/versi
                          'BW_DEPENDENCY': '1' if '@bitwarden/cli' in dependencies else '0'},
                     capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stderr)
-                if variant == 'mixed':
-                    self.assertTrue((image / 'bw').is_file())
-                    self.assertFalse((image / 'vault').exists())
-                    continue
                 docs = yaml.safe_load_all(subprocess.check_output(['kustomize', 'build', str(overlay)]))
                 pod = next(doc for doc in docs if doc and doc['kind'] == 'StatefulSet')['spec']['template']['spec']
                 for container in [*pod.get('initContainers', []), *pod['containers']]:
@@ -123,8 +119,8 @@ chmod 700 "$T3CODE_HOME/runtime/versions/0.1.1-test" "$T3CODE_HOME/runtime/versi
                                         f'{variant} image lacks bw required by vault serve')
 
     @unittest.skipIf(os.geteuid() == 0, 'Smoke staging permission check needs an unprivileged user')
-    def test_isolated_smoke_stages_each_variants_guide_without_overwriting_readonly_files(self):
-        smoke = (ROOT / 'env/tools/isolated-smoke.sh').read_text()
+    def test_smoke_stages_each_variants_guide_without_overwriting_readonly_files(self):
+        smoke = (ROOT / 'env/tools/smoke.sh').read_text()
         staging = smoke.split("python3 - <<'PY'\n", 1)[1].split('\nPY\n', 1)[0]
         homelab = ROOT.parent / '13.t3code-homelab/files'
         work = ROOT.parent / '13.t3code-work/files'
