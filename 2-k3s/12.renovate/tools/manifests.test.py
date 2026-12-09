@@ -14,6 +14,7 @@ ALLOWED_COMMANDS = [
     r"^bash images/openclaw-discord/sync-lock\.sh$",
     r"^bash images/llama-prism/sync-checksum\.sh$",
     r"^bash 2-k3s/36\.home-assistant/tools/sync-checksums\.sh$",
+    r"^bash 2-k3s/17\.remote-pi/cliproxy/tools/sync-checksums\.sh$",
 ]
 
 

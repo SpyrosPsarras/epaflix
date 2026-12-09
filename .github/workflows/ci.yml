@@ -80,6 +80,7 @@ jobs:
           python3 .github/hooks/test-bazarr-autotranslate.py
           python3 .github/hooks/test-gpu-apps.py
           bash images/llama-prism/test-sync-checksum.sh
+          bash 2-k3s/17.remote-pi/cliproxy/tools/sync-checksums.test.sh
           python3 .github/hooks/test-servarr-network-policies.py
           python3 2-k3s/33.paperless/ingest/ingest.test.py -v
           python3 2-k3s/08.servarr/tools/manifests.test.py -v
@@ -280,8 +281,8 @@ jobs:
               elif want.lower() != sha256.lower():
                   fail.append(
                       f"{plugin_id} {version}: pinned sha256 {sha256} does not match "
-                      f"upstream {want} for {asset}. If Renovate raised this PR, copy "
-                      f"the upstream value into the {name} args before merging: an "
+                      f"upstream {want} for {asset}. Run "
+                      f"2-k3s/17.remote-pi/cliproxy/tools/sync-checksums.sh to copy it: an "
                       f"unmatched checksum fails the initContainer and stops the proxy."
                   )
               else:
