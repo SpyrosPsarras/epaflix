@@ -1302,7 +1302,7 @@ def test_main_emails_candidates_only_when_asked(offline):
     assert subject.startswith(f"Strategy screen {result['as_of']}: market bullish, 1 long setups")
     assert "PULL" in html and "RALY" not in html and "Favoured: pullback, breakout, squeeze" in html and "TLT " in html
     assert "<b>Proposed</b>: 1 of 1 setups" in html and "PULL: PROPOSED LONG pullback" in html
-    assert "Evening email: your positions and the 30-45 session longs" in html
+    assert "Evening email: your positions, the 30-45 session longs" in html
     short = ss.email_html(ss.email_view(result, True))
     assert "RALY: WATCH ONLY" in short and "PULL" not in short
     with pytest.raises(ValueError, match="email"):
@@ -3137,3 +3137,50 @@ def test_email_view_puts_short_term_trades_intraday_and_positions_and_swing_long
     assert [m["ticker"] for m in evening["backdrop"]["mapping"]] == ["AAA", "DDD", "EEE"]
     assert result["candidates"] == rows and "index_long" in market  # the run result keeps everything
     assert "Intraday email: short-term trades" in ss.email_scope_note(True) and "Evening email" in ss.email_scope_note(False)
+
+
+def test_etf_watch_call_spread_with_flow(offline):
+    offline["XBI"] = breakout_rows()
+    result = ss.main(tickers="PULL")
+    watch = result["etf_watch"]
+    xbi = [x for x in watch["signals"] if x["ticker"] == "XBI"]
+    assert len(xbi) == 1 and "breakout" in xbi[0]["setups"] and xbi[0]["spread"] == "call"
+    x = xbi[0]
+    assert x["buy"] == x["close"] and x["sell"] > x["buy"] and x["sector_etf"] == "XLV" and x["score"] is not None
+    grade = next((ss.sector_grade(r) for r in result["sector_ranks"] if r["ticker"] == "XLV"), None)
+    assert x["flow_grade"] == grade
+    assert x["flow"] == (None if grade is None else "agrees" if grade >= 4 else "against" if grade <= 2 else "neutral")
+    assert any(r["ticker"] == "XBI" and r["setups"] == xbi[0]["setups"] for r in watch["levels"])
+    html = ss.email_html(ss.email_view(result, True))
+    assert "XBI: CALL SPREAD · " in html and "breakout" in html.split("XBI: CALL SPREAD")[1][:60] and "ETF spreads" in html
+    evening = ss.email_html(ss.email_view(result, False))
+    assert "CALL SPREAD" not in evening and "Near a key level" in evening
+    off = ss.main(tickers="PULL", settings={"etf_watch": 0})
+    assert off["etf_watch"] is None and "ETF spreads" not in ss.email_html(off)
+
+
+def test_etf_watch_put_spread_flow_and_order(monkeypatch):
+    bars = make_bars(uptrend(260), ticker="XLE")
+    series = {"atr14": [1.0] * len(bars)}
+    close = bars.close[-1]
+
+    def fake(levels, score):
+        return lambda b, s, t, cfg: {"checks": [{"name": "x", "passed": True}], "score": score, "levels": levels}
+
+    monkeypatch.setitem(ss.EVALUATORS, "rally_rejection", fake({"stop": close + 5, "target": close - 10}, 70))
+    monkeypatch.setitem(ss.EVALUATORS, "pullback", fake({"stop": close - 5, "target": None}, 60))
+    monkeypatch.setattr(ss, "horizon_for", lambda cfg, series, t: 30)
+    ranks = [{"ticker": t, "rank": i, "of": 11, "acceleration": 0.05 - i * 0.01, "rs63": -0.01}
+             for i, t in enumerate(["XLK", "XLF", "XLV", "XLI", "XLY", "XLP", "XLU", "XLB", "XLC", "XLRE", "XLE"], 1)]
+    out = ss.etf_watch({"XLE": (bars, series), "ZZZ": (bars, series)}, ranks, date(2026, 1, 5),
+                       ["pullback", "rally_rejection"], ss.DEFAULTS, ss.DEFAULTS)
+    put, call = out["signals"]  # XLE is bottom 3 and slowing: grade 1, the put agrees, the call is against it
+    assert put["spread"] == "put" and put["flow"] == "agrees" and put["flow_grade"] == 1
+    assert put["buy"] == round(close, 2) and put["sell"] == round(close - 10, 2) and put["sessions"] == ss.DEFAULTS["put_spread_days"]
+    assert call["spread"] == "call" and call["flow"] == "against" and call["sessions"] == 30
+    assert call["sell"] == round(close * (1 + ss.ETF_CALL_SPREAD_WIDTH), 2)
+    assert [r["ticker"] for r in out["levels"]] == ["XLE"]
+    html = ss.etf_watch_html(out)
+    assert "XLE: PUT SPREAD · rally rejected" in html and "FLOW AGREES" in html and "FLOW AGAINST" in html
+    assert html.index("PUT SPREAD") < html.index("CALL SPREAD") and "STRONG OUT" in html
+    assert ss.etf_watch_html(None) == "" and ss.etf_watch_html({"signals": [], "levels": []}) == ""
