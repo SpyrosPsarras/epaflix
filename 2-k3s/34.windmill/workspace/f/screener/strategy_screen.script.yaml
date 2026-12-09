@@ -66,7 +66,7 @@ schema:
       default: false
     intraday:
       type: integer
-      description: '1 for a manual run while the market is open: uses today''s prices so far (Finviz, may be about 15 minutes late), marks the email intraday, adds key levels and 1-3 DTE spread strikes for QQQ and SPY (no option prices), and saves nothing. The intraday email shows put spreads and short setups only; long setups and your positions are in the evening (0) email, which shows no put spreads. 0 uses completed sessions only'
+      description: '1 for a manual run while the market is open: uses today''s prices so far (Finviz, may be about 15 minutes late), marks the email intraday, adds key levels and 1-3 DTE spread strikes for QQQ and SPY (no option prices), and saves nothing. The intraday email shows the short-term trades only (put spreads, short setups, squeezes, tight longs, the index tight long and put spread, the recovery call spread); your positions and the 30-45 session longs are in the evening (0) email, which shows no put spreads or tight longs. 0 uses completed sessions only'
       enum:
         - 0
         - 1

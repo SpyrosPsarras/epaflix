@@ -1302,7 +1302,7 @@ def test_main_emails_candidates_only_when_asked(offline):
     assert subject.startswith(f"Strategy screen {result['as_of']}: market bullish, 1 long setups")
     assert "PULL" in html and "RALY" not in html and "Favoured: pullback, breakout, squeeze" in html and "TLT " in html
     assert "<b>Proposed</b>: 1 of 1 setups" in html and "PULL: PROPOSED LONG pullback" in html
-    assert "Evening email: long setups and your positions only" in html
+    assert "Evening email: your positions and the 30-45 session longs" in html
     short = ss.email_html(ss.email_view(result, True))
     assert "RALY: WATCH ONLY" in short and "PULL" not in short
     with pytest.raises(ValueError, match="email"):
@@ -1930,7 +1930,9 @@ def test_main_proposes_tight_longs_on_a_bounce_inside_a_decline(offline):
     assert pull["action"] == "long" and pull["tight_long"] and pull["holding_days"] == 10
     row = next(c for c in result["candidates"] if c["strategy"] == "pullback")
     assert "tight long on a bounce inside a decline" in row["recommendation"] and "(10 sessions)" in row["recommendation"]
-    assert "QQQ: TIGHT LONG (index)" in offline["_sent"][0][2] and "next open" in offline["_sent"][0][2]
+    assert "TIGHT LONG" not in offline["_sent"][0][2]  # the evening email: 30-45 session longs only
+    day = ss.email_html(ss.email_view(result, True))
+    assert "QQQ: TIGHT LONG (index)" in day and "next open" in day and "PULL" in day
 
 
 def cooling_rows():
@@ -2521,7 +2523,7 @@ def test_main_intraday_adds_levels_for_the_market_and_proposals(offline, monkeyp
     sent = offline["_sent"][-1][2]
     assert "Intraday levels and 1-3 DTE spreads" in sent and "(proposal: " not in sent and "proposal: long" not in sent
     subject = offline["_sent"][-1][1]
-    assert " short setups" in subject and "positions" not in subject and "Intraday email: put spreads" in sent
+    assert " short-term setups" in subject and "positions" not in subject and "Intraday email: short-term trades" in sent
     assert "PULL: LONG" not in sent and "My positions" not in sent and "Sizing:" not in sent
     normal = ss.main(tickers="PULL", track_days=0, email="trader@example.com")
     assert normal["intraday_levels"] is None and "Intraday levels" not in offline["_sent"][-1][2]
@@ -2545,7 +2547,8 @@ def test_main_intraday_reads_positions_but_saves_nothing(offline, db, monkeypatc
     result = ss.main(tickers="PULL,BRK", track_days=5, persist=True, settings={"intraday": 1}, email="trader@example.com")
     assert result["positions"]["open"] == 1 and result["positions"]["items"][0]["sessions_held"] == 9
     assert "persistence" not in result and result["errors"] == {}
-    assert "positions 1/10" in offline["_sent"][-1][1]
+    subject = offline["_sent"][-1][1]
+    assert "positions" not in subject and "short-term setups" in subject  # positions are in the evening email
     signals = db.one("SELECT count(*) AS n FROM screener.signals")["n"] if db.one(
         "SELECT to_regclass('screener.signals') AS t")["t"] else 0
     runs = db.one("SELECT count(*) AS n FROM screener.runs")["n"] if db.one(
@@ -3106,19 +3109,26 @@ def test_extreme_move_up_in_a_decline_notes_the_recent_tight_long():
     assert ss.extreme_move(down, down.dates[-1], {"decline": "correction"}, CFG)["recent"] is None
 
 
-def test_email_view_splits_the_short_side_to_intraday_and_the_long_side_to_the_evening():
+def test_email_view_puts_short_term_trades_intraday_and_positions_and_swing_longs_in_the_evening():
     market = {"regime": "neutral", "index_long": {"ticker": "QQQ"}, "index_put_spread": {"ticker": "QQQ"}}
-    rows = [{"ticker": "AAA", "direction": "long", "action": "long"}, {"ticker": "BBB", "direction": "short", "action": "bear_put_spread"},
-            {"ticker": "CCC", "direction": "short", "action": "watch"}]
+    rows = [{"ticker": "AAA", "direction": "long", "strategy": "pullback", "action": "long"},
+            {"ticker": "BBB", "direction": "short", "strategy": "rally_rejection", "action": "bear_put_spread"},
+            {"ticker": "CCC", "direction": "short", "strategy": "breakdown", "action": "watch"},
+            {"ticker": "EEE", "direction": "long", "strategy": "squeeze", "action": "long"},
+            {"ticker": "FFF", "direction": "long", "strategy": "pullback", "action": "long", "tight_long": True}]
+    recovery = {"status": "return"}
     result = {"market": market, "candidates": rows, "positions": {"items": [{"ticker": "DDD"}]}, "sizing": {"open": 1},
-              "sector_ranks": [{"ticker": "XLK"}], "backdrop": {"mapping": [{"ticker": t} for t in ("AAA", "BBB", "DDD")]}}
+              "sector_ranks": [{"ticker": "XLK"}], "recovery_watch": recovery,
+              "backdrop": {"mapping": [{"ticker": t} for t in ("AAA", "BBB", "DDD", "EEE")]}}
     day = ss.email_view(result, True)
-    assert [c["ticker"] for c in day["candidates"]] == ["BBB", "CCC"] and "index_long" not in day["market"]
-    assert day["market"]["index_put_spread"] and day["positions"] is day["sizing"] is day["sector_ranks"] is None
-    assert [m["ticker"] for m in day["backdrop"]["mapping"]] == ["BBB"]
+    assert [c["ticker"] for c in day["candidates"]] == ["BBB", "CCC", "EEE", "FFF"]
+    assert day["market"]["index_long"] and day["market"]["index_put_spread"] and day["recovery_watch"] is recovery
+    assert day["positions"] is day["sizing"] is day["sector_ranks"] is None
+    assert [m["ticker"] for m in day["backdrop"]["mapping"]] == ["BBB", "EEE"]
     evening = ss.email_view(result, False)
-    assert [c["ticker"] for c in evening["candidates"]] == ["AAA"] and "index_put_spread" not in evening["market"]
-    assert evening["market"]["index_long"] and evening["positions"] and evening["sizing"] and evening["sector_ranks"]
-    assert [m["ticker"] for m in evening["backdrop"]["mapping"]] == ["AAA", "DDD"]
+    assert [c["ticker"] for c in evening["candidates"]] == ["AAA", "EEE"]
+    assert "index_put_spread" not in evening["market"] and "index_long" not in evening["market"]
+    assert evening["positions"] and evening["sizing"] and evening["sector_ranks"]
+    assert [m["ticker"] for m in evening["backdrop"]["mapping"]] == ["AAA", "DDD", "EEE"]
     assert result["candidates"] == rows and "index_long" in market  # the run result keeps everything
-    assert "Intraday email: put spreads" in ss.email_scope_note(True) and "Evening email" in ss.email_scope_note(False)
+    assert "Intraday email: short-term trades" in ss.email_scope_note(True) and "Evening email" in ss.email_scope_note(False)
