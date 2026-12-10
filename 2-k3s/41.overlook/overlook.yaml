@@ -124,7 +124,6 @@ tools:
   - {name: Prowlarr, url: "https://prowlarr.epaflix.com", icon: prowlarr.svg, check: ProwlarrDown}
   - {name: qBittorrent, url: "https://qbittorrent.epaflix.com", icon: qbittorrent.svg, check: QbittorrentDown}
   - {name: Tdarr, url: "https://tdarr.epaflix.com", icon: tdarr.svg, check: TdarrDown}
-  - {name: Jellysweep, url: "https://jellysweep.epaflix.com", check: JellysweepDown}
   - {name: Lingarr, url: "https://lingarr.epaflix.com", check: LingarrDown}
   - {name: Lidarr, url: "https://lidarr.epaflix.com", check: LidarrDown}
   - {name: slskd, url: "https://slskd.epaflix.com", check: SlskdDown}
