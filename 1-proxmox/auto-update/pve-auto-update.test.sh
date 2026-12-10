@@ -35,6 +35,7 @@ reset() {
     ONBOOT_STOPPED='' REBOOT_RC=0 UNCORDON_FAIL='' PRIMARY_MOVED_AT=0 TASKS_FAIL_NODE='' SIM_RC=0 SIM_BIG=0 APT_SECS=0
     CONFIG_FAIL='' CONFIG_BAD='' BACKUP_AFTER_APT=0 FAIL_DURING_STATUS=0 TASKS_OBJ=0
     BACKUP_ON_SILENCE=0 CLEAR_ON_NAP=0 BREAK_SILENCE_FILE=0 EXPIRE_FAIL='' LOCK_STRAY=0 CORDON_FAIL=''
+    ESP_OUT='D2AA-F380 300' ESP_RC=0
 }
 
 pvesh_json() {
@@ -96,6 +97,7 @@ apt_run() {
     esac
 }
 notify() { echo "notify $1" >>"$work/calls"; echo "$2" >>"$work/mail"; }
+esp_free() { echo "esp_free" >>"$work/calls"; [[ -z $ESP_OUT ]] || echo "$ESP_OUT"; return "$ESP_RC"; }
 do_reboot() { echo "do_reboot $NOW" >>"$work/calls"; return "$REBOOT_RC"; }
 port_open() { echo "port_open $*" >>"$work/calls"; (( NOW - $(cut -d' ' -f1 "$STATE/pending-$NODE") >= TRUENAS_UP_AFTER )); }
 now() { echo "$NOW"; }
@@ -149,6 +151,38 @@ run_main run || fail "nothing_to_do: must exit 0"
 called 'notify' && fail "nothing_to_do: must not report"
 called 'silence add' && fail "nothing_to_do: must not silence"
 called ' drain ' && fail "nothing_to_do: must not drain"
+
+reset; SIM_OUT=$'0 upgraded, 0 newly installed\n3 not fully installed or removed.\nConf initramfs-tools (0.148.4 Debian:13.8/stable [all])'
+run_main run || fail "half_upgrade: must exit 0: $(cat "$work/out")"
+called 'apt_run upgrade' || fail "half_upgrade: unconfigured packages must be finished"
+called 'do_reboot' || fail "half_upgrade: must reboot"
+
+reset; ESP_OUT=$'AAAA-1111 300\nD2AA-F380 0'
+run_main run
+called 'notify skipped' || fail "esp_full: must report a skip"
+grep -q 'D2AA-F380 0 MB' "$work/mail" || fail "esp_full: the report must name the ESP"
+called 'silence add' && fail "esp_full: must not silence"
+called ' cordon ' && fail "esp_full: must not cordon"
+called 'apt_run upgrade' && fail "esp_full: must not upgrade"
+[[ -d $STATE/lock || -e $STATE/failed ]] && fail "esp_full: must leave neither lock nor failed marker"
+
+reset; ESP_OUT='D2AA-F380 149'
+run_main run; called 'notify skipped' || fail "esp_low: 149 MB must skip"
+reset; ESP_OUT='D2AA-F380 150'
+run_main run || fail "esp_enough: 150 MB must run: $(cat "$work/out")"
+called 'notify skipped' && fail "esp_enough: must not skip"
+
+reset; ESP_RC=1 ESP_OUT=''
+run_main run; called 'notify skipped' || fail "esp_unreadable: must report a skip"
+called ' cordon ' && fail "esp_unreadable: must not cordon"
+
+reset; ESP_OUT=''
+run_main run || fail "no_proxmox_boot: a node without synced ESPs must run: $(cat "$work/out")"
+called 'do_reboot' || fail "no_proxmox_boot: must reboot"
+
+reset; SIM_OUT='0 upgraded, 0 newly installed'
+run_main run
+called 'esp_free' && fail "nothing_to_do: the ESP check must not run without work"
 
 reset; RES=$(python3 -c 'import json,sys
 r=json.loads(sys.argv[1]); print(json.dumps([g for g in r if g["name"] not in ("k3s-master-51","k3s-master-52")]))' "$res_ok")

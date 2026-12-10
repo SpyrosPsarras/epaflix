@@ -8,6 +8,7 @@ ROTATION=(shypowder takaros evanthoulaki patroklos)
 STATE=${STATE:-/etc/pve/auto-update}
 NODE=${NODE:-$(hostname -s)}
 CUTOFF_HOUR=6
+ESP_MIN_MB=150
 DRAIN_FLAGS=(--ignore-daemonsets --delete-emptydir-data --pod-selector=drain.epaflix.com/skip!=true --grace-period=60 --timeout=15m)
 AM=(-n observability exec statefulset/alertmanager-kube-prometheus-stack-alertmanager -c alertmanager --
     amtool --alertmanager.url=http://localhost:9093)
@@ -38,6 +39,21 @@ apt_run() {
         upgrade) DEBIAN_FRONTEND=noninteractive apt-get -y -o Dpkg::Options::=--force-confdef \
             -o Dpkg::Options::=--force-confold dist-upgrade ;;
     esac
+}
+# "uuid free-MB" for every ESP proxmox-boot-tool copies kernels to; none when the node does not use it.
+esp_free() {
+    local uuid mnt free
+    [[ -s /etc/kernel/proxmox-boot-uuids ]] || return 0
+    mnt=$(mktemp -d) || return 1
+    while read -r uuid _; do
+        [[ -n $uuid ]] || continue
+        mount -o ro "/dev/disk/by-uuid/$uuid" "$mnt" || { rmdir "$mnt"; return 1; }
+        free=$(df -Pm "$mnt" | awk 'NR == 2 {print $4}')
+        umount "$mnt" || return 1
+        [[ $free =~ ^[0-9]+$ ]] || { rmdir "$mnt"; return 1; }
+        echo "$uuid $free"
+    done </etc/kernel/proxmox-boot-uuids
+    rmdir "$mnt"
 }
 notify() { mail -s "pve-auto-update: $NODE $1" root <<<"$2"; }
 do_reboot() { systemctl reboot; }
@@ -153,7 +169,7 @@ backups() {
 }
 
 run() {
-    local force=0 vm b others sim waited nodes
+    local force=0 vm b others sim waited nodes esp low
     [[ ${1:-} == --now ]] && force=1
     if (( ! force )); then
         [[ ${ROTATION[$(( $(now) / 86400 % ${#ROTATION[@]} ))]} == "$NODE" ]] || { log "not $NODE's night"; exit 0; }
@@ -177,12 +193,15 @@ run() {
         || skip "a k3s node is not Ready or is cordoned: $(awk '$2 != "<none>" || $3 != "True"' <<<"$nodes" | tr -s ' ' | paste -sd ';')"
     apt_run update || skip "apt-get update failed"
     sim=$(apt_run simulate) || skip "apt-get -s dist-upgrade failed"
-    if ! grep -q '^Inst ' <<<"$sim"; then
+    if ! grep -Eq '^(Inst|Conf) ' <<<"$sim"; then
         log "nothing to upgrade"
         local stuck
         stuck=$(release) || { notify failed "could not remove$stuck after a run with nothing to upgrade; it blocks every run"; exit 1; }
         exit 0
     fi
+    esp=$(esp_free) || skip "cannot read the free space of the ESPs in /etc/kernel/proxmox-boot-uuids"
+    low=$(awk -v min="$ESP_MIN_MB" 'NF == 2 && $2 < min {print $1 " " $2 " MB"}' <<<"$esp" | paste -sd ',')
+    [[ -z $low ]] || skip "ESP with less than $ESP_MIN_MB MB free, a new kernel would not fit: $low"
 
     VMS=$(local_k3s | paste -sd ' ')
     echo "$(now) $VMS" >"$STATE/pending-$NODE" || skip "cannot write $STATE/pending-$NODE"
