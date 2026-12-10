@@ -7,12 +7,15 @@ metadata:
 data:
   check.py: |
     #!/usr/bin/env python3
-    """Check Prowlarr backoff and banned indexers using BANNED_DEFINITIONS.
+    """Check Prowlarr indexer coverage, long outages and BANNED_DEFINITIONS.
 
-    Delete banned indexers in Prowlarr. Python stdlib only.
-    Run with --selftest to exercise the classifiers against synthetic
-    payloads without touching the network.
+    Fail when a top category has fewer than MIN_HEALTHY enabled indexers outside
+    backoff, when an enabled indexer has failed for more than MAX_DOWN, or when a
+    banned indexer is configured. Shorter outages only print WARN.
+    Python stdlib only. Run with --selftest to exercise the classifiers against
+    synthetic payloads without touching the network.
     """
+    import datetime
     import http.client
     import json
     import os
@@ -20,7 +23,9 @@ data:
     import urllib.request
 
     TIMEOUT = 15
-    WATCHED_SOURCE = "IndexerLongTermStatusCheck"
+    MIN_HEALTHY = 2
+    MAX_DOWN = datetime.timedelta(days=3)
+    CATEGORIES = {2000: "Movies", 3000: "Audio", 5000: "TV"}
     BANNED_DEFINITIONS = {
         "limetorrents": "fake archive releases (removed 2026-10-24)",
     }
@@ -31,19 +36,52 @@ data:
     API_KEY = os.environ.get("PROWLARR_API_KEY", "")
 
 
-    def classify(health_items):
-        """Return (ok, messages). ok=False means at least one indexer has been
-        in backoff long enough for Prowlarr itself to raise
-        IndexerLongTermStatusCheck. Defensive against missing/odd keys —
-        malformed entries never crash the check, but they also never silently
-        pass if they can't be evaluated (checked in selftest below)."""
-        hits = []
-        for item in health_items:
-            if not isinstance(item, dict):
+    def parse_time(value):
+        try:
+            return datetime.datetime.fromisoformat(value)
+        except (TypeError, ValueError):
+            return None
+
+
+    def category_ids(item):
+        caps = item.get("capabilities")
+        cats = caps.get("categories") if isinstance(caps, dict) else None
+        if not isinstance(cats, list):
+            return set()
+        return {c.get("id") for c in cats if isinstance(c, dict)}
+
+
+    def classify(indexers, statuses, now):
+        """Return (failures, warnings). Malformed indexers count as unhealthy,
+        so they can only make the check stricter."""
+        status_by_id = {s.get("indexerId"): s for s in statuses if isinstance(s, dict)}
+        healthy = dict.fromkeys(CATEGORIES, 0)
+        failures, warnings = [], []
+        for item in indexers:
+            if not isinstance(item, dict) or item.get("enable") is not True:
                 continue
-            if item.get("source") == WATCHED_SOURCE:
-                hits.append(item.get("message", "(no message)"))
-        return (len(hits) == 0, hits)
+            label = f"{item.get('name', '(no name)')} (id={item.get('id', '?')})"
+            status = status_by_id.get(item.get("id"), {})
+            initial = parse_time(status.get("initialFailure"))
+            disabled_till = parse_time(status.get("disabledTill"))
+            if initial:
+                down = f"{label} failing since {initial:%Y-%m-%d %H:%M}Z"
+                if now - initial > MAX_DOWN:
+                    failures.append(f"{down}, more than {MAX_DOWN.days} days")
+                else:
+                    warnings.append(down)
+            if disabled_till and disabled_till > now:
+                continue
+            ids = category_ids(item)
+            for cat in CATEGORIES:
+                if cat in ids:
+                    healthy[cat] += 1
+        for cat, name in CATEGORIES.items():
+            if healthy[cat] < MIN_HEALTHY:
+                failures.append(
+                    f"{name} ({cat}): {healthy[cat]} enabled indexer(s) outside backoff, need {MIN_HEALTHY}"
+                )
+        return failures, warnings
 
 
     def classify_banned(indexers):
@@ -68,37 +106,68 @@ data:
         with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
             items = json.loads(resp.read().decode())
         if not isinstance(items, list):
-            kind = "an indexer" if path == "/api/v1/indexer" else "a health"
-            raise ValueError(f"expected {kind} list")
+            raise ValueError(f"expected a list from {path}")
         return items
 
 
     def selftest():
-        ok, hits = classify([])
-        assert ok and hits == [], "empty health list must be OK"
+        now = datetime.datetime(2026, 12, 10, 12, 0, tzinfo=datetime.timezone.utc)
+        all_cats = {"categories": [{"id": 2000}, {"id": 3000}, {"id": 5000}, {"id": 5070}]}
 
-        ok, hits = classify(
-            [{"source": "IndexerNoDefinitionCheck", "type": "error", "message": "x"}]
+        def idx(i, enable=True, caps=all_cats):
+            return {"id": i, "name": f"I{i}", "enable": enable, "capabilities": caps}
+
+        def status(i, hours_ago, till_hours):
+            return {
+                "indexerId": i,
+                "initialFailure": (now - datetime.timedelta(hours=hours_ago)).isoformat(),
+                "disabledTill": (now + datetime.timedelta(hours=till_hours)).isoformat(),
+            }
+
+        three = [idx(1), idx(2), idx(3)]
+
+        assert classify(three, [], now) == ([], []), "three healthy indexers must pass"
+
+        failures, warnings = classify(three, [status(1, 20, 1)], now)
+        assert failures == [], "one indexer in backoff with coverage kept must pass"
+        assert warnings == ["I1 (id=1) failing since 2026-12-09 16:00Z"]
+
+        failures, _ = classify(three, [status(1, 1, 1), status(2, 1, 1)], now)
+        assert failures == [
+            "Movies (2000): 1 enabled indexer(s) outside backoff, need 2",
+            "Audio (3000): 1 enabled indexer(s) outside backoff, need 2",
+            "TV (5000): 1 enabled indexer(s) outside backoff, need 2",
+        ], "two of three in backoff must fail every category"
+
+        failures, warnings = classify(three, [status(1, 4 * 24, -1)], now)
+        assert failures == ["I1 (id=1) failing since 2026-12-06 12:00Z, more than 3 days"]
+        assert warnings == [], "an indexer failing for 4 days must fail even with coverage"
+
+        failures, warnings = classify(three, [status(1, 71, -1)], now)
+        assert failures == [] and len(warnings) == 1, "71 hours is not yet a long outage"
+
+        failures, warnings = classify(three + [idx(4, enable=False)], [status(4, 30 * 24, 5)], now)
+        assert (failures, warnings) == ([], []), "a disabled indexer must be ignored"
+
+        failures, _ = classify([idx(1), idx(2)], [status(1, 1, -1)], now)
+        assert failures == [], "disabledTill in the past counts as outside backoff"
+
+        tv_only = {"categories": [{"id": 5000}]}
+        failures, _ = classify([idx(1), idx(2, caps=tv_only), idx(3, caps=tv_only)], [], now)
+        assert failures == [
+            "Movies (2000): 1 enabled indexer(s) outside backoff, need 2",
+            "Audio (3000): 1 enabled indexer(s) outside backoff, need 2",
+        ], "coverage counts per category"
+
+        failures, _ = classify(
+            [{}, "x", 42, None, {"enable": True}, {"enable": True, "capabilities": {"categories": "x"}},
+             {"enable": True, "capabilities": {"categories": [None, {"id": 2000}]}}],
+            [{}, "x", {"indexerId": 1, "initialFailure": 42, "disabledTill": "bad"}],
+            now,
         )
-        assert ok and hits == [], "unrelated health source must not fail the check"
+        assert len(failures) == 3, "malformed entries must not crash or pass"
 
-        ok, hits = classify(
-            [
-                {"source": "IndexerNoDefinitionCheck", "type": "error", "message": "x"},
-                {
-                    "source": "IndexerLongTermStatusCheck",
-                    "type": "warning",
-                    "message": "Indexers unavailable due to failures for more than 6 hours: 1337x, AvistaZ",
-                },
-            ]
-        )
-        assert not ok, "IndexerLongTermStatusCheck must fail the check"
-        assert hits == [
-            "Indexers unavailable due to failures for more than 6 hours: 1337x, AvistaZ"
-        ]
-
-        ok, hits = classify([{}, {"source": None}, "not-a-dict", 42])
-        assert ok and hits == [], "malformed entries must not crash or false-positive"
+        assert len(classify([], [], now)[0]) == 3, "no indexers must fail every category"
 
         ok, hits = classify_banned([])
         assert ok and hits == [], "empty indexer list must be OK"
@@ -133,44 +202,40 @@ data:
             print("ERROR: PROWLARR_API_KEY is empty", file=sys.stderr)
             return 1
 
-        failed = False
-        for endpoint, classifier, ok_message, fail_header, action in (
-            (
-                "health",
-                classify,
-                f"OK: no {WATCHED_SOURCE} warning (checked {{}} health entries).",
-                f"FAIL: Prowlarr raised {WATCHED_SOURCE}:",
-                "ACTION: check indexer credentials/rate-limits in the Prowlarr UI; see #471/#477.",
-            ),
-            (
-                "indexer",
-                classify_banned,
-                "OK: no banned indexers (checked {} indexers).",
-                "FAIL: banned Prowlarr indexers configured:",
-                "ACTION: delete these indexers in Prowlarr; ban list: BANNED_DEFINITIONS in this script.",
-            ),
-        ):
-            path = f"/api/v1/{endpoint}"
-            try:
-                items = fetch(path)
-            except (OSError, http.client.HTTPException) as exc:
-                print(f"ERROR: could not reach {PROWLARR_URL}{path}: {exc}", file=sys.stderr)
-                failed = True
-            except ValueError as exc:
-                print(f"ERROR: unparseable response from Prowlarr {endpoint} endpoint: {exc}", file=sys.stderr)
-                failed = True
-            else:
-                ok, hits = classifier(items)
-                if ok:
-                    print(ok_message.format(len(items)))
-                else:
-                    failed = True
-                    print(fail_header)
-                    for msg in hits:
-                        print(f"  - {msg}")
-                    print(action)
+        try:
+            indexers = fetch("/api/v1/indexer")
+            statuses = fetch("/api/v1/indexerstatus")
+        except (OSError, http.client.HTTPException) as exc:
+            print(f"ERROR: could not reach Prowlarr at {PROWLARR_URL}: {exc}", file=sys.stderr)
+            return 1
+        except ValueError as exc:
+            print(f"ERROR: unparseable response from Prowlarr: {exc}", file=sys.stderr)
+            return 1
 
-        return 1 if failed else 0
+        failures, warnings = classify(indexers, statuses, datetime.datetime.now(datetime.timezone.utc))
+        for msg in warnings:
+            print(f"WARN: {msg}")
+        if failures:
+            print("FAIL: Prowlarr indexer coverage or long outage:")
+            for msg in failures:
+                print(f"  - {msg}")
+            print("ACTION: fix the indexer, or disable it in Prowlarr (enable: false); add an indexer if a category is short.")
+        else:
+            print(
+                f"OK: every category has at least {MIN_HEALTHY} indexers outside backoff and none has failed "
+                f"for more than {MAX_DOWN.days} days (checked {len(indexers)} indexers)."
+            )
+
+        ok, banned = classify_banned(indexers)
+        if ok:
+            print(f"OK: no banned indexers (checked {len(indexers)} indexers).")
+        else:
+            print("FAIL: banned Prowlarr indexers configured:")
+            for msg in banned:
+                print(f"  - {msg}")
+            print("ACTION: delete these indexers in Prowlarr; ban list: BANNED_DEFINITIONS in this script.")
+
+        return 1 if failures or not ok else 0
 
 
     if __name__ == "__main__":
