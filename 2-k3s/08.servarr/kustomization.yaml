@@ -138,7 +138,7 @@ images:
   - name: ghcr.io/linuxserver/sonarr
     newTag: 4.0.20@sha256:8f4571cb63ab8f187723a0aa23c9346f5d12b85352e864267e1885ccbafca535
   - name: ghcr.io/linuxserver/lidarr
-    newTag: 3.1.6@sha256:3f8b3852b29be71c5cc3d070350d9993931323c96d0fadfbc64235794b3fc1af
+    newTag: 3.1.6@sha256:d5d36bde027db0f0a220998405133b91f2e0bb72126a581677457c05a251d6e4
   - name: ghcr.io/iuliandita/digarr
     newTag: 2.4.0@sha256:b0f9f08a419a21ab80eaad8136773070e88b2e0f731e95d2191254e7c4db3686
   - name: navidrome/navidrome
