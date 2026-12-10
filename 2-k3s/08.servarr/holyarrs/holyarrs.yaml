@@ -14,7 +14,7 @@ spec:
   volumeName: pvc-2731641b-9cad-415b-b2c4-b684bed48eb5
   resources:
     requests:
-      storage: 5Gi
+      storage: 10Gi
 ---
 apiVersion: apps/v1
 kind: Deployment
