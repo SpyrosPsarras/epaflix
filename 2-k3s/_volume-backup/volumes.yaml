@@ -14,6 +14,7 @@ outputs:
   remote-pi: 17.remote-pi/cpamanager
   homelable: 40.homelable
   ai: 32.ai
+  t3code-homelab: 13.t3code-homelab-backup
 
 volumes:
   - {namespace: servarr, pvc: lidarr-config-pithari, mode: live, deploymentName: lidarr, deployment: 08.servarr/lidarr/lidarr.yaml, selector: {app: lidarr}, start: "02:03"}
@@ -71,6 +72,14 @@ volumes:
     callers:
       - {cron: "23 */3 * * *", timeZone: Etc/UTC, name: gntm-star-download}
       - {cron: "38 */3 * * *", timeZone: Etc/UTC, name: camping-megatv-download}
+  - namespace: t3code-homelab
+    pvc: t3code-home
+    mode: live
+    deploymentName: homelab
+    selector: {app.kubernetes.io/name: t3code, statefulset.kubernetes.io/pod-name: homelab-0}
+    start: "03:44"
+    excludes: [node_modules, __pycache__, .cache, .venv, venv, /.t3/runtime, /.npm, /.venvs, /.dotnet, /.local/tmp,
+               /.local/android, /.local/go-toolchain, /.local/jdks, /.local/share/pnpm, /.local/share/NuGet, /tmp]
 
 exempt:
   - {namespace: immich, pvc: immich-ml-cache, reason: downloaded ML models}

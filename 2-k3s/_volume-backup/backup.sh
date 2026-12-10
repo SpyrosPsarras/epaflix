@@ -5,6 +5,7 @@ umask 077
 
 : "${MODE:?}" "${NAMESPACE:?}" "${PVC:?}" "${MOUNT:?}" "${REPO_BASE:?}"
 WORK=${WORK:-/work}
+EXCLUDES=${EXCLUDES:-}
 mkdir -p "$WORK/tmp" "$WORK/cache"
 export TMPDIR="$WORK/tmp" HOME="$WORK" RESTIC_CACHE_DIR="$WORK/cache"
 export RESTIC_REPOSITORY="$REPO_BASE/$NAMESPACE/$PVC"
@@ -124,17 +125,28 @@ in_window() {
   [ "$n" -ge "$s" ] && [ "$n" -le $((s + 2)) ]
 }
 
+# EXCLUDES holds names (any depth) and /paths (from the volume root), as restic --exclude reads them.
 write_manifest() {
   cd "$MOUNT"
+  set -f --
+  for e in $EXCLUDES; do
+    case $e in /*) set -- "$@" -path ".$e" -prune -o ;; *) set -- "$@" -name "$e" -prune -o ;; esac
+  done
+  set +f
   stat -c 'entry %F %u %g %a %N' . >"$WORK/manifest.root"
-  find . -mindepth 1 -xdev -path ./lost+found -prune -o ! -type s ! -type p ! -type b ! -type c -exec stat -c 'entry %F %u %g %a %N' {} + >"$WORK/manifest.entries"
-  find . -xdev -path ./lost+found -prune -o -type f -exec sha256sum {} + >"$WORK/manifest.sums"
+  find . -mindepth 1 -xdev -path ./lost+found -prune -o "$@" ! -type s ! -type p ! -type b ! -type c -exec stat -c 'entry %F %u %g %a %N' {} + >"$WORK/manifest.entries"
+  find . -xdev -path ./lost+found -prune -o "$@" -type f -exec sha256sum {} + >"$WORK/manifest.sums"
   sort "$WORK/manifest.entries" >"$WORK/manifest.entries.sorted"
   sort -k 2 "$WORK/manifest.sums" >"$WORK/manifest.sums.sorted"
   cat "$WORK/manifest.root" "$WORK/manifest.entries.sorted" "$WORK/manifest.sums.sorted" >"$WORK/.backup-manifest"
 }
 
 backup() {
+  set -f
+  for e in $EXCLUDES; do
+    case $e in /*) set -- "$@" --exclude "$MOUNT$e" ;; *) set -- "$@" --exclude "$e" ;; esac
+  done
+  set +f
   bg restic backup --json --host "$NAMESPACE" --tag "$PVC" --exclude "$MOUNT/lost+found" "$@" >"$WORK/backup.json"
 }
 

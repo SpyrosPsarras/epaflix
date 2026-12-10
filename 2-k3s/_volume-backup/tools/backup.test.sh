@@ -69,7 +69,7 @@ setup() {
   echo hello >"$T/data/a.txt"; ln -s a.txt "$T/data/link"; mkfifo "$T/data/fifo"
   echo 1 >"$T/state/replicas"; echo 5 >"$T/state/generation"; echo Running >"$T/state/pods"; : >"$T/state/calls"
   export FAKE_STATE="$T/state" WORK="$T/work" MOUNT="$T/data" NAMESPACE=ns PVC=vol REPO_BASE=s3:http://x/volume-backups
-  export DEPLOYMENT=app REPLICAS=1 SELECTOR=app=app STOP_WAIT=4 DOWNTIME_BUDGET=60 IGNORE_START=1 START=00:00
+  export DEPLOYMENT=app REPLICAS=1 SELECTOR=app=app STOP_WAIT=4 DOWNTIME_BUDGET=60 IGNORE_START=1 START=00:00 EXCLUDES=
   export KUBERNETES_SERVICE_HOST=10.0.0.1 KUBERNETES_SERVICE_PORT=443 PATH="$ROOT/bin:$BASE_PATH"
 }
 
@@ -170,6 +170,18 @@ check test_manifest_entries sh -c '
   m="'"$T"'/work/.backup-manifest"
   grep -qE "^entry directory .* '"'"'?\.'"'"'?$" "$m" && [ "$(grep -cE "^entry directory .* '"'"'?\.'"'"'?$" "$m")" = 1 ] && grep -q "a.txt" "$m" && grep -q "link'"'"' -> '"'"'a.txt" "$m" &&
   grep -q "^[0-9a-f]\{64\}  ./a.txt" "$m" && ! grep -q "lost+found" "$m" && ! grep -q fifo "$m"'
+
+setup; export MODE=stop; mkdir -p "$MOUNT/sub/deep" "$MOUNT/x/cache"
+echo s >"$MOUNT/sub/deep/f"; echo c >"$MOUNT/x/cache/f"; echo t >"$MOUNT/z.tmp"; echo k >"$MOUNT/x/keep"
+EXCLUDES='/sub cache *.tmp'; export EXCLUDES; run
+check test_excludes_reach_restic_and_manifest sh -c '
+  m="'"$T"'/work/.backup-manifest"; c="'"$T"'/state/calls"
+  [ '$rc' = 0 ] && grep -qF -- "--exclude '"$T"'/data/sub --exclude cache --exclude *.tmp" "$c" &&
+  grep -q "^[0-9a-f]\{64\}  ./x/keep" "$m" && grep -q "./x'"'"'\?$" "$m" &&
+  ! grep -q "sub" "$m" && ! grep -q "cache" "$m" && ! grep -q "z.tmp" "$m"'
+
+setup; export MODE=live; EXCLUDES='node_modules /a.txt'; export EXCLUDES; run
+check test_live_excludes_reach_restic sh -c '[ '$rc' = 0 ] && grep -qF -- "--exclude node_modules --exclude '"$T"'/data/a.txt" "'"$T"'/state/calls"'
 
 setup; export PVCS="vol other"; printf '1\n' >"$FAKE_STATE/check_rc"; rc=0; sh "$HERE/maintenance.sh" >"$T/out" 2>&1 || rc=$?
 check test_maintenance_failed_check_skips_prune sh -c '[ '$rc' != 0 ] && ! grep -q "forget\|prune" "'"$T"'/state/calls"'

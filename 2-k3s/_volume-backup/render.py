@@ -56,6 +56,17 @@ def selector(row):
     return ",".join(f"{k}={v}" for k, v in sorted(row["selector"].items()))
 
 
+def excludes(row):
+    """Names match at any depth, /paths from the volume root; backup.sh passes both to restic and find."""
+    for e in row.get("excludes", []):
+        anchored = e.startswith("/")
+        bad = (not e or any(c.isspace() for c in e) or ".." in e.split("/")
+               or ("/" in e[1:] if not anchored else any(c in e for c in "*?[")) or e in ("/", "lost+found"))
+        if bad:
+            raise SystemExit(f"{row['pvc']}: unsupported exclude {e!r}")
+    return row.get("excludes", [])
+
+
 def name(row):
     return f"backup-{row['pvc']}"
 
@@ -73,6 +84,8 @@ def cronjob(row, f):
         ("START", row["start"]), ("IGNORE_START", "0"), ("DEPLOYMENT", row["deploymentName"]), ("REPLICAS", f["replicas"]),
         ("SELECTOR", selector(row)), ("STOP_WAIT", f["stopWait"]),
         ("DOWNTIME_BUDGET", row.get("downtimeBudgetSeconds", 600))]]
+    if excludes(row):
+        env.append({"name": "EXCLUDES", "value": " ".join(excludes(row))})
     env += [secret_env("password", "RESTIC_PASSWORD"), secret_env("access-key", "AWS_ACCESS_KEY_ID"),
             secret_env("secret-key", "AWS_SECRET_ACCESS_KEY")]
     mounts = [{"name": "data", "mountPath": "/data", "readOnly": True}, {"name": "work", "mountPath": "/work"},
