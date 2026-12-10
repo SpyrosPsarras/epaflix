@@ -35,7 +35,7 @@ reset() {
     ONBOOT_STOPPED='' REBOOT_RC=0 UNCORDON_FAIL='' PRIMARY_MOVED_AT=0 TASKS_FAIL_NODE='' SIM_RC=0 SIM_BIG=0 APT_SECS=0
     CONFIG_FAIL='' CONFIG_BAD='' BACKUP_AFTER_APT=0 FAIL_DURING_STATUS=0 TASKS_OBJ=0
     BACKUP_ON_SILENCE=0 CLEAR_ON_NAP=0 BREAK_SILENCE_FILE=0 EXPIRE_FAIL='' LOCK_STRAY=0 CORDON_FAIL=''
-    ESP_OUT='D2AA-F380 300' ESP_RC=0
+    ESP_OUT='D2AA-F380 300' ESP_RC=0 VB_UNTIL=0 VB_NODE=k3s-worker-64 VB_FAIL=0
 }
 
 pvesh_json() {
@@ -72,6 +72,10 @@ guest_exec() {
         *' uncordon '*) [[ -z $UNCORDON_FAIL || " $* " != *" $UNCORDON_FAIL "* ]] ;;
         *' cordon '*) [[ -z $CORDON_FAIL || " $* " != *" $CORDON_FAIL "* ]] ;;
         *'silence expire'*) [[ -z $EXPIRE_FAIL || " $* " != *" $EXPIRE_FAIL "* ]] ;;
+        *'get pods -A -l app.kubernetes.io/component=volume-backup'*)
+            (( VB_FAIL )) && return 1
+            (( NOW < VB_UNTIL )) && echo "$VB_NODE"
+            echo '<none>' ;;
         *'silence add'*)
             [[ " $* " == *" -q "* ]] && return 1
             (( SILENCE_RC == 0 )) || return "$SILENCE_RC"
@@ -183,6 +187,40 @@ called 'do_reboot' || fail "no_proxmox_boot: must reboot"
 reset; SIM_OUT='0 upgraded, 0 newly installed'
 run_main run
 called 'esp_free' && fail "nothing_to_do: the ESP check must not run without work"
+
+grep -qx 'OnCalendar=\*-\*-\* 05:00:00 UTC' "$dir/pve-auto-update.timer" || fail "timer: must start at 05:00 UTC"
+
+# 2027-07-01 is day 21000 (shypowder) and in Oslo summer time.
+reset; NOW=$(( 21000 * 86400 + 5 * 3600 ))
+TZ=Europe/Oslo run_main run || fail "utc_cutoff: 05:00 UTC must run in summer: $(cat "$work/out")"
+called 'do_reboot' || fail "utc_cutoff: 05:00 UTC must reboot in summer: $(cat "$work/out")"
+reset; NOW=$(( 21000 * 86400 + 6 * 3600 ))
+TZ=Europe/Oslo run_main run || fail "utc_cutoff: must exit 0 after the cutoff"
+grep -q 'started after' "$work/out" || fail "utc_cutoff: 06:00 UTC must be past the cutoff"
+[[ ! -s $work/calls ]] || fail "utc_cutoff: no call expected after the cutoff"
+
+reset; VB_UNTIL=$(( NOW + 600 ))
+run_main run || fail "backup_on_node: must exit 0: $(cat "$work/out")"
+(( $(grep -c 'component=volume-backup' "$work/calls") > 1 )) || fail "backup_on_node: must wait for the backup pod"
+[[ $(grep -n ' cordon ' "$work/calls" | tail -1 | cut -d: -f1) -lt $(grep -n 'component=volume-backup' "$work/calls" | head -1 | cut -d: -f1) ]] \
+    || fail "backup_on_node: must wait after cordoning"
+[[ $(grep -n ' drain ' "$work/calls" | head -1 | cut -d: -f1) -gt $(grep -n 'component=volume-backup' "$work/calls" | tail -1 | cut -d: -f1) ]] \
+    || fail "backup_on_node: drains must start after the backup finished"
+
+reset; VB_UNTIL=$(( NOW + 2200 ))
+run_main run && fail "backup_stuck: a backup still on this node after 35 minutes must fail"
+called ' drain ' && fail "backup_stuck: must not drain"
+called 'uncordon k3s-worker-64' || fail "backup_stuck: must uncordon"
+[[ -f $STATE/failed ]] || fail "backup_stuck: must write the failed marker"
+
+reset; VB_UNTIL=$(( NOW + 99999 )) VB_NODE=k3s-worker-63
+run_main run || fail "backup_elsewhere: must exit 0: $(cat "$work/out")"
+(( $(grep -c 'component=volume-backup' "$work/calls") == 1 )) || fail "backup_elsewhere: a backup on another node must not wait"
+
+reset; VB_FAIL=1
+run_main run && fail "backup_query_fails: an unreadable backup list must fail after 35 minutes"
+(( $(grep -c 'component=volume-backup' "$work/calls") > 1 )) || fail "backup_query_fails: must retry"
+called ' drain ' && fail "backup_query_fails: must not drain"
 
 reset; RES=$(python3 -c 'import json,sys
 r=json.loads(sys.argv[1]); print(json.dumps([g for g in r if g["name"] not in ("k3s-master-51","k3s-master-52")]))' "$res_ok")
