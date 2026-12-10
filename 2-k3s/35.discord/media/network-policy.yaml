@@ -47,27 +47,9 @@ spec:
               kubernetes.io/metadata.name: servarr
           podSelector:
             matchLabels:
-              app: seerr
+              app: holyarrs
       ports:
-        - {protocol: TCP, port: 5055}
-    - to:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: servarr
-          podSelector:
-            matchLabels:
-              app: radarr
-      ports:
-        - {protocol: TCP, port: 7878}
-    - to:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: servarr
-          podSelector:
-            matchLabels:
-              app: sonarr
-      ports:
-        - {protocol: TCP, port: 8989}
+        - {protocol: TCP, port: 6262}
     - to:
         - namespaceSelector:
             matchLabels:
@@ -77,15 +59,6 @@ spec:
               app: lidarr
       ports:
         - {protocol: TCP, port: 8686}
-    - to:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: servarr
-          podSelector:
-            matchLabels:
-              app: bazarr
-      ports:
-        - {protocol: TCP, port: 6767}
     - to:
         - namespaceSelector:
             matchLabels:

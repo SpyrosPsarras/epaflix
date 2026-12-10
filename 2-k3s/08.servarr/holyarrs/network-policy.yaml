@@ -21,3 +21,13 @@ spec:
       ports:
         - port: 6262
           protocol: TCP
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: discord-media
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: openclaw
+      ports:
+        - port: 6262
+          protocol: TCP

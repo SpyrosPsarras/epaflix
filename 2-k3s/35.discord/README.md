@@ -4,7 +4,7 @@ A private Discord server with one AI agent per channel. Argo CD app `discord` de
 
 | Channel | Who sees it | What the agent does |
 | --- | --- | --- |
-| `#media` | Discord role `media` | Uses the Seerr, Radarr, Sonarr, Lidarr, Bazarr and Jellyfin APIs. Finds and deletes movies, series and music, and fetches subtitles. Queues a file in Tdarr for DTS or Dolby Vision playback fixes and checks the result. Requests movies and series only through Seerr. Adds music in Lidarr. Deletes run without the owner's approval. Radarr, Sonarr and Lidarr keep deleted files in their recycling bin for 7 days. |
+| `#media` | Discord role `media` | Uses the HolyArrs, Lidarr and Jellyfin APIs. Finds and deletes movies, series and music, and fetches subtitles. Queues a file in Tdarr for DTS or Dolby Vision playback fixes and checks the result. Requests movies and series only through HolyArrs asks. Adds music in Lidarr. Deletes run without the owner's approval. HolyArrs and Lidarr keep deleted files for 7 days. |
 | `#windmill` | Discord role `windmill` | Changes the Windmill workspace. It pushes a `bots/windmill/...` branch, opens a PR and turns on auto-merge. CI fails any bot PR that touches files outside `2-k3s/34.windmill/workspace/`. The bot reports when the PR merged. The deploy runs every minute and pushes it to Windmill. `2-k3s/34.windmill/README.md` has the details. |
 
 ## Threads
@@ -74,7 +74,7 @@ kubectl -n discord-media exec deploy/openclaw -c gateway -- openclaw gateway cal
 ## Accepted risks
 
 - Each agent can read every secret in its own pod, including its Discord bot token and CLIProxy key, because OpenClaw's exec tool sees the Gateway's environment and files. The NetworkPolicy does not stop it: an agent can send what it holds to any public HTTPS host. The limit that matters is what each pod holds.
-- The Seerr key is Seerr's admin key. The agent could change Seerr settings or read the Radarr, Sonarr and Jellyfin keys stored there, which it already holds.
+- The HolyArrs key is the HolyArrs owner key, by the owner's choice. The agent could change any HolyArrs setting, read the keys HolyArrs stores, or remove titles beyond what `AGENTS.md` allows.
 - The `#media` agent can queue any indexed file in the movies, TV or anime libraries if it knows the exact path. It could queue many files one at a time. Its NetworkPolicy allows only Tdarr's sidecar port, so it cannot reach the raw API, change flows or approve staged files. Tdarr libraries are seeded with transcodes off, so a queued file waits until the owner turns processing on after the first copy test.
 - The `#windmill` agent can read its 1-hour GitHub token. The token works only on this repo, ruleset `owner-only` excludes `bots/**` and `bots/**/*`, and the CI path check fails its PRs outside the Windmill workspace.
 - The `#windmill` agent can rename threads with the `message` tool's `channel-edit` action. `AGENTS.md` limits it to the current thread and its name, but the tool does not enforce that. The Discord plugin's built-in tool checks that the person asking has Manage Threads on the target thread, or Manage Channels on a channel. The exception is reopening an unlocked thread, where Send Messages and View Channel on that thread are enough.
@@ -86,7 +86,7 @@ Store the new value in the vault first. Write it into the SOPS file with `sops s
 
 | Secret | File | Keys |
 | --- | --- | --- |
-| `discord-media/openclaw` | `media/secrets.enc.yaml` | `DISCORD_BOT_TOKEN`, `CLIPROXY_API_KEY`, `SEERR_API_KEY`, `RADARR_API_KEY`, `SONARR_API_KEY`, `LIDARR_API_KEY`, `BAZARR_API_KEY`, `JELLYFIN_API_KEY`, plus the Discord IDs |
+| `discord-media/openclaw` | `media/secrets.enc.yaml` | `DISCORD_BOT_TOKEN`, `CLIPROXY_API_KEY`, `HOLYARRS_API_KEY`, `LIDARR_API_KEY`, `JELLYFIN_API_KEY`, plus the Discord IDs |
 | `discord-windmill/openclaw` | `windmill/secrets.enc.yaml` | `DISCORD_BOT_TOKEN`, `CLIPROXY_API_KEY`, plus the Discord IDs |
 | `discord-windmill/github-app` | `windmill/github-app.enc.yaml` | `app-id`, `installation-id`, `private-key` |
 | `windmill/windmill-deploy` | `2-k3s/34.windmill/windmill-deploy.enc.yaml` | `WINDMILL_TOKEN` |
@@ -98,10 +98,8 @@ Resetting a Discord bot token kills the old one at once, so that agent stays off
 
 The media keys are copies, and they go stale when an app's key changes:
 
-- Seerr: copied from Secret `servarr/seerr-config-seed`, which Seerr reads only on first start. Regenerating the key in Seerr's UI breaks the copy.
-- Radarr and Sonarr: copied from Secret `servarr/unpackerr-secret`. The live keys are in each app's `config.xml`.
+- HolyArrs: copied from Secret `servarr/holyarrs`, key `api-key`.
 - Lidarr: copied from Secret `servarr/music-stack`, key `lidarr-api-key`.
-- Bazarr: copied from Secret `servarr/bazarr-autotranslate-secret`, key `BAZARR_API_KEY`.
 
 A stale key makes that app's calls fail with HTTP 401.
 
