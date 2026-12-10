@@ -128,9 +128,9 @@ images:
   - name: jellyfin/jellyfin
     newTag: 12.4@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771
   - name: ghcr.io/haveagitgat/tdarr
-    newTag: 3.11.00@sha256:c6af95b1f9392d0590fbc7a0ff97f6c208ca1f3e5cc770d0c6fec5785c23caf9
+    newTag: 3.12.00@sha256:335e6744d751a96633732fc45aa3e16b895d25ba20525b7179866c4b697203ff
   - name: ghcr.io/haveagitgat/tdarr_node
-    newTag: 3.11.00@sha256:02fc2fc17c29165297111604de3a5c362d831f7f63061f65e9052eec1dbdf66d
+    newTag: 3.12.00@sha256:9cde746e9aa98cbfeff0cf99d8b575ccb7c182bac89cdafa864e14e753186c23
   - name: docker.io/library/python
     newTag: 3.15-alpine@sha256:bbd1ee7fbacaa4773bb3043ab007801c98685f4b0098083e75e85b5a155e49cb
   - name: ghcr.io/raydak-labs/configarr
