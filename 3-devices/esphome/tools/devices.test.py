@@ -86,6 +86,9 @@ class EgolfObdTests(unittest.TestCase):
     def test_battery_formula(self):
         self.assertIn("/ 2.5f * 51.0f / 46.0f - 6.4f", self.text)
 
+    def test_ignores_placeholder_battery_bytes(self):
+        self.assertLess(self.text.index("if (raw > 240) return;"), self.text.index("id(egolf_battery).publish_state"))
+
     def test_entities(self):
         names = {t.get("name") for t in self.config["text_sensor"]}
         for s in self.config["sensor"]:
