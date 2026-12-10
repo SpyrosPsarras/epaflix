@@ -3,12 +3,12 @@ import os
 import re
 from http.client import HTTPConnection, HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
-ROUTES = {
-    "radarr": ("radarr.servarr.svc.cluster.local", 7878, "Radarr"),
-    "sonarr": ("sonarr.servarr.svc.cluster.local", 8989, "Sonarr"),
-}
+MEDIA = {"radarr": ("movie", "movie"), "sonarr": ("series", "show")}
+STATES = {"queued": "queued", "waiting": "queued", "retrying": "queued", "running": "started",
+          "done": "completed", "failed": "failed", "cancelled": "cancelled"}
+HOLYARRS = ("holyarrs.servarr.svc.cluster.local", 6262)
 JELLYFIN = ("jellyfin.servarr.svc.cluster.local", 8096)
 
 
@@ -58,66 +58,77 @@ class Handler(BaseHTTPRequestHandler):
 
     def forward(self):
         app, slash, path = self.path.removeprefix("/").partition("/")
-        if not slash or app not in ROUTES or path.startswith("/"):
+        if not slash or app not in MEDIA or path.startswith("/"):
             self.send_error(404)
             return
-        target = "/" + path
-        host, port, service = ROUTES[app]
-        media = "movie" if app == "radarr" else "series"
-        route = urlsplit(target).path
-        body = None
+        media, kind = MEDIA[app]
+        target = urlsplit("/" + path)
+        route = target.path
+        command = re.fullmatch(r"/api/v3/command/([0-9]+)", route)
         if self.command == "GET":
-            if route not in ("/api/v3/parse", f"/api/v3/{media}/lookup") and not re.fullmatch(r"/api/v3/command/[0-9]+", route):
+            title = parse_qs(target.query).get("title", [""])[0]
+            if route == f"/api/v3/{media}/lookup":
+                self.reply([])
+                return
+            if route == "/api/v3/parse" and 0 < len(title) <= 1000:
+                request = ("POST", "/api/v1/releases/name-check", {"name": title})
+            elif command:
+                request = ("GET", f"/api/v1/jobs/{command[1]}", None)
+            else:
                 self.send_error(404)
                 return
         else:
-            if target != "/api/v3/command":
+            if route != "/api/v3/command":
                 self.send_error(404)
                 return
             try:
                 size = int(self.headers["Content-Length"])
                 if not 0 < size <= 1024:
                     raise ValueError
-                body = self.rfile.read(size)
-                command = json.loads(body)
+                sent = json.loads(self.rfile.read(size))
                 if app == "radarr":
-                    [item] = command["movieIds"]
+                    [item] = sent["movieIds"]
                     expected = {"name": "RefreshMovie", "movieIds": [item]}
                 else:
-                    item = command["seriesId"]
+                    item = sent["seriesId"]
                     expected = {"name": "RefreshSeries", "seriesId": item}
-                if command != expected or type(item) is not int or item < 1:
+                if sent != expected or type(item) is not int or item < 1:
                     raise ValueError
-                body = json.dumps(expected).encode()
             except (ValueError, TypeError, KeyError):
                 self.send_error(400)
                 return
-        key = os.environ.get(f"{app.upper()}_API_KEY")
+            request = ("POST", f"/api/v1/titles/{item}/rescan", None)
+        key = os.environ.get("HOLYARRS_API_KEY")
         if not key:
             self.send_error(503)
             return
+        method, url, body = request
+        host, port = HOLYARRS
         connection = HTTPConnection(host, port, timeout=15)
         try:
-            connection.request(self.command, target, body, {"X-Api-Key": key, "Content-Type": "application/json"})
+            connection.request(method, url, body and json.dumps(body).encode(),
+                               {"X-Api-Key": key, "Content-Type": "application/json"})
             response = connection.getresponse()
             if not 200 <= response.status < 300:
                 raise ValueError
             record = json.loads(response.read(1024 * 1024))
-            if route == "/api/v3/parse":
-                result = {media: self.item(record.get(media) or {})}
-            elif route.endswith("/lookup"):
-                result = [self.item(record[0])] if record else []
-            elif self.command == "POST":
-                result = self.item(record)
+            if url.endswith("/name-check"):
+                found = record.get("title") or {}
+                result = {media: self.item(found) if found.get("kind") == kind else {}}
+            elif url.endswith("/rescan"):
+                result = self.item({"id": record.get("job_id")})
             else:
-                status = record.get("status")
-                result = {"status": status if status in ("queued", "started", "completed", "failed", "aborted", "cancelled") else "unknown"}
+                # HolyArrs 1.3.28 answers this route with Go field names, unlike its spec.
+                result = {"status": STATES.get(record.get("state") or record.get("State"), "unknown")}
         except (OSError, HTTPException, ValueError, TypeError, KeyError, AttributeError):
-            print(f"{service} notification request failed", flush=True)
+            print("HolyArrs notification request failed", flush=True)
             self.send_error(502)
             return
         finally:
             connection.close()
+        self.reply(result)
+
+    def reply(self, result):
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.end_headers()

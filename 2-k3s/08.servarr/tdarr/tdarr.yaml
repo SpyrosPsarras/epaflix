@@ -251,16 +251,11 @@ spec:
             capabilities:
               drop: [ALL]
           env:
-            - name: RADARR_API_KEY
+            - name: HOLYARRS_API_KEY
               valueFrom:
                 secretKeyRef:
-                  name: unpackerr-secret
-                  key: UN_RADARR_0_API_KEY
-            - name: SONARR_API_KEY
-              valueFrom:
-                secretKeyRef:
-                  name: unpackerr-secret
-                  key: UN_SONARR_0_API_KEY
+                  name: holyarrs
+                  key: api-key
             - name: JELLYFIN_API_KEY
               valueFrom:
                 secretKeyRef:

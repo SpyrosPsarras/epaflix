@@ -211,8 +211,7 @@ class TdarrTests(unittest.TestCase):
         self.assertEqual(node["policyTypes"], ["Egress"])
         self.assertCountEqual(node["egress"], [
             {"to": [peer({"app": "tdarr"})], "ports": [tcp(8266)]},
-            {"to": [peer({"app": "radarr"})], "ports": [tcp(7878)]},
-            {"to": [peer({"app": "sonarr"})], "ports": [tcp(8989)]},
+            {"to": [peer({"app": "holyarrs"})], "ports": [tcp(6262)]},
             {"to": [peer({"app": "jellyfin"})], "ports": [tcp(8096)]},
             {"to": [peer({"k8s-app": "kube-dns"}, "kube-system")],
              "ports": [{"port": 53, "protocol": "UDP"}, tcp(53)]},
