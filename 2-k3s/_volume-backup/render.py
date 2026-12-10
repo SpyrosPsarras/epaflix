@@ -32,10 +32,10 @@ def probe_limit(probe):
 
 
 def facts(row):
-    """Replicas, stop wait and startup allowance read from the app's Deployment in git."""
+    """Replicas, stop wait, startup allowance and tolerations read from the app's Deployment in git."""
     dep = deployment(row)
     if dep is None:
-        return {"replicas": 1, "stopWait": 60, "startup": 60}
+        return {"replicas": 1, "stopWait": 60, "startup": 60, "tolerations": []}
     spec = dep["spec"]["template"]["spec"]
     grace = spec.get("terminationGracePeriodSeconds", 30)
     sidecars = sum(probe_limit(c.get("startupProbe")) for c in spec.get("initContainers", []))
@@ -43,7 +43,7 @@ def facts(row):
                 + ((c.get("readinessProbe") or {}).get("periodSeconds", 10) if c.get("readinessProbe") else 0)
                 for c in spec["containers"]), default=0)
     return {"replicas": dep["spec"].get("replicas", 1), "stopWait": max(60, grace + 30),
-            "startup": max(60, sidecars + main + 30)}
+            "startup": max(60, sidecars + main + 30), "tolerations": spec.get("tolerations", [])}
 
 
 def mode(row, f):
@@ -98,6 +98,8 @@ def cronjob(row, f):
         pod["affinity"] = {"podAffinity": {"requiredDuringSchedulingIgnoredDuringExecution": [
             {"labelSelector": {"matchLabels": dict(sorted(row["selector"].items()))},
              "topologyKey": "kubernetes.io/hostname"}]}}
+    if f["tolerations"]:
+        pod["tolerations"] = f["tolerations"]
     pod["containers"] = [{
         "name": "backup", "image": "restic/restic", "command": ["sh", "/scripts/backup.sh"], "env": env,
         "securityContext": {"allowPrivilegeEscalation": False, "readOnlyRootFilesystem": True,

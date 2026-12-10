@@ -135,7 +135,7 @@ class RenderTest(unittest.TestCase):
         rows = table()["volumes"]
         starts = sorted(minutes(r["start"]) for r in rows)
         for s in starts:
-            self.assertTrue(minutes("02:00") <= s <= minutes("03:40"))
+            self.assertTrue(minutes("02:00") <= s <= minutes("03:55"))
             self.assertLessEqual(sum(1 for x in starts if s <= x < s + 10), 3, s)
         days = [dt.date(2027, 1, 1) + dt.timedelta(days=i) for i in range(365)]
         for row in rows:
@@ -154,6 +154,15 @@ class RenderTest(unittest.TestCase):
                 for day in days:
                     hits = [m for m in caller_minutes_utc(caller, day) if start <= m <= end]
                     self.assertEqual(hits, [], f"{row['pvc']} vs {caller['name']} on {day}")
+
+    def test_tolerations_follow_the_app(self):
+        rows = table()["volumes"]
+        for row in rows:
+            cronjob = next(d for d in docs(row["namespace"])
+                           if d["kind"] == "CronJob" and d["metadata"]["name"] == f"backup-{row['pvc']}")
+            pod = cronjob["spec"]["jobTemplate"]["spec"]["template"]["spec"]
+            self.assertEqual(pod.get("tolerations", []), render.facts(row)["tolerations"], row["pvc"])
+        self.assertIn("jellyfin-config", {r["pvc"] for r in rows if render.facts(r)["tolerations"]})
 
     def test_namespace_plumbing(self):
         t = table()

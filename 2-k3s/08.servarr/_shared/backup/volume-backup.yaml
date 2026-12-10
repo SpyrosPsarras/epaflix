@@ -576,6 +576,210 @@ spec:
 apiVersion: v1
 kind: ServiceAccount
 metadata:
+  name: backup-jellyfin-config
+  namespace: servarr
+  labels:
+    app.kubernetes.io/component: volume-backup
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: backup-jellyfin-config
+  namespace: servarr
+  labels:
+    app.kubernetes.io/component: volume-backup
+rules:
+- apiGroups:
+  - apps
+  resources:
+  - deployments/scale
+  resourceNames:
+  - jellyfin
+  verbs:
+  - get
+  - update
+- apiGroups:
+  - apps
+  resources:
+  - deployments
+  resourceNames:
+  - jellyfin
+  verbs:
+  - get
+- apiGroups:
+  - ''
+  resources:
+  - pods
+  verbs:
+  - list
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: backup-jellyfin-config
+  namespace: servarr
+  labels:
+    app.kubernetes.io/component: volume-backup
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: backup-jellyfin-config
+subjects:
+- kind: ServiceAccount
+  name: backup-jellyfin-config
+  namespace: servarr
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: backup-jellyfin-config
+  namespace: servarr
+  labels:
+    app.kubernetes.io/component: volume-backup
+spec:
+  schedule: 54 3 * * *
+  timeZone: Etc/UTC
+  suspend: false
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 900
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 1800
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/component: volume-backup
+            volume-backup/pvc: jellyfin-config
+        spec:
+          restartPolicy: Never
+          terminationGracePeriodSeconds: 240
+          enableServiceLinks: false
+          securityContext:
+            runAsUser: 0
+            runAsGroup: 0
+            seccompProfile:
+              type: RuntimeDefault
+          serviceAccountName: backup-jellyfin-config
+          initContainers:
+          - name: kubectl
+            image: alpine/kubectl
+            command:
+            - sh
+            - -ec
+            - cp "$(command -v kubectl)" /tools/kubectl
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop:
+                - ALL
+            volumeMounts:
+            - name: tools
+              mountPath: /tools
+          affinity:
+            podAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+              - labelSelector:
+                  matchLabels:
+                    app: jellyfin
+                topologyKey: kubernetes.io/hostname
+          tolerations:
+          - key: nvidia.com/gpu
+            operator: Exists
+            effect: NoSchedule
+          containers:
+          - name: backup
+            image: restic/restic
+            command:
+            - sh
+            - /scripts/backup.sh
+            env:
+            - name: MODE
+              value: stop
+            - name: NAMESPACE
+              value: servarr
+            - name: PVC
+              value: jellyfin-config
+            - name: MOUNT
+              value: /data
+            - name: REPO_BASE
+              value: s3:https://minio.epaflix.com/volume-backups
+            - name: START
+              value: 03:54
+            - name: IGNORE_START
+              value: '0'
+            - name: DEPLOYMENT
+              value: jellyfin
+            - name: REPLICAS
+              value: '1'
+            - name: SELECTOR
+              value: app=jellyfin
+            - name: STOP_WAIT
+              value: '60'
+            - name: DOWNTIME_BUDGET
+              value: '600'
+            - name: RESTIC_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: volume-backup
+                  key: password
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: volume-backup
+                  key: access-key
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: volume-backup
+                  key: secret-key
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop:
+                - ALL
+                add:
+                - DAC_READ_SEARCH
+            resources:
+              requests:
+                cpu: 50m
+                memory: 128Mi
+              limits:
+                memory: 1Gi
+            volumeMounts:
+            - name: data
+              mountPath: /data
+              readOnly: true
+            - name: work
+              mountPath: /work
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+            - name: tools
+              mountPath: /tools
+              readOnly: true
+          volumes:
+          - name: data
+            persistentVolumeClaim:
+              claimName: jellyfin-config
+              readOnly: true
+          - name: work
+            emptyDir:
+              sizeLimit: 2Gi
+          - name: scripts
+            configMap:
+              name: volume-backup-scripts
+          - name: tools
+            emptyDir:
+              sizeLimit: 128Mi
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
   name: backup-qbittorrent-config-pithari
   namespace: servarr
   labels:
@@ -1816,8 +2020,9 @@ spec:
             - name: NAMESPACE
               value: servarr
             - name: PVCS
-              value: lidarr-config-pithari lingarr-config-pithari prowlarr-config-pithari soularr-data-pithari qbittorrent-config-pithari
-                navidrome-data-pithari slskd-config-pithari tdarr-server-pithari streamystats-data-pithari holyarrs-config-pithari
+              value: lidarr-config-pithari lingarr-config-pithari prowlarr-config-pithari soularr-data-pithari jellyfin-config
+                qbittorrent-config-pithari navidrome-data-pithari slskd-config-pithari tdarr-server-pithari streamystats-data-pithari
+                holyarrs-config-pithari
             - name: REPO_BASE
               value: s3:https://minio.epaflix.com/volume-backups
             - name: RESTIC_PASSWORD
