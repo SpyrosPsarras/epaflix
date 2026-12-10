@@ -44,7 +44,7 @@ To requeue an indexed file, find its exact path in **Search** and click **Requeu
 
 The `seed` sidecar gates server pod readiness through its startup probe. If seeding fails or takes more than about 400 seconds, the kubelet restarts it and the `tdarr` Service loses its ready endpoint. Check `kubectl -n servarr logs deploy/tdarr -c seed` and add `--previous` if it restarted. If Tdarr itself is running, inspect it without the Service via `kubectl -n servarr port-forward pod/<tdarr-pod> 8265:8265`. Use the seed error to fix the input or existing library conflict, then verify the replacement pod is Ready after the fix rolls out.
 
-`notify-proxy` lets the node look up a Radarr or Sonarr item, trigger a refresh and read the command status over loopback without putting Arr credentials in Tdarr. After that the flow asks it to tell Jellyfin about the replaced file, because Jellyfin reads the media over NFS and does not see changes other hosts make.
+`notify-proxy` answers the flow's Radarr and Sonarr notify plugin over loopback and does the work in HolyArrs: it matches the file name to a title with `releases/name-check`, rescans that title and reports the job state. The Arr lookup by ID answers empty, so the plugin falls back to the file name. It uses the owner key from Secret `holyarrs` (the owner's choice), so Tdarr holds no credentials. After that the flow asks it to tell Jellyfin about the replaced file, because Jellyfin reads the media over NFS and does not see changes other hosts make.
 
 `media-proxy` lets the bot check or queue one indexed path without exposing Tdarr's full API.
 

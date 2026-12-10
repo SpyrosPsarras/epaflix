@@ -275,41 +275,58 @@ class SeedTests(unittest.TestCase):
 
 
 class NotifyProxyTests(unittest.TestCase):
-    def test_only_refresh_calls_reach_arr(self):
+    def test_arr_calls_become_holyarrs_calls(self):
         script = HERE / "notify-proxy.py"
         self.assertTrue(script.is_file(), "the loopback notification proxy is missing")
         proxy = runpy.run_path(str(script))
         calls = []
+        replies = {
+            "/api/v1/releases/name-check": {"title": {"id": 17, "kind": "movie", "name": "A"}, "other": "discard me"},
+            "/api/v1/titles/17/rescan": {"job_id": 9},
+            "/api/v1/jobs/9": {"ID": 9, "State": "done"},
+        }
 
-        class Arr(BaseHTTPRequestHandler):
+        class HolyArrs(BaseHTTPRequestHandler):
             def reply(self):
-                calls.append((self.command, self.path, self.headers["X-Api-Key"]))
-                self.send_response(200)
+                size = int(self.headers["Content-Length"] or 0)
+                calls.append((self.command, self.path, self.headers["X-Api-Key"],
+                              json.loads(self.rfile.read(size)) if size else None))
+                self.send_response(202 if self.path.endswith("/rescan") else 200)
                 self.end_headers()
-                self.wfile.write(b'{"movie":{"id":17},"id":17,"other":"discard me"}')
+                self.wfile.write(json.dumps(replies[self.path]).encode())
 
             do_GET = do_POST = reply
 
             def log_message(self, *args):
                 pass
 
-        with ThreadingHTTPServer(("127.0.0.1", 0), Arr) as arr, ThreadingHTTPServer(("127.0.0.1", 0), proxy["Handler"]) as server:
-            proxy["ROUTES"]["radarr"] = ("127.0.0.1", arr.server_port, "Radarr")
-            workers = [threading.Thread(target=instance.serve_forever) for instance in (arr, server)]
+        with ThreadingHTTPServer(("127.0.0.1", 0), HolyArrs) as holyarrs, ThreadingHTTPServer(("127.0.0.1", 0), proxy["Handler"]) as server:
+            proxy["Handler"].forward.__globals__["HOLYARRS"] = ("127.0.0.1", holyarrs.server_port)
+            workers = [threading.Thread(target=instance.serve_forever) for instance in (holyarrs, server)]
             for worker in workers:
                 worker.start()
             base = f"http://127.0.0.1:{server.server_port}"
             try:
-                with patch.dict(os.environ, RADARR_API_KEY="test-value"):
-                    for path, body in (("/radarr/api/v3/parse?title=scratch", None), ("/radarr/api/v3/command", b'{"name":"RefreshMovie","movieIds":[1]}')):
+                with patch.dict(os.environ, HOLYARRS_API_KEY="test-value"):
+                    for path, body, expected in (
+                            ("/radarr/api/v3/movie/lookup?term=imdb:tt1234567", None, []),
+                            ("/radarr/api/v3/parse?title=A.2026.1080p.mkv", None, {"movie": {"id": 17}}),
+                            ("/sonarr/api/v3/parse?title=A.2026.1080p.mkv", None, {"series": {}}),
+                            ("/radarr/api/v3/command", b'{"name":"RefreshMovie","movieIds":[17]}', {"id": 9}),
+                            ("/radarr/api/v3/command/9", None, {"status": "completed"})):
                         with urlopen(Request(base + path, data=body, headers={"X-Api-Key": "ignored"}), timeout=2) as response:
-                            self.assertEqual(json.load(response), {"id": 17} if body else {"movie": {"id": 17}})
-                    for path, body in (("/radarr/api/v3/config/host", None), ("/radarr/api/v3/command", b'{"name":"DeleteMovie","movieIds":[1]}')):
+                            self.assertEqual(json.load(response), expected, path)
+                    for path, body in (("/radarr/api/v3/config/host", None), ("/radarr/api/v3/parse", None),
+                                       ("/radarr/api/v3/command", b'{"name":"DeleteMovie","movieIds":[1]}'),
+                                       ("/lidarr/api/v1/parse?title=A", None)):
                         with self.assertRaises(HTTPError):
                             urlopen(Request(base + path, data=body), timeout=2)
-                self.assertEqual(calls, [("GET", "/api/v3/parse?title=scratch", "test-value"), ("POST", "/api/v3/command", "test-value")])
+                name_check = ("POST", "/api/v1/releases/name-check", "test-value", {"name": "A.2026.1080p.mkv"})
+                self.assertEqual(calls, [name_check, name_check,
+                                         ("POST", "/api/v1/titles/17/rescan", "test-value", None),
+                                         ("GET", "/api/v1/jobs/9", "test-value", None)])
             finally:
-                for instance in (arr, server):
+                for instance in (holyarrs, server):
                     instance.shutdown()
                 for worker in workers:
                     worker.join()

@@ -66,15 +66,9 @@ spec:
     - to:
         - podSelector:
             matchLabels:
-              app: radarr
+              app: holyarrs
       ports:
-        - {protocol: TCP, port: 7878}
-    - to:
-        - podSelector:
-            matchLabels:
-              app: sonarr
-      ports:
-        - {protocol: TCP, port: 8989}
+        - {protocol: TCP, port: 6262}
     - to:
         - podSelector:
             matchLabels:
