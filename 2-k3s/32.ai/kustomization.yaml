@@ -10,8 +10,8 @@ resources:
 generators:
   - ksops-generator.yaml
 images:
-  - name: ghcr.io/spyrospsarras/llama-prism
-    newTag: prism-b12303-ba8becb@sha256:306a3d65a81707f6b4b4ca6690145a5cbe74dea2a6b12d9dcf2fc74d9561872a
+  - name: ghcr.io/niko1221/strata
+    newTag: 0.2.29-cuda13@sha256:a6a07436053436eda13ee8b6905b149ba6e466eb68a8a3180ee4f3238198cb8e
   - name: ghcr.io/open-webui/open-webui
     newTag: v0.14.0-ollama@sha256:b502f37f6c09750f700d3c7974f73ebace7dc3b3c4d2a40cc5fbcc6d790c72eb
   - name: ghcr.io/valkey-io/valkey

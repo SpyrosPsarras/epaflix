@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import json
 import pathlib
 import unittest
 
@@ -33,7 +34,7 @@ class GpuAppsTests(unittest.TestCase):
     def test_local_data_is_prebound_and_retained(self):
         for path, namespace, claims in [
             ("2-k3s/08.servarr/jellyfin/storage.yaml", "servarr", {"jellyfin-config": "/srv/jellyfin/config"}),
-            ("2-k3s/32.ai/storage.yaml", "ai", {"llama-server-data": "/srv/llama-server", "open-webui-data": "/srv/open-webui"}),
+            ("2-k3s/32.ai/storage.yaml", "ai", {"llama-server-data": "/srv/llama-server", "llama-models-data": "/srv/llama-models", "open-webui-data": "/srv/open-webui"}),
         ]:
             for name, local_path in claims.items():
                 pv = resource(path, "PersistentVolume", name + "-pv")["spec"]
@@ -87,8 +88,15 @@ class GpuAppsTests(unittest.TestCase):
     def test_llama_server_model_and_consumers(self):
         path = "2-k3s/32.ai/llama-server.yaml"
         container = resource(path, "Deployment", "llama-server")["spec"]["template"]["spec"]["containers"][0]
-        self.assertEqual(container["args"][container["args"].index("--alias") + 1], "qwen3.8-bonsai:27b")
-        self.assertEqual(container["args"][container["args"].index("--parallel") + 1], "1")
+        env = {entry["name"]: entry.get("value") for entry in container["env"]}
+        self.assertEqual((env["FAMILY"], env["MODEL"], env["MODEL_PATH"]), ("qwen4-35b-a3b", "GSQ-RCO-IQ3_S", "/models"))
+        self.assertEqual(env["API_KEY"], "none")
+        self.assertIn("idle-unload=300", env["STRATA_SET"].split())
+        defaults = json.loads(resource(path, "ConfigMap", "llama-server-run-defaults")["data"]["run-defaults.json"])
+        self.assertEqual(defaults["aliases"], ["qwen3.8-bonsai:27b"])
+        mounts = {mount["mountPath"]: mount for mount in container["volumeMounts"]}
+        self.assertEqual(mounts["/data/config/strata/run-defaults.json"]["subPath"], "run-defaults.json")
+        self.assertTrue(mounts["/models"]["readOnly"])
         self.assertEqual(resource(path, "Service", "llama-server")["spec"]["ports"][0]["port"], 8080)
         gpt = resource("2-k3s/33.paperless/paperless-gpt.yaml", "Deployment", "paperless-gpt")["spec"]["template"]["spec"]["containers"][0]
         env = {entry["name"]: entry.get("value") for entry in gpt["env"]}
@@ -101,14 +109,17 @@ class GpuAppsTests(unittest.TestCase):
         self.assertEqual(len(routes), 1)
         self.assertEqual(routes[0]["spec"]["entryPoints"], ["internal"])
 
-    def test_memory_limits_leave_node_headroom(self):
+    def test_memory_requests_fit_the_node(self):
+        def mib(memory):
+            return int(memory[:-2]) * (1024 if memory.endswith("Gi") else 1)
+
+        llama = resource("2-k3s/32.ai/llama-server.yaml", "Deployment", "llama-server")["spec"]["template"]["spec"]["containers"][0]["resources"]
+        self.assertEqual(llama["requests"]["memory"], llama["limits"]["memory"])
         total_mib = 0
         for path, name in [("2-k3s/08.servarr/jellyfin/jellyfin.yaml", "jellyfin"), ("2-k3s/32.ai/llama-server.yaml", "llama-server"), ("2-k3s/32.ai/open-webui.yaml", "open-webui")]:
-            containers = resource(path, "Deployment", name)["spec"]["template"]["spec"]["containers"]
-            for container in containers:
-                memory = container["resources"]["limits"]["memory"]
-                total_mib += int(memory[:-2]) * (1024 if memory.endswith("Gi") else 1)
-        self.assertLessEqual(total_mib, 17 * 1024)
+            for container in resource(path, "Deployment", name)["spec"]["template"]["spec"]["containers"]:
+                total_mib += mib(container["resources"]["requests"]["memory"])
+        self.assertLessEqual(total_mib, 22 * 1024)
 
     def test_secret_envelopes_and_app_wiring(self):
         for name in ["open-webui-env", "open-webui-redis-env"]:

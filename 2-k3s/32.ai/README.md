@@ -10,26 +10,42 @@ Jellyfin's `/config` and Open WebUI's data were copied from TrueNAS once on 2026
 | --- | --- | --- |
 | Jellyfin | `/srv/jellyfin/config` | `/config` |
 | Open WebUI | `/srv/open-webui` | `/app/backend/data` |
-| llama-server | `/srv/llama-server` | `/models` (read-only) |
+| llama-server | `/srv/llama-models` (see below) | `/models`, `/data` |
 
 ## Local model
 
-llama-server serves one model, Qwen 3.8 27B as PrismML's Ternary Bonsai 2.5 `PTQ1_0-mtp` file, under the name `qwen3.8-bonsai:27b`. The image `ghcr.io/spyrospsarras/llama-prism` (`images/llama-prism`) is PrismML's llama.cpp fork. Stock llama.cpp and Ollama cannot load `PTQ1_0`; on Ollama the 2-bit `Q2_0` file ran 21% on the CPU at about 5 tokens per second.
+llama-server runs [Strata](https://github.com/Niko1221/Strata) (`ghcr.io/niko1221/strata`, the `cuda13` image) with ISTA-DASLab's `Qwen4-35B-A3B-GSQ-RCO-IQ3_S` GGUF and the Q8_0 n-gram table that Strata pins for that build. Strata keeps the most-used experts on the 8 GiB card, the other experts in pinned RAM where the CPU computes them, and reads the n-gram table from disk. It answers to `qwen3.8-bonsai:27b` (`aliases` in the `llama-server-run-defaults` ConfigMap), so clients kept their model name. `API_KEY=none` serves without a key on purpose, as llama-server did before.
 
-Settings in `llama-server.yaml` aim for the most context, following the video's 8 GiB setup (Bonsai `PTQ1_0`, one request slot), and come from tests on this card with release `prism-b12232`: a 94208-token context with a `q4_0` cache and no MTP drafting. It used 7763 MiB of the 8192 MiB while another process held 115 MiB; 98304 tokens ran out of memory. An 89,990-token prompt with one fact in the middle was answered correctly; reading it took 311 seconds (289 tokens per second) and generation at that length ran at 18.5 tokens per second. Short prompts generate at about 51 tokens per second. The trade-offs, measured with 115 MiB held elsewhere: the largest tested fit with MTP drafting (55 to 95 tokens per second) and a `q4_0` cache was 40960 tokens, with MTP and `q5_1` 28672, and with `q5_1` and no MTP 57344. Against a 16-bit cache, `q4_0` changed the top token on 2.1% of positions (mean KL divergence 0.00285), `q5_1` on 1.0% (0.00078) and `q8_0` on 0.9% (0.00022). PrismML's K-cache bias for `q4_0` requires turning off llama.cpp's K rotation and drifted more than plain `q4_0` (0.00401). The 0.59 GiB vision file does not fit.
+Settings come from a scratch test on 2026-12-10 (Strata 0.2.29, engine 0.1.77) with this exact pod spec: 51 to 64 tokens per second on short answers, 1,373 tokens per second reading a 91K-token prompt with one fact in the middle (answered correctly), and 52 tokens per second generating at that length. About 2,100 of the 10,240 experts fit on the card. The pod pins about 16 GiB that the node cannot reclaim, so its 18 GiB request equals its limit. When Jellyfin and Immich ML peak together the node can run out of memory and evict one of them; the owner accepted that risk.
 
-After 5 idle minutes (`--sleep-idle-seconds 300`) llama-server unloads the model and GPU use drops from about 7.5 GiB to about 120 MiB, so Immich ML and Jellyfin get the shared GPU memory back. Health probes do not wake it. In two tests the first answer after a wake took 3.7 and 10.6 seconds. If another app holds the GPU memory when a request arrives, the wake crashes llama-server: that request fails, Kubernetes restarts the container until the memory is free, and in a test it served again 41 seconds after. Immich ML unloads its models after 5 idle minutes. The model thinks before it answers unless a request turns thinking off.
+After 5 idle minutes (`idle-unload=300`) Strata unloads the model and frees the GPU for Immich ML and Jellyfin. The first answer after that takes about 1 minute (55 to 86 seconds in tests), because the experts are read and pinned again. Health probes do not wake it. `vram-reserve-mib=1024` leaves 1 GiB of the card to the other apps while the model is loaded. A restart is Ready in about 2 minutes. The first start after a new Strata release or new model files takes longer, because Strata hashes both files and prepares its engine files in `/data`; the startup probe allows 15 minutes.
 
-Updates run unattended, by owner decision. Renovate follows PrismML's `PrismML-Eng/llama.cpp` releases into `images/llama-prism/Dockerfile` once a release is 3 days old. `images/llama-prism/sync-checksum.sh` copies the release asset's SHA-256 from GitHub's release API, and the PR auto-merges when `build-llama-prism` passes. From main, CI pushes the image tagged with the release. On the next run Renovate moves `newTag` and its digest in `kustomization.yaml` and auto-merges, and Argo restarts llama-server. Renovate opens these branches between 02:00 and 06:00 Athens time, can update them outside that window, and merges each one on a later hourly run once its checks pass. A release typically lands 3 to 5 days after PrismML publishes it. GitHub runners have no GPU, so the first real test is the startup probe: it asks for 17 plus 25 and needs `42`. A release that fails it never becomes ready, and `LlamaServerDown` posts to Discord after 15 minutes. To roll back, revert the Renovate PR. Renovate does not follow the model file.
+Renovate proposes new `ghcr.io/niko1221/strata` tags with the same `-cuda13` suffix and waits for a review. GitHub runners have no GPU, so the first real test is the startup probe: it asks for 17 plus 25 and needs `42`. A release that fails it never becomes ready, and `LlamaServerDown` posts to Discord after 15 minutes. To roll back, revert the Renovate PR.
 
-The model file does not ship in Git. On an empty `/srv/llama-server`, download it on `k3s-worker-64` and check its SHA-256 against the Hugging Face file page:
+The model files do not ship in Git. They live on a separate 128 GB disk of VM 1064 on shypowder's `local-zfs` (`scsi1`, `backup=0`), mounted at `/srv/llama-models` on `k3s-worker-64`. Every file there can be downloaded again. On an empty disk, as the `ubuntu` user (UID 1000):
 
 ```sh
-sudo install -d -m 755 /srv/llama-server
-sudo curl -fL -o /srv/llama-server/Ternary-Bonsai-2.5-27B-PTQ1_0-mtp.gguf https://huggingface.co/prism-ml/Ternary-Bonsai-2.5-27B-GGUF/resolve/28a7093cc25bc151cc2b284c5570f12ce343fdcf/Ternary-Bonsai-2.5-27B-PTQ1_0-mtp.gguf
-echo 'e0fc5f3d47b9c926d52677d303b19df356a2376614b3e1cb9973865fc04ca431  /srv/llama-server/Ternary-Bonsai-2.5-27B-PTQ1_0-mtp.gguf' | sha256sum -c -
-sudo chmod 644 /srv/llama-server/Ternary-Bonsai-2.5-27B-PTQ1_0-mtp.gguf
+install -d /srv/llama-models/qwen4 /srv/llama-models/strata-data/config/strata /srv/llama-models/strata-marks
+cd /srv/llama-models/qwen4
+curl -fL -O https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/resolve/5ad37d0645bfce69cab202c1077fad1243e25bed/Qwen4-35B-A3B-GSQ-RCO-IQ3_S-00001-of-00002.gguf
+curl -fL -O https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/resolve/5ad37d0645bfce69cab202c1077fad1243e25bed/ngram/Qwen4-35B-A3B-ngram-Q8_0.gguf
+sha256sum -c <<'SUMS'
+4177fa7433d4f4d98a079d2520ae85316151ed883b2a2f2fd1ab05d18c2d73c6  Qwen4-35B-A3B-GSQ-RCO-IQ3_S-00001-of-00002.gguf
+537fac733dd303202d4d13e517fd27eb0726b4e6452a45ae6540fa5db067ba0e  Qwen4-35B-A3B-ngram-Q8_0.gguf
+SUMS
 ```
+
+| Path under `/srv/llama-models` | Container path | Holds |
+| --- | --- | --- |
+| `qwen4` | `/models` (read-only) | the two model files |
+| `strata-data` | `/data` | Strata's prepared engine files, presets and logs |
+| `strata-marks` | `/opt/strata/terminal/marks` | finish marks, so the model files are hashed once |
+
+k3s-agent on `k3s-worker-64` runs with `LimitMEMLOCK=infinity` (`/etc/systemd/system/k3s-agent.service.d/memlock.conf`), so Strata can pin its experts.
+
+### Rollback to Bonsai
+
+Revert the switch PR. The previous setup, PrismML's Ternary Bonsai 2.5 27B `PTQ1_0-mtp` file on the `llama-prism` image, still sits in `/srv/llama-server` on the HDD with its PV `llama-server-data`. It needed an 8 GiB memory limit and woke in 4 to 11 seconds.
 
 ## Placement
 
@@ -39,13 +55,13 @@ Jellyfin mounts `servarr-media` subdirectories for `/movies`, `/tvshows`, and `/
 
 Jellyfin and llama-server each request one NVIDIA time-sliced GPU allocation and require the `nvidia` RuntimeClass. Merge and deploy the separate GPU-node/device-plugin change first. It also makes Alloy and node-exporter tolerate the GPU taint and moves GPU monitoring off TrueNAS. Open WebUI requests no GPU and disables its image's embedded Ollama process.
 
-Memory limits total 16.5 GiB: Jellyfin 4 GiB, llama-server 8 GiB, Open WebUI 4 GiB, and Valkey 512 MiB. CPU limits are 4 for llama-server and 2 each for Open WebUI and Valkey.
+Memory limits total 26.5 GiB on a 24 GiB node: Jellyfin 4 GiB, llama-server 18 GiB (equal to its request), Open WebUI 4 GiB, and Valkey 512 MiB. CPU limits are 4 for llama-server and 2 each for Open WebUI and Valkey.
 
 ## Endpoints and cutover checks
 
 Jellyfin keeps `https://jellyfin.epaflix.com` and its existing Traefik middlewares. The canonical cluster endpoint is `http://jellyfin.servarr.svc.cluster.local:8096`. Argo prunes the old `jellyfin-truenas` Service and EndpointSlice.
 
-llama-server is cluster-only at `http://llama-server.ai.svc.cluster.local:8080/v1`, an OpenAI-compatible API without a key. Paperless-gpt calls it directly. CLIProxy's `ollama` provider, set in its management panel, points at it and offers the model as `ollama-qwen3.8-bonsai-27b` and as the low-priority `or-minimax-m3:free` failover. No unauthenticated LAN endpoint is added.
+llama-server is cluster-only at `http://llama-server.ai.svc.cluster.local:8080/v1`, an OpenAI-compatible API without a key that also answers to the old name `qwen3.8-bonsai:27b`. Paperless-gpt calls it directly. CLIProxy's `ollama` provider, set in its management panel, points at it and offers the model as `ollama-qwen3.8-bonsai-27b` and as the low-priority `or-minimax-m3:free` failover. No unauthenticated LAN endpoint is added.
 
 Open WebUI uses Traefik's LAN-only `internal` entry point at `https://open-webui.epaflix.com`, with its own login. Pi-hole resolves the hostname to `192.168.10.102`. It replaces the old TrueNAS `:31028` endpoint. Its env files are stored as two SOPS-encrypted Secrets and loaded through ksops. Deployment env entries select llama-server and loopback Valkey without changing the encrypted source values. Valkey authentication uses the password from its Secret.
 

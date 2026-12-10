@@ -1,3 +1,15 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: llama-server-run-defaults
+  namespace: ai
+  labels:
+    app: llama-server
+data:
+  # Clients ask for the old Bonsai name, so Strata answers to it as well.
+  run-defaults.json: |
+    {"aliases": ["qwen3.8-bonsai:27b"]}
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -26,49 +38,14 @@ spec:
           effect: NoSchedule
       enableServiceLinks: false
       automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 120
       securityContext:
         runAsUser: 1000
         runAsGroup: 1000
         runAsNonRoot: true
       containers:
         - name: llama-server
-          image: ghcr.io/spyrospsarras/llama-prism
-          # One slot and a q4_0 cache fit 94208 tokens in the 8 GiB card (7763 MiB with 115 MiB held elsewhere); 98304 did not.
-          args:
-            - "--model"
-            - "/models/Ternary-Bonsai-2.5-27B-PTQ1_0-mtp.gguf"
-            - "--alias"
-            - "qwen3.8-bonsai:27b"
-            - "--host"
-            - "0.0.0.0"
-            - "--port"
-            - "8080"
-            - "--n-gpu-layers"
-            - "999"
-            - "--flash-attn"
-            - "on"
-            - "--parallel"
-            - "1"
-            # The prompt cache in system RAM defaults to 8192 MiB, the whole memory limit.
-            - "--cache-ram"
-            - "2048"
-            # Unload the model after 5 idle minutes so Immich ML and Jellyfin can use the shared GPU memory.
-            - "--sleep-idle-seconds"
-            - "300"
-            - "--ctx-size"
-            - "94208"
-            - "--cache-type-k"
-            - "q4_0"
-            - "--cache-type-v"
-            - "q4_0"
-            - "--temp"
-            - "1.0"
-            - "--top-p"
-            - "0.95"
-            - "--top-k"
-            - "20"
-            - "--min-p"
-            - "0"
+          image: ghcr.io/niko1221/strata
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
@@ -77,31 +54,44 @@ spec:
             - {name: NVIDIA_DRIVER_CAPABILITIES, value: all}
             - {name: NVIDIA_VISIBLE_DEVICES, value: all}
             - {name: TZ, value: Etc/UTC}
+            - {name: FAMILY, value: qwen4-35b-a3b}
+            - {name: MODEL, value: GSQ-RCO-IQ3_S}
+            - {name: MODEL_PATH, value: /models}
+            - {name: CONTEXT, value: "94208"}
+            - {name: VISION, value: "off"}
+            - {name: PRESET, value: llama-server}
+            # Unload after 5 idle minutes so Immich ML and Jellyfin get the GPU back; keep 1 GiB of VRAM free for them.
+            - {name: STRATA_SET, value: "idle-unload=300 vram-reserve-mib=1024"}
+            # "none" serves without a key on purpose (serve/server.py explicit_no_key): the API stays cluster-only, as before.
+            - {name: API_KEY, value: none}
           ports:
             - name: http
               containerPort: 8080
           resources:
             requests:
-              cpu: 500m
-              memory: 1Gi
+              cpu: "2"
+              memory: 18Gi
               nvidia.com/gpu: 1
             limits:
               cpu: "4"
-              memory: 8Gi
+              memory: 18Gi
               nvidia.com/gpu: 1
-          # Renovate deploys new releases unattended; one that loads but answers wrong never becomes ready.
+          # The first start hashes both model files and prepares the engine's files; later starts load in about 2 minutes.
+          # The image has no curl, so the probe uses the Python that ships with Strata.
           startupProbe:
             exec:
               command:
-                - sh
+                - /opt/strata/terminal/python/bin/python3
                 - -c
                 - >-
-                  curl -sf -m 50 http://127.0.0.1:8080/v1/chat/completions -H 'Content-Type: application/json'
-                  -d '{"messages":[{"role":"user","content":"What is 17 plus 25? Reply with the number only."}],"chat_template_kwargs":{"enable_thinking":false},"max_tokens":8,"temperature":0}'
-                  | grep -q '"content":"42"'
+                  import json, urllib.request as u;
+                  body = {"messages": [{"role": "user", "content": "What is 17 plus 25? Reply with the number only."}], "chat_template_kwargs": {"enable_thinking": False}, "max_tokens": 8, "temperature": 0};
+                  req = u.Request("http://127.0.0.1:8080/v1/chat/completions", data=json.dumps(body).encode(), headers={"Content-Type": "application/json"});
+                  answer = json.load(u.urlopen(req, timeout=50))["choices"][0]["message"]["content"];
+                  raise SystemExit(answer.strip() != "42")
             periodSeconds: 10
             timeoutSeconds: 60
-            failureThreshold: 30
+            failureThreshold: 90
           readinessProbe:
             httpGet:
               path: /health
@@ -118,11 +108,32 @@ spec:
           volumeMounts:
             - name: models
               mountPath: /models
+              subPath: qwen4
               readOnly: true
+            - name: models
+              mountPath: /data
+              subPath: strata-data
+            # Strata keeps the finish marks of files it may not write beside here, so the model files are hashed once, not on every start.
+            - name: models
+              mountPath: /opt/strata/terminal/marks
+              subPath: strata-marks
+            - name: run-defaults
+              mountPath: /data/config/strata/run-defaults.json
+              subPath: run-defaults.json
+              readOnly: true
+            - name: shm
+              mountPath: /dev/shm
       volumes:
         - name: models
           persistentVolumeClaim:
-            claimName: llama-server-data
+            claimName: llama-models-data
+        - name: run-defaults
+          configMap:
+            name: llama-server-run-defaults
+        - name: shm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 2Gi
 ---
 apiVersion: v1
 kind: Service
