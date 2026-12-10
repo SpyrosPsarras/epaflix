@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Hourly on TrueNAS: Discord alert when a replica dataset or the Google Drive sync goes stale.
+# Hourly on TrueNAS: Discord alert when a replica dataset or a Google Drive cloud sync goes stale.
 # Spec: docs/superpowers/specs/2026-12-06-volume-backups-design.md
 set -euo pipefail
 
@@ -60,23 +60,39 @@ for ds in "${REPLICAS[@]}"; do
     fi
 done
 
-stored="${STATE_DIR}/drive-last-success"
-[ -f "${STATE_DIR}/first-run" ] || echo "${now}" >"${STATE_DIR}/first-run"
-if job="$(midclt call cloudsync.query '[["id","=",1]]' '{"select":["id","job"]}' 2>/dev/null)"; then
-    finished="$(jq -r '.[0].job // {} | select(.state == "SUCCESS" and .method == "cloudsync.sync"
-        and ((.arguments[1].dry_run // false) != true)) | .time_finished["$date"] // empty' <<<"${job}" 2>/dev/null || true)"
-    [ -n "${finished}" ] && echo $((finished / 1000)) >"${stored}"
-    if [ -s "${stored}" ]; then
-        since="$(cat "${stored}")"
-    else
-        since="$(cat "${STATE_DIR}/first-run")"
-    fi
-    if [ $((now - since)) -gt "${LIMIT}" ]; then
-        report drive bad "Google Drive sync" "The Drive sync (cloud sync task 1, mpara-tank-lan/minio) has no recorded success in 30 hours. Check the task in the TrueNAS UI (Data Protection > Cloud Sync)."
-    else
-        report drive ok "Google Drive sync" "The Drive sync succeeded in the last 30 hours."
-    fi
+# Cloud sync tasks to Google Drive: 1 minio buckets, 2 immich photos, 3 PBS offsite store.
+TASKS=(1 2 3)
+declare -A WHAT=([1]="mpara-tank-lan/minio" [2]="pithari/immich" [3]="mpara-tank-lan/pbs-offsite")
+FIRST_UPLOAD_LIMIT=$((96 * 3600))
+if all="$(midclt call cloudsync.query '[["id","in",[1,2,3]]]' '{"select":["id","job"]}' 2>/dev/null)"; then
+    for id in "${TASKS[@]}"; do
+        suffix=""
+        [ "${id}" = 1 ] || suffix="-${id}"
+        key="drive${suffix}" what="Google Drive sync${suffix:+ (task ${id})}"
+        stored="${STATE_DIR}/drive${suffix}-last-success" first="${STATE_DIR}/${suffix:+drive${suffix}-}first-run"
+        [ -f "${first}" ] || echo "${now}" >"${first}"
+        job="$(jq -c --argjson id "${id}" '[.[] | select(.id == $id)]' <<<"${all}" 2>/dev/null || echo '[]')"
+        if [ "$(jq length <<<"${job}")" = 0 ]; then
+            report "${key}" bad "${what}" "Cloud sync task ${id} (${WHAT[${id}]}) does not exist. Check Data Protection > Cloud Sync in the TrueNAS UI."
+            continue
+        fi
+        finished="$(jq -r '.[0].job // {} | select(.state == "SUCCESS" and .method == "cloudsync.sync"
+            and ((.arguments[1].dry_run // false) != true)) | .time_finished["$date"] // empty' <<<"${job}" 2>/dev/null || true)"
+        [ -n "${finished}" ] && echo $((finished / 1000)) >"${stored}"
+        limit="${LIMIT}"
+        if [ -s "${stored}" ]; then
+            since="$(cat "${stored}")"
+        else
+            since="$(cat "${first}")"
+            [ "$(jq -r '.[0].job.state // empty' <<<"${job}")" = RUNNING ] && limit="${FIRST_UPLOAD_LIMIT}"
+        fi
+        if [ $((now - since)) -gt "${limit}" ]; then
+            report "${key}" bad "${what}" "The Drive sync (cloud sync task ${id}, ${WHAT[${id}]}) has no recorded success in $((limit / 3600)) hours. Check the task in the TrueNAS UI (Data Protection > Cloud Sync)."
+        else
+            report "${key}" ok "${what}" "The Drive sync of ${WHAT[${id}]} succeeded in the last $((limit / 3600)) hours."
+        fi
+    done
 else
-    report drive bad "Google Drive sync" "midclt cloudsync.query failed, so the Drive sync could not be checked."
+    report drive bad "Google Drive sync" "midclt cloudsync.query failed, so the Drive syncs could not be checked."
 fi
 exit "${failing}"

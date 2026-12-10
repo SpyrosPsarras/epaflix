@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # pbs-datastore-hook.sh - Proxmox hookscript for the PBS container (LXC 1031) on patroklos.
 #
-# The datastore VMs-NFS lives on TrueNAS (VM 1200, same host) as the NFS export
-# mpara-tank-lan/pbs, mounted on the host at /mnt/pbs-datastore (noauto fstab entry)
-# and bind-mounted into the CT as /mnt/VMs. At boot TrueNAS is still starting, so
-# pre-start waits for the export instead of starting PBS on the empty local directory
-# (that directory is chattr +i, so nothing can write to rpool by mistake).
+# The datastores live on TrueNAS (VM 1200, same host) as NFS exports, each mounted on
+# the host by a noauto fstab entry and bind-mounted into the CT:
+#   VMs-NFS  mpara-tank-lan/pbs          /mnt/pbs-datastore  CT /mnt/VMs          (mp0)
+#   offsite  mpara-tank-lan/pbs-offsite  /mnt/pbs-offsite    CT /mnt/offsite/store (mp1)
+# At boot TrueNAS is still starting, so pre-start waits for every export instead of
+# starting PBS on an empty local directory (those directories are chattr +i, so nothing
+# can write to rpool by mistake).
 # post-stop unmounts while TrueNAS is still up (it starts first and stops last), so
 # the host does not keep a hard NFS mount that would hang its shutdown.
 #
@@ -25,8 +27,11 @@ if [ "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)" ]; then
     exec nsenter --mount=/proc/1/ns/mnt -- "$BASH" "$0" "$@"
 fi
 
-MNT="${PBS_DATASTORE_MNT:-/mnt/pbs-datastore}"
-SRC="${PBS_DATASTORE_SRC:-192.168.10.200:/mnt/mpara-tank-lan/pbs}"
+# "host mount point|NFS source|entry that must exist inside it"
+MOUNTS=(
+    "${PBS_DATASTORE_MNT:-/mnt/pbs-datastore}|${PBS_DATASTORE_SRC:-192.168.10.200:/mnt/mpara-tank-lan/pbs}|.chunks"
+    "${PBS_OFFSITE_MNT:-/mnt/pbs-offsite}|${PBS_OFFSITE_SRC:-192.168.10.200:/mnt/mpara-tank-lan/pbs-offsite}|.chunks"
+)
 WAIT="${PBS_DATASTORE_WAIT:-600}"
 vmid="$1" phase="$2"
 
@@ -45,28 +50,43 @@ unmount() {
     ! is_mounted
 }
 
+# ready MNT SRC MARK: MNT is the TrueNAS export SRC and MARK exists inside it.
+ready() {
+    MNT="$1"
+    is_mounted || timeout -k 5 60 mount "$MNT" 2>/dev/null
+    is_mounted || return 1
+    # Only the TrueNAS export counts: a local mount with .chunks would put backups on rpool.
+    [ "$(mount_source)" = "$2" ] && timeout -k 5 10 test -e "$MNT/$3" && return 0
+    # Mounted but not the datastore: do not leave it mounted for a CT that will not start.
+    unmount
+    return 1
+}
+
 case "$phase" in
 pre-start)
     deadline=$((SECONDS + WAIT))
-    while :; do
-        is_mounted || timeout -k 5 60 mount "$MNT" 2>/dev/null
-        if is_mounted; then
-            # Only the TrueNAS export counts: a local mount with .chunks would put backups on rpool.
-            [ "$(mount_source)" = "$SRC" ] && timeout -k 5 10 test -d "$MNT/.chunks" && exit 0
-            # Mounted but not the datastore: do not leave it mounted for a CT that will not start.
-            unmount
-        fi
-        ((SECONDS < deadline)) || break
-        sleep 10
+    for entry in "${MOUNTS[@]}"; do
+        IFS='|' read -r mnt src mark <<<"$entry"
+        until ready "$mnt" "$src" "$mark"; do
+            if ((SECONDS >= deadline)); then
+                echo "CT $vmid: $mnt is not mounted from $src or has no $mark after ${WAIT}s, not starting PBS" >&2
+                exit 1
+            fi
+            sleep 10
+        done
     done
-    echo "CT $vmid: $MNT is not mounted or has no .chunks after ${WAIT}s, not starting PBS" >&2
-    exit 1
+    exit 0
     ;;
 post-stop)
-    if is_mounted && ! unmount; then
-        echo "CT $vmid: $MNT is still mounted after umount, umount -f and umount -l" >&2
-        exit 1
-    fi
+    failed=0
+    for entry in "${MOUNTS[@]}"; do
+        IFS='|' read -r MNT _ _ <<<"$entry"
+        if is_mounted && ! unmount; then
+            echo "CT $vmid: $MNT is still mounted after umount, umount -f and umount -l" >&2
+            failed=1
+        fi
+    done
+    exit "$failed"
     ;;
 esac
 exit 0
