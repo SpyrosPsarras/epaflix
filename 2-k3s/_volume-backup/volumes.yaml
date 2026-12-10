@@ -39,7 +39,7 @@ volumes:
       - {cron: "37 5 * * *", timeZone: Etc/UTC, name: qbt-temp-residue-check}
   - {namespace: app-authentik, pvc: authentik-media-pvc-pithari, mode: live, deploymentName: authentik-worker, selector: {app.kubernetes.io/name: authentik, app.kubernetes.io/component: worker}, start: "02:24"}
   - {namespace: forgejo, pvc: forgejo-data-pithari, mode: stop, deploymentName: forgejo, deployment: 38.forgejo/deployment.yaml, selector: {app: forgejo}, start: "02:28", callers: [{cron: "30 3 * * *", timeZone: Europe/Athens, name: homelab-sync}]}
-  - {namespace: servarr, pvc: navidrome-data-pithari, mode: stop, deploymentName: navidrome, deployment: 08.servarr/navidrome/navidrome.yaml, selector: {app: navidrome}, start: "02:32"}
+  - {namespace: servarr, pvc: navidrome-data-pithari, mode: stop, deploymentName: navidrome, deployment: 08.servarr/navidrome/navidrome.yaml, selector: {app: navidrome}, start: "03:20"}
   - {namespace: home-assistant, pvc: esphome-config-pithari, mode: live, deploymentName: esphome, deployment: 36.home-assistant/esphome.yaml, selector: {app: esphome}, start: "02:36"}
   - {namespace: homelable, pvc: homelable-data-pithari, mode: stop, deploymentName: homelable, deployment: 40.homelable/deployment.yaml, selector: {app: homelable}, start: "02:40", callers: [{cron: "30 3 * * *", timeZone: Europe/Athens, name: homelab-sync}]}
   - {namespace: servarr, pvc: slskd-config-pithari, mode: stop, deploymentName: slskd, deployment: 08.servarr/slskd/slskd.yaml, selector: {app: slskd}, start: "02:44"}
@@ -56,9 +56,12 @@ volumes:
     deploymentName: holyarrs
     deployment: 08.servarr/holyarrs/holyarrs.yaml
     selector: {app: holyarrs}
-    start: "03:20"
+    start: "02:32"
     # 3.3 GB in 66k files; the first run on 2026-12-08 used up the default 600 s budget.
     downtimeBudgetSeconds: 1500
+    callers:
+      - {cron: "23 */3 * * *", timeZone: Etc/UTC, name: gntm-star-download}
+      - {cron: "38 */3 * * *", timeZone: Etc/UTC, name: camping-megatv-download}
   - {namespace: servarr, pvc: bazarr-config-pithari, mode: live, deploymentName: bazarr, deployment: 08.servarr/bazarr/bazarr.yaml, selector: {app: bazarr}, start: "03:24"}
   - {namespace: servarr, pvc: radarr-config-pithari, mode: live, deploymentName: radarr, deployment: 08.servarr/radarr/radarr.yaml, selector: {app: radarr}, start: "03:27"}
   - {namespace: servarr, pvc: jellyseerr-config-pithari, mode: live, deploymentName: seerr, deployment: 08.servarr/seerr/seerr.yaml, selector: {app: seerr}, start: "03:30"}
