@@ -177,7 +177,7 @@ images:
   - name: ghcr.io/zelak312/bazarr_autotranslate
     newTag: v1.0.0@sha256:5388463f8e45320c00a472763a8e0fb4584a255d6d31b98f9063b9eb5cada5cf
   - name: ghcr.io/linuxserver/bazarr
-    newTag: 1.6.2@sha256:77e30b8d0b2c2c5e23b011bb14b37ca590f17627bf2f0b4852323a3e6acd3ec6
+    newTag: 1.6.2@sha256:0cefde35456b7091f6431186d125f70b979584f1761b88e06656384a8e53fada
   # TEMP OVERRIDE (batch-contract, see images/lingarr/README.md): overlay source is upstream
   # release 1.5.0 (1d451c6) + images/lingarr/batch-contract.patch. Upstream's chat batch path
   # published untranslated subtitles as translated (522 positions kept in English in 3h,
