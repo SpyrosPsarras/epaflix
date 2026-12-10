@@ -159,7 +159,7 @@ spec:
             component: prometheus
           annotations:
             summary: "Prometheus storage usage high"
-            description: "Prometheus PVC {{ $labels.persistentvolumeclaim }} is {{ $value | humanizePercentage }} full (threshold 85%). The 16GB (base-2 = 16 GiB) retentionSize pins a binding store at ~69% (up to ~76% with a ~3 GiB WAL spike). Above 85% is real disk pressure on this PVC, which lives on its worker's root disk - outgrowing it broke kubelet image GC (#463)."
+            description: "Prometheus PVC {{ $labels.persistentvolumeclaim }} is {{ $value | humanizePercentage }} full (threshold 85%). The claim is a local-path volume, so the kubelet reports its worker's whole root disk here, not the 25Gi claim: this is root-disk pressure on k3s-worker-61 or -63, from Prometheus (its retention target is 19 GiB; compaction and the WAL can briefly exceed it), container images or other local volumes. Outgrowing the root disk broke kubelet image GC (#463)."
 
         - alert: PrometheusRetentionBelowConfigured
           expr: |
@@ -175,16 +175,15 @@ spec:
               below the 13d floor for the 15d configured in
               2-k3s/10.observability/prometheus-values.yaml. The
               retentionSize binds before the time bound once ingestion passes
-              ~1.07 GiB/day (16/15), which is the #913 failure mode:
-              documented retention and real retention drift apart with
-              nothing reporting it. The 13d floor starts failing above
-              ~1.23 GiB/day (16/13); between the two the window shrinks
-              silently within the floor. The size unit is base-2: "16GB" =
-              16 GiB, and the old "20GB" was 20 GiB, not the 18.63 GiB
-              assumed until 2026-09. A binding cap reads ~69% disk (16 GiB +
-              ~1.3 GiB WAL of 25Gi; a ~3 GiB WAL spike still reads ~76%), so
-              PrometheusStorageNearFull no longer tracks cap binding - this
-              alert is the drift detector. Check prometheus_tsdb_head_series
+              ~1.23 GiB/day (18.5 GiB of blocks after ~0.5 GiB WAL and head
+              chunks, over 15d), which is the #913 failure mode: documented
+              retention and real retention drift apart with nothing
+              reporting it. The 13d floor starts failing above ~1.42 GiB/day
+              (18.5/13); between the two the window shrinks silently within
+              the floor. The size unit is base-2: "19GB" = 19 GiB.
+              PrometheusStorageNearFull reads the worker's whole root disk
+              for these local-path claims, so it cannot see cap binding -
+              this alert is the drift detector. Check prometheus_tsdb_head_series
               against the ~260k post-#1056 baseline; the pre-dedup state was
               ~578k series and ~2.3 GiB/day. A fresh replica (a new or
               wiped PVC) starts with no history, so it fires from day 7
