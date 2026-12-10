@@ -2171,6 +2171,26 @@ def test_position_stalls_and_unknowns():
     assert gone["advice"] == "check" and gone["data_status"] == "unavailable" and "another ticker" in gone["reason"]
 
 
+def test_tight_long_position_flags_the_first_shock_day():
+    rows = uptrend(280, 100, 0.5) + [(239.0, 240.5, 238.5, 240.0, 1_000_000)] * 3 + [(239.0, 239.5, 228.0, 231.0, 3_000_000)]
+    rows += [(231.0, 233.0, 230.0, 232.0, 1_000_000)] * 2
+    bars, series = bars_and_series(rows)
+    buy = dict(buy_date=bars.dates[281].isoformat(), buy_price=240.0, stop=220.0, target=260.0)
+    plain = ss.settings_with_defaults({"momentum_hold_adx": 0})
+    shock_day = bars.dates[283].isoformat()
+    tight = ss.position_status(position(**buy, note="QQQ Tight Long"), bars, series, plain)
+    assert tight["advice"] == "hold" and tight["tight_long"] and tight["shock_day"] == shock_day
+    assert tight["flags"][0].startswith(f"shock day {shock_day} (close -3.7%, ATR up, a new low since the buy)")
+    assert tight["flags"][0].endswith("Consider selling at the next open") and "shock day" in ss._position_note(tight)
+    swing = ss.position_status(position(**buy), bars, series, plain)
+    assert not swing["tight_long"] and swing["shock_day"] is None and not any("shock day" in f for f in swing["flags"])
+    signal = {"strategy": "pullback", "signal_date": bars.dates[280].isoformat(), "stop": 220.0, "target": 260.0,
+              "holding_days": 10, "original": '{"tight_long": true}'}
+    assert ss.is_tight_long(position(), signal) and not ss.is_tight_long(position(), {**signal, "original": "{}"})
+    calm = ss.position_status(position(**{**buy, "buy_date": bars.dates[284].isoformat()}, note="tight long"), bars, series, plain)
+    assert calm["tight_long"] and calm["shock_day"] is None
+
+
 def test_positions_sql_is_shared_by_both_scripts():
     assert ss.POSITIONS_SQL == positions.POSITIONS_SQL and ss.LOAD_POSITIONS_SQL.startswith(positions.POSITIONS_SQL)
 
