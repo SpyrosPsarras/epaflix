@@ -30,13 +30,9 @@ volumes:
     downtimeBudgetSeconds: 300
     startupSeconds: 280
     callers:
-      - {cron: "4-59/15 * * * *", timeZone: Etc/UTC, name: seadexarr-import}
-      - {cron: "23 */6 * * *", timeZone: Etc/UTC, name: seadexarr}
-      - {cron: "18,48 * * * *", timeZone: Etc/UTC, name: sonarr-alias-search}
       - {cron: "10,50 * * * *", timeZone: Etc/UTC, name: torrent-hnr-check}
       - {cron: "10 * * * *", timeZone: Etc/UTC, name: torrent-tracker-check}
       - {cron: "55 * * * *", timeZone: Etc/UTC, name: qbt-stuck-torrent-check}
-      - {cron: "40 * * * *", timeZone: Etc/UTC, name: cleanuparr-policy}
       - {cron: "37 5 * * *", timeZone: Etc/UTC, name: qbt-temp-residue-check}
   - {namespace: app-authentik, pvc: authentik-media-pvc-pithari, mode: live, deploymentName: authentik-worker, selector: {app.kubernetes.io/name: authentik, app.kubernetes.io/component: worker}, start: "02:24"}
   - {namespace: forgejo, pvc: forgejo-data-pithari, mode: stop, deploymentName: forgejo, deployment: 38.forgejo/deployment.yaml, selector: {app: forgejo}, start: "02:28", callers: [{cron: "30 3 * * *", timeZone: Europe/Athens, name: homelab-sync}]}
@@ -64,29 +60,12 @@ volumes:
     callers:
       - {cron: "23 */3 * * *", timeZone: Etc/UTC, name: gntm-star-download}
       - {cron: "38 */3 * * *", timeZone: Etc/UTC, name: camping-megatv-download}
-  - {namespace: servarr, pvc: bazarr-config-pithari, mode: live, deploymentName: bazarr, deployment: 08.servarr/bazarr/bazarr.yaml, selector: {app: bazarr}, start: "03:24"}
-  - {namespace: servarr, pvc: radarr-config-pithari, mode: live, deploymentName: radarr, deployment: 08.servarr/radarr/radarr.yaml, selector: {app: radarr}, start: "03:27"}
-  - {namespace: servarr, pvc: jellyseerr-config-pithari, mode: live, deploymentName: seerr, deployment: 08.servarr/seerr/seerr.yaml, selector: {app: seerr}, start: "03:30"}
-  - {namespace: servarr, pvc: sonarr-config-pithari, mode: live, deploymentName: sonarr, deployment: 08.servarr/sonarr/sonarr.yaml, selector: {app: sonarr}, start: "03:34"}
-  - namespace: servarr
-    pvc: cleanuparr-config-pithari
-    mode: stop
-    deploymentName: cleanuparr
-    deployment: 08.servarr/cleanuparr/cleanuparr.yaml
-    selector: {app: cleanuparr}
-    start: "02:00"
-    callers:
-      - {cron: "25 * * * *", timeZone: Etc/UTC, name: cleanuparr-queuecleaner-health}
-      - {cron: "40 * * * *", timeZone: Etc/UTC, name: cleanuparr-policy}
-      - {cron: "40 * * * *", timeZone: Etc/UTC, name: blind-queue-check}
 
 exempt:
   - {namespace: immich, pvc: immich-ml-cache, reason: downloaded ML models}
   - {namespace: paperless, pvc: paperless-embed-model, reason: model downloaded by its init container}
   - {namespace: paperless, pvc: paperless-llm-index, reason: rebuilt with document_llmindex rebuild}
   - {namespace: renovate, pvc: renovate-cache, reason: Renovate job queue and cache}
-  - {namespace: servarr, pvc: jellysweep-cache-pithari, reason: cache}
-  - {namespace: servarr, pvc: bazarr-autotranslate-logs-pithari, reason: logs}
   - {namespace: holyarrs-trial, pvc: holyarrs-trial-config, reason: trial namespace with no manifests in git}
   - {namespace: holyarrs-trial, pvc: holyarrs-trial-restore, reason: trial namespace with no manifests in git}
   - {namespace: vaultwarden, pvc: vaultwarden-data-pithari, reason: covered by vaultwarden-backup}

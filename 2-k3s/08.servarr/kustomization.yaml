@@ -11,10 +11,6 @@ resources:
   - _shared/storage/media-pvcs.yaml
   - _shared/storage/media-storageclass.yaml
   - _shared/storage/utility-configs.yaml
-  - sonarr/sonarr.yaml
-  - sonarr/network-policy.yaml
-  - sonarr/pdb.yaml
-  - sonarr/ingressroute.yaml
   - lidarr/lidarr.yaml
   - lidarr/network-policy.yaml
   - lidarr/ingressroute.yaml
@@ -32,27 +28,10 @@ resources:
   - digarr/network-policy.yaml
   - digarr/ingressroute.yaml
   - digarr/pdb.yaml
-  - radarr/radarr.yaml
-  - radarr/network-policy.yaml
-  - radarr/pdb.yaml
-  - radarr/ingressroute.yaml
   - prowlarr/prowlarr.yaml
   - prowlarr/network-policy.yaml
   - prowlarr/pdb.yaml
   - prowlarr/ingressroute.yaml
-  - bazarr/bazarr.yaml
-  - bazarr/network-policy.yaml
-  - bazarr/pdb.yaml
-  - bazarr/ingressroute.yaml
-  - bazarr-autotranslate/bazarr-autotranslate.yaml
-  - rangarr/rangarr.yaml
-  - cleanuparr/cleanuparr.yaml
-  - cleanuparr/network-policy.yaml
-  - cleanuparr/pdb.yaml
-  - cleanuparr/ingressroute.yaml
-  - jellysweep/jellysweep.yaml
-  - jellysweep/network-policy.yaml
-  - jellysweep/ingressroute.yaml
   - streamystats/streamystats.yaml
   - streamystats/network-policy.yaml
   - byparr/byparr.yaml
@@ -68,16 +47,12 @@ resources:
   - jellyfin/ingressroute.yaml
   - holyarrs/holyarrs.yaml
   - holyarrs/network-policy.yaml
-  - seerr/seerr.yaml
-  - seerr/network-policy.yaml
-  - seerr/pdb.yaml
   - qbittorrent/qbittorrent.yaml
   - qbittorrent/network-policy.yaml
   - qbittorrent/pdb.yaml
   - qbittorrent/ingressroute.yaml
   - qbittorrent/priority-class.yaml
   - qbittorrent/bluetit-config.yaml
-  - unpackerr/unpackerr.yaml
   - vpn-picker
   - configarr/configarr.yaml
   - tdarr/tdarr.yaml
@@ -86,24 +61,15 @@ resources:
 generators:
   - _shared/secrets/ksops-generator.yaml
 configMapGenerator:
-  - name: cleanuparr-seeding-guard
-    files:
-      - enforce-private-seeding.py=cleanuparr/files/enforce-private-seeding.py
   # Fixed name: maintenance CronJobs in this namespace mount it too.
   - name: tracker-rules
     files:
-      - tracker-rules.json=cleanuparr/files/tracker-rules.json
+      - tracker-rules.json=qbittorrent/tracker-rules.json
     options:
       disableNameSuffixHash: true
-  - name: cleanuparr-malware-blocklist
-    files:
-      - malware-blocklist.txt=cleanuparr/files/malware-blocklist.txt
   - name: lingarr-jobqueue-guard
     files:
       - reconcile-ai-provider.sql=lingarr/files/reconcile-ai-provider.sql
-  - name: bazarr-autotranslate-main
-    files:
-      - main.py=bazarr-autotranslate/files/main.py
   - name: tdarr-plugin-checksums
     files:
       - tdarr/plugins.sha256
@@ -135,8 +101,6 @@ images:
     newTag: 3.15-alpine@sha256:bbd1ee7fbacaa4773bb3043ab007801c98685f4b0098083e75e85b5a155e49cb
   - name: ghcr.io/raydak-labs/configarr
     newTag: 1.41.1@sha256:7dcce2a8517f4f9424ce7e198cfd9e3e3779ce499127b8f56668b00f885b9120
-  - name: ghcr.io/linuxserver/sonarr
-    newTag: 4.0.20@sha256:8f4571cb63ab8f187723a0aa23c9346f5d12b85352e864267e1885ccbafca535
   - name: ghcr.io/linuxserver/lidarr
     newTag: 3.1.6@sha256:d5d36bde027db0f0a220998405133b91f2e0bb72126a581677457c05a251d6e4
   - name: ghcr.io/iuliandita/digarr
@@ -151,33 +115,14 @@ images:
     newTag: v1.2.3@sha256:e448d49d0ca6091a35653ff9198ebb4a3acf42abfc2f2056490a9a0f0cffd210
   - name: ghcr.io/onedr0p/exportarr
     newTag: v2.3.0@sha256:af535d94061cf97a52e1661945ffba78c03f9443eae7c0da1a80a5a4be56b520
-  - name: ghcr.io/linuxserver/radarr
-    newTag: 7.0.3@sha256:aadd795db4c32fd8a94afce373491d37e8030a1c876b845b5eb37f18e79b9bda
   - name: ghcr.io/linuxserver/prowlarr
     newTag: 3.1.0@sha256:425932f2e287921add8ce5378730de5120e4375f697006d948f1cd6abc209f67
   - name: holyarrs/holyarrs
     newTag: 1.3.28@sha256:8f7761cd43a1556efa20173ad5c0641c5a246ab4ac54f8e11c1e1cb7d53464ac
-  - name: ghcr.io/cleanuparr/cleanuparr
-    newTag: 2.11.3@sha256:cdfeff21366be8a1018b90af9e98467f555ace2b738a5a50961546bdf673c1f5
-  # TEMP OVERRIDE (collection-members, see images/jellysweep/README.md): return to
-  # ghcr.io/jon4hz/jellysweep once a release contains both #440 and the collection-members fix.
-  # Watched by upstream-release-watch #2060; Renovate is disabled for the overlay.
-  - name: ghcr.io/jon4hz/jellysweep
-    newName: ghcr.io/spyrospsarras/jellysweep
-    newTag: 0dc52d3-collection-direct-members-e6203e1604a9b7b86a95a09d4afd8093498d1c84@sha256:3f2cbe8cef80883a264d0e2e6d56b62813672fd59b6de238231f0f051e087b70
-  # OIDC login is only in the seerr-team/seerr#2715 preview. Move to a release tag once a release ships it.
-  - name: ghcr.io/seerr-team/seerr
-    newTag: preview-new-oidc@sha256:2b714a6d17590b554d388d70adc6c4ea6507d9367c23eb42e4319693b55aa054
   - name: ghcr.io/fredrikburmester/streamystats-aio
     newTag: latest@sha256:aa9e1ef6d3abfd725207266dc83e2188a28e4ce08f0755fcec646d3676d80d17
   - name: ghcr.io/thephaseless/byparr
     digest: sha256:c66fa161187b8fa527bfad7eefa2647ea1c553f77df68cbffd6fe83366d1787b
-  - name: ghcr.io/hotio/unpackerr
-    newTag: release-0.15.2@sha256:724c702e81727e3d90c42cf2b3d900674203906a6d135ba07416c9a3f9f67fbb
-  - name: ghcr.io/zelak312/bazarr_autotranslate
-    newTag: v1.0.0@sha256:5388463f8e45320c00a472763a8e0fb4584a255d6d31b98f9063b9eb5cada5cf
-  - name: ghcr.io/linuxserver/bazarr
-    newTag: 1.6.2@sha256:0cefde35456b7091f6431186d125f70b979584f1761b88e06656384a8e53fada
   # TEMP OVERRIDE (batch-contract, see images/lingarr/README.md): overlay source is upstream
   # release 1.5.0 (1d451c6) + images/lingarr/batch-contract.patch. Upstream's chat batch path
   # published untranslated subtitles as translated (522 positions kept in English in 3h,
@@ -203,8 +148,6 @@ images:
   - name: ghcr.io/lingarr-translate/lingarr
     newName: ghcr.io/spyrospsarras/lingarr
     digest: sha256:e6df9804a601bf0a8addf1a4fe5cb8bf219061643858b203a992e2c16537fb0b
-  - name: judochinx/rangarr
-    newTag: 0.11.0@sha256:056f2f952345866604a22dd2eb28ab6ff87f9b7dc379b9c53ea22876b56c4c75
   - name: qbittorrentofficial/qbittorrent-nox
     newTag: 5.3.1-1@sha256:e1f616788e97894585e831da5a104aa09c6d91526fd00d5d931fff047dc3d8bf
   - name: ghcr.io/spyrospsarras/airvpn-bluetit

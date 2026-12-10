@@ -5,24 +5,13 @@ kind: Kustomization
 resources:
   - aaaa-tripwire-cronjob.yaml
   - postgres-sequence-audit-cronjob.yaml
-  - cleanuparr-blocklist-drift-cronjob.yaml
-  - cleanuparr-policy-cronjob.yaml
-  - orphan-census-cronjob.yaml
-  - sonarr-regrab-census-cronjob.yaml
   - prowlarr-indexer-health-cronjob.yaml
   - prowlarr-appsync-drift-cronjob.yaml
-  - cleanuparr-queuecleaner-health-cronjob.yaml
-  - blind-queue-check-cronjob.yaml
-  - arr-pending-key-drift-check-cronjob.yaml
   - qbt-stuck-torrent-check-cronjob.yaml
   - qbt-temp-residue-check-cronjob.yaml
   - torrent-hnr-check-cronjob.yaml
-  - lingarr-arr-key-drift-check-cronjob.yaml
-  - sonarr-alias-search-cronjob.yaml
   - helm-manager-drift-cronjob.yaml
-  - jellysweep-order-executor-cronjob.yaml
   - star-gr-download-cronjob.yaml
-  - seadexarr-cronjob.yaml
   - nebula-sync-cronjob.yaml
 
 configMapGenerator:
@@ -30,25 +19,11 @@ configMapGenerator:
     namespace: kube-system
     files:
       - files/aaaa-tripwire.sh
-  - name: cleanuparr-blocklist-expected
-    namespace: servarr
-    files:
-      - files/cleanuparr-blocklist-expected.txt
-  - name: cleanuparr-policy-script
-    namespace: servarr
-    files:
-      - files/cleanuparr-policy.py
-      - files/tracker_rules.py
   - name: torrent-hnr-check-script
     namespace: servarr
     files:
       - files/torrent-hnr-check.py
       - files/tracker_rules.py
-  - name: seadexarr-scripts
-    namespace: servarr
-    files:
-      - files/seadexarr-run.py
-      - files/seadexarr-import.py
 
 patches:
   - target:

@@ -39,15 +39,8 @@ sources:
         argocd: apps
         cliproxy: apps
         llama-server: apps
-        cleanuparr-blocklist: apps
-        orphan-census: apps
-        sonarr-regrab-census: apps
-        configarr: apps
-        seadexarr: apps
         prowlarr-indexer-health: apps
         prowlarr-appsync-drift: apps
-        cleanuparr-queuecleaner-health: apps
-        blind-queue-check: apps
         qbt-stuck-torrent-check: apps
         torrent-hnr-check: apps
         servarr-qbittorrent: apps

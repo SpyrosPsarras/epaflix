@@ -26,9 +26,6 @@ spec:
               app: prowlarr
         - podSelector:
             matchLabels:
-              app: cleanuparr
-        - podSelector:
-            matchLabels:
               app: configarr
         - podSelector:
             matchLabels:
