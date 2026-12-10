@@ -64,6 +64,8 @@ spec:
             - {name: STRATA_SET, value: "idle-unload=300 vram-reserve-mib=1024"}
             # "none" serves without a key on purpose (serve/server.py explicit_no_key): the API stays cluster-only, as before.
             - {name: API_KEY, value: none}
+            # Without a key Strata refuses Host names it does not know (DNS rebinding protection), so it must know the Service's names.
+            - {name: STRATA_ALLOWED_HOSTS, value: "llama-server,llama-server.ai,llama-server.ai.svc,llama-server.ai.svc.cluster.local"}
           ports:
             - name: http
               containerPort: 8080
@@ -77,7 +79,7 @@ spec:
               memory: 18Gi
               nvidia.com/gpu: 1
           # The first start hashes both model files and prepares the engine's files; later starts load in about 2 minutes.
-          # The image has no curl, so the probe uses the Python that ships with Strata.
+          # The image has no curl, so the probe uses the Python that ships with Strata. It sends the Service's Host name, as clients do.
           startupProbe:
             exec:
               command:
@@ -86,7 +88,7 @@ spec:
                 - >-
                   import json, urllib.request as u;
                   body = {"messages": [{"role": "user", "content": "What is 17 plus 25? Reply with the number only."}], "chat_template_kwargs": {"enable_thinking": False}, "max_tokens": 8, "temperature": 0};
-                  req = u.Request("http://127.0.0.1:8080/v1/chat/completions", data=json.dumps(body).encode(), headers={"Content-Type": "application/json"});
+                  req = u.Request("http://127.0.0.1:8080/v1/chat/completions", data=json.dumps(body).encode(), headers={"Content-Type": "application/json", "Host": "llama-server.ai.svc.cluster.local:8080"});
                   answer = json.load(u.urlopen(req, timeout=50))["choices"][0]["message"]["content"];
                   raise SystemExit(answer.strip() != "42")
             periodSeconds: 10
