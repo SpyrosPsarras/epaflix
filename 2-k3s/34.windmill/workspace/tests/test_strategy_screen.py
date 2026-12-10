@@ -1923,7 +1923,10 @@ def test_main_proposes_tight_longs_on_a_bounce_inside_a_decline(offline):
     assert market["phase"]["advice"].startswith("ALERT: bounce inside a decline started today. Proposal: a tight long")
     plan = market["index_long"]
     assert plan["ticker"] == "QQQ" and plan["type"] == "tight long" and plan["sessions"] == 10 and market["index_put_spread"] is None
-    assert plan["stop"] == min(r[2] for r in offline["QQQ"][-CFG["bounce_low_bars"]:])
+    rows = offline["QQQ"]
+    a14 = ss.atr([r[1] for r in rows], [r[2] for r in rows], [r[3] for r in rows], 14)[-1]
+    assert plan["stop_atr"] == 1.5 and plan["atr"] == round(a14, 2) and plan["stop"] == round(rows[-1][3] - 1.5 * a14, 2)
+    assert "1.5 ATR below the close: move it with your fill" in offline["_sent"][-1][2] or "1.5 ATR" in ss.email_html(result)
     assert plan["target"] is None or plan["target"] > plan["close"]
     assert market["actions"]["pullback"] == "long"
     pull, = result["results"]["pullback"]["qualified"]
@@ -2792,7 +2795,8 @@ def test_extreme_move_odds_levels_and_proposal():
     assert CFG["extreme_move"] == 0.03 and x["change"] == 0.04 and (x["direction"], x["size"], x["market"]) == ("up", "3-5%", "no decline")
     assert x["stats"]["n"] == 27 and x["proposal"] == "put spread" and x["put_spread"]["legs"][0]["buy"] == x["close"]
     assert list(x["levels"].values()) == sorted(x["levels"].values(), reverse=True) and x["levels"]["high"] == round(up.high[-1], 2)
-    assert x["tight_long"]["stop"] == round(min(up.low[-10:]), 2)
+    assert x["tight_long"]["stop"] == round(up.close[-1] - 1.5 * ss.atr(up.high, up.low, up.close, 14)[-1], 2)
+    assert x["long_stop"] == "1.5 ATR below the entry"
     html = ss.extreme_html(x)
     assert "Extreme move: QQQ +4.0% today" in html and "PROPOSED: put spread" in html and "outside a decline" in html
     assert "10 sessions later 15% (any day 59%)" in html and "Key levels: high " in html
