@@ -82,8 +82,12 @@ def qbt_get(opener, path, gone_ok=False):
     return data
 
 
+def scope_categories(rules):
+    return rules["categories"] + rules.get("hnr_only_categories", [])
+
+
 def in_scope(t, rules):
-    return bool(t.get("private")) and t.get("category") in rules["categories"]
+    return bool(t.get("private")) and t.get("category") in scope_categories(rules)
 
 
 def real_trackers(trackers):
@@ -212,6 +216,7 @@ def _trackers(url="https://async.empirehost.me/a", status=2):
 def selftest_early_stop(rules):
     stopped = [_torrent(c * 40, state=s) for c, s in
                zip("1234", ("pausedDL", "pausedUP", "stoppedDL", "stoppedUP"))]
+    stopped.append(_torrent("a" * 40, category="holyarrs"))
     others = [_torrent("5" * 40, state="stalledUP"),
               _torrent("6" * 40, category="private-stalled"),
               _torrent("7" * 40, category="ratio-seed"),
@@ -331,7 +336,7 @@ def main():
         # Malformed data must never read as a finding (exit 1); it is "could not run".
         fail("unexpected qBittorrent reply (%s)" % type(exc).__name__)
     print("torrent-hnr-check --mode %s: %d private torrents in %s, %d findings"
-          % (mode, len(torrents), ",".join(rules["categories"]), len(found)))
+          % (mode, len(torrents), ",".join(scope_categories(rules)), len(found)))
     for line in report_lines(torrents, found):
         print(line)
     if found:

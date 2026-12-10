@@ -1,5 +1,6 @@
 {
   "categories": ["radarr", "tv-sonarr", "animes", "music"],
+  "hnr_only_categories": ["holyarrs"],
   "stalled_category": "private-stalled",
   "trackers": [
     {"name": "IPTorrents", "prowlarr": "IPTorrents", "hosts": ["127.0.0.1.stackoverflow.tech", "async.empirehost.me", "routing.bgp.technology"],
