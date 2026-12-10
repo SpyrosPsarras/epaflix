@@ -228,10 +228,14 @@ DEFAULTS = {
     "put_spread_days": 5,
     "index_put_spread_days": 10,  # the benchmark spread on a dead cat alert: 5 sessions lost more there (11 cases)
     # Tight long on a bounce inside a decline (phase bounce): pullback setups become long for bounce_long_days sessions;
-    # on the day the benchmark's bounce starts, a long on the benchmark up to its 200-day line, stop at the bounce low,
-    # for index_long_days sessions at most
+    # on the day the benchmark's bounce starts, a long on the benchmark up to its 200-day line, stop index_long_stop_atr
+    # ATR below the entry, for index_long_days sessions at most
     "bounce_long_days": 10,
     "index_long_days": 10,
+    # Stop of the benchmark tight long in ATR(14) below the entry. Backtest since 1999 (QQQ / SPY, 190 / 163 trades, net
+    # of 10 bp): 1.5 ATR -0.34% / -0.19% per trade, worst -12% / -11%; the 10-day low -0.59% / -0.40%, worst -19% / -20%.
+    # Better in each period on both (before 2016, to mid-2022, after it); after mid-2022 about 20 trades, +1.2% / +1.4%.
+    "index_long_stop_atr": 1.5,
     "put_spread_take_profit": 0.5,
     "put_spread_expiry_days": 7,
     # Market overview only: trend of these ETFs next to QQQ
@@ -3165,14 +3169,16 @@ def candidate_row(strategy, q):
 
 def index_long_plan(bars, as_of, cfg):
     """Tight long on the benchmark on the first day of a bounce inside a decline: buy at the next open, target the nearest
-    200-day line (EMA200 or SMA200) above the close, stop at the low of the last bounce_low_bars, exit after
-    index_long_days sessions at the latest."""
+    200-day line (EMA200 or SMA200) above the close, stop index_long_stop_atr ATR(14) below the entry (shown from the
+    close; move it with your fill), exit after index_long_days sessions at the latest."""
     close = bars.close[-1]
     lines = {"EMA200": ema(bars.close, 200)[-1], "SMA200": sma(bars.close, 200)[-1]}
     above = sorted((v, k) for k, v in lines.items() if v is not None and v > close)
-    stop = min(bars.low[-cfg["bounce_low_bars"]:])
+    a = atr(bars.high, bars.low, bars.close, 14)[-1]
+    stop = close - cfg["index_long_stop_atr"] * a if a else min(bars.low[-cfg["bounce_low_bars"]:])
     return {"ticker": bars.ticker, "type": "tight long", "entry": "next open", "close": round(close, 2),
-            "stop": round(stop, 2), "target": round(above[0][0], 2) if above else None,
+            "stop": round(stop, 2), "atr": None if not a else round(a, 2), "stop_atr": cfg["index_long_stop_atr"],
+            "target": round(above[0][0], 2) if above else None,
             "target_line": above[0][1] if above else None,
             "exit_by": add_sessions(as_of, cfg["index_long_days"]).isoformat(), "sessions": cfg["index_long_days"],
             "note": "at the 200-day line watch for the rejection: that is the next put debit spread"}
@@ -3339,7 +3345,7 @@ def extreme_move(bars, as_of, phase, cfg):
     lean = "put spread" if stats["spread_mean"] > 0 else None
     return {"ticker": bars.ticker, "change": round(day, 4), "direction": direction, "size": size, "market": market,
             "close": round(c[-1], 2), "stats": stats, "base": EXTREME_BASE, "levels": levels, "tight_long": long_plan,
-            "put_spread": spread, "proposal": lean, "long_stop": f"low of the last {cfg['bounce_low_bars']} sessions",
+            "put_spread": spread, "proposal": lean, "long_stop": f"{cfg['index_long_stop_atr']:g} ATR below the entry",
             "recent": (EXTREME_RECENT_UP.format(low=round(l[-1], 2)) if direction == "up" and decline else None),
             "note": ("the put spread won on average only here (27 cases, mostly 1999-2015) and not on SPY: small size" if lean
                      else "neither trade won on average after such days: no proposal, the odds and levels are for orientation")}
@@ -3527,7 +3533,7 @@ def extreme_html(x):
         f"10 sessions later {s['up10']:.0%} (any day {base['up10']:.0%}), median 10-session change {s['f10']:+.1%}; today's low "
         f"was broken within 10 sessions {s['lost_low']:.0%} of the time, today's high exceeded {s['new_high']:.0%}.",
         "Key levels: " + ", ".join(f"{k} {v:g}" for k, v in lv.items()) + ".",
-        f"Tight long: buy at the next open, stop {long_plan['stop']} (the {x['long_stop']}), {target}, out by "
+        f"Tight long: buy at the next open, stop {long_plan['stop']} ({x['long_stop']}), {target}, out by "
         f"{long_plan['exit_by']}. Backtest: {s['long_mean']:+.1%} per trade on average, won {s['long_win']:.0%}.",
         f"Put debit spread: buy the {leg['buy']} put, sell the {leg['sell']} put, expiry after {spread['expiry_after']}, take "
         f"profit at {spread['take_profit']:.0%} of the width, else close by {spread['exit_by']}. Backtest: {s['spread_mean']:+.2f} "
@@ -3990,7 +3996,9 @@ def index_cards(m):
             ("Entry", "next open"), ("Stop", _n(plan["stop"])),
             ("Target", f"{_n(plan['target'])} ({plan['target_line']})" if plan.get("target") else "none above"),
             ("Close by", plan["exit_by"])],
-            [_line("Plan", "first day of a bounce inside a decline; stop at the bounce low, sell at the 200-day line")]))
+            [_line("Plan", "first day of a bounce inside a decline; " + (
+                f"stop {plan['stop_atr']:g} ATR ({_n(plan.get('atr'))}) below your entry, shown from the close"
+                if plan.get("stop_atr") else "stop at the bounce low") + "; sell at the 200-day line")]))
     return "".join(out)
 
 
@@ -4059,8 +4067,10 @@ def email_html(result):
     if long_plan:
         target = (f"target the {long_plan['target_line']} at {long_plan['target']}" if long_plan["target"]
                   else "no 200-day line above")
+        stop_text = (f"{long_plan['stop_atr']:g} ATR below the close: move it with your fill" if long_plan.get("stop_atr")
+                     else "the bounce low")
         parts.append(f"<p><b>Index tight long</b>: {escape(long_plan['ticker'])} buy at the next open, {target}, stop "
-                     f"{long_plan['stop']} (the bounce low), else close by {long_plan['exit_by']}; "
+                     f"{long_plan['stop']} ({stop_text}), else close by {long_plan['exit_by']}; "
                      f"{escape(long_plan['note'])}.</p>")
     if result.get("recovery_watch"):
         parts.append(recovery_html(result["recovery_watch"]))
