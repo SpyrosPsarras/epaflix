@@ -230,7 +230,7 @@ class MediaTests(AgentChecks, unittest.TestCase):
     STATE_COMMAND = ["chmod", "+t", "/state"]
     EXTRA_EGRESS = {
         ("servarr", (("app", app),), (("TCP", port),))
-        for app, port in {"seerr": 5055, "radarr": 7878, "sonarr": 8989, "lidarr": 8686, "bazarr": 6767, "jellyfin": 8096, "tdarr": 8267}.items()
+        for app, port in {"holyarrs": 6262, "lidarr": 8686, "jellyfin": 8096, "tdarr": 8267}.items()
     }
 
     def test_servarr_admits_media_agent(self):
@@ -246,20 +246,18 @@ class MediaTests(AgentChecks, unittest.TestCase):
         text = (DISCORD / "media/AGENTS.md").read_text()
         markers = [
             "#media",
-            "http://seerr.servarr.svc.cluster.local:5055/api/v1",
-            "http://radarr.servarr.svc.cluster.local:7878/api/v3",
-            "http://sonarr.servarr.svc.cluster.local:8989/api/v3",
+            "http://holyarrs.servarr.svc.cluster.local:6262/api/v1",
+            "http://tdarr.servarr.svc.cluster.local:8267",
             "http://lidarr.servarr.svc.cluster.local:8686/api/v1",
-            "http://bazarr.servarr.svc.cluster.local:6767/api",
             "http://jellyfin.servarr.svc.cluster.local:8096",
             "Never print, echo or repeat",
             "If more than one item matches",
-            "recycling bin for 7 days",
+            "the files are kept for 7 days",
             "## Anything else",
         ]
         positions = [text.index(marker) for marker in markers]
         self.assertEqual(positions, sorted(positions))
-        for key in ["SEERR", "RADARR", "SONARR", "LIDARR", "BAZARR", "JELLYFIN"]:
+        for key in ["HOLYARRS", "LIDARR", "JELLYFIN"]:
             self.assertIn(f"${key}_API_KEY", text)
 
     def test_thread_lookup_stays_in_the_gateway(self):
@@ -273,24 +271,25 @@ class MediaTests(AgentChecks, unittest.TestCase):
 
     def test_agents_md_forbids_unfiltered_library_requests(self):
         text = (DISCORD / "media/AGENTS.md").read_text()
-        for endpoint in ("movie", "series", "artist"):
+        for endpoint in ("titles", "movie", "series", "artist"):
             with self.subTest(endpoint=endpoint):
                 self.assertNotRegex(text, rf"\bGET\s+/(?:api/v[13]/)?{endpoint}\b(?![/?-])")
         with self.subTest(rule="no full library or saved responses"):
             self.assertIn(
-                "Never call `/movie`, `/series` or `/artist` without a filter, and never save API responses to files.",
+                "Never call HolyArrs `/titles` or Lidarr `/artist` without a filter or ID, and never save API responses to files.",
                 text,
             )
 
     def test_agents_md_subtitle_source(self):
         text = (DISCORD / "media/AGENTS.md").read_text()
-        for marker in ["GET /movies/history?radarrid=<id>", "GET /episodes/history?episodeid=<sonarrEpisodeId>", "`action` 6", "any other `action`"]:
+        for marker in ["GET /titles/<title_id>/subtitles", "`made`", "`site`", "the source is unknown. Do not guess."]:
             self.assertIn(marker, text)
 
-    def test_agents_md_requests_only_through_seerr(self):
+    def test_agents_md_requests_only_through_asks(self):
         text = (DISCORD / "media/AGENTS.md").read_text()
-        self.assertIn("only through Seerr. Never add them in Radarr or Sonarr.", text)
-        self.assertIsNone(re.search(r"(POST|PUT) /(api/v3/)?(movie|series)\b|/(movie|series)/lookup|--data-urlencode \"query=|\badd\b[^.]*\bmovies\b", text))
+        rule = "only through `POST /asks`. Never use `POST /titles` or `POST /shows`."
+        self.assertIn(rule, text)
+        self.assertIsNone(re.search(r"(POST|PUT) /(titles|shows)\b(?!/<title_id>/)|/(movie|series)/lookup|\badd\b[^.]*\bmovies\b", text.replace(rule, "")))
 
     def test_media_egress_tdarr(self):
         policy = resource("media/network-policy.yaml", "NetworkPolicy", "openclaw")
@@ -304,8 +303,8 @@ class MediaTests(AgentChecks, unittest.TestCase):
         section = re.split(r"\n#{2,3} ", text.split(heading, 1)[1], maxsplit=1)[0]
         for marker in [
             "http://tdarr.servarr.svc.cluster.local:8267",
-            "Look up the file in Radarr or Sonarr first",
-            "/moviefile?movieId=", "/episodefile/",
+            "Look up the file in HolyArrs first",
+            "/titles/<title_id>/subtitles", "relative_path", "folder_path",
             "/media/movies/", "/media/tvshows/", "/media/animes/",
             "Tdarr only fixes DTS audio and Dolby Vision. Refuse any other conversion, re-encode or downscale.",
             "Report the job result", "needs review", "lastTranscodeDate", "TranscodeDecisionMaker",
