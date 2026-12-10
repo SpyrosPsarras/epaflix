@@ -59,6 +59,15 @@ This is the fourth host in the `e-pavli` cluster. It has only one 10G port, so b
 
 Storage `local-zfs`, backed by `rpool/data`, allows `patroklos,shypowder`. The boot pool has no disk redundancy. ACME uses the cluster plugin `cloudflare-dns`.
 
+## Guests
+
+shypowder runs only two guests:
+
+- VM 1064 k3s-worker-64: 4 vCPU, 24 GiB with `balloon 0`, the GPU, and its disk on `local-hdd`.
+- CT 1034 Pi-hole `pihole-shypowder`.
+
+In December 2026, VM 1041 nick moved to takaros with a 21G disk and 8 GiB, and VM 1042 vidar moved to evanthoulaki.
+
 ## Paperless storage
 
 Until 2026-11-23, dataset `hdd/paperless` held Paperless's files and was exported over NFS to the k3s workers. Paperless now mounts `pithari/paperless/data` on TrueNAS (see `2-k3s/33.paperless/README.md`). The export in `/etc/exports.d/paperless.exports`, the `[hdd/paperless]` entry in `/etc/sanoid/sanoid.conf` and the dataset were removed. `nfs-kernel-server` and `sanoid` stay installed with nothing to serve or snapshot.
