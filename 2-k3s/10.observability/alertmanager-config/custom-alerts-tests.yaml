@@ -382,7 +382,7 @@ tests:
               component: ai
             exp_annotations:
               summary: llama-server is unavailable
-              description: "llama-server has no available replica or its Deployment is absent, so paperless-gpt, Open WebUI and CLIProxy's ollama provider get no local model. Its startup probe also fails when the model answers a test prompt wrong. Renovate deploys PrismML releases unattended: if the last ghcr.io/spyrospsarras/llama-prism bump in 2-k3s/32.ai/kustomization.yaml came just before this, revert that Renovate PR. Otherwise check the pod log in ai and /srv/llama-server on k3s-worker-64."
+              description: "llama-server has no available replica or its Deployment is absent, so paperless-gpt, Open WebUI and CLIProxy's ollama provider get no local model. Its startup probe also fails when the model answers a test prompt wrong. The first start after a Strata update hashes and prepares the model files, which takes several minutes. If a ghcr.io/niko1221/strata bump in 2-k3s/32.ai/kustomization.yaml came just before this, revert that PR. Otherwise check the pod log in ai and /srv/llama-models on k3s-worker-64."
   - name: llama-server missing deployment fires after 15 minutes
     interval: 1m
     input_series: []
@@ -395,7 +395,7 @@ tests:
               component: ai
             exp_annotations:
               summary: llama-server is unavailable
-              description: "llama-server has no available replica or its Deployment is absent, so paperless-gpt, Open WebUI and CLIProxy's ollama provider get no local model. Its startup probe also fails when the model answers a test prompt wrong. Renovate deploys PrismML releases unattended: if the last ghcr.io/spyrospsarras/llama-prism bump in 2-k3s/32.ai/kustomization.yaml came just before this, revert that Renovate PR. Otherwise check the pod log in ai and /srv/llama-server on k3s-worker-64."
+              description: "llama-server has no available replica or its Deployment is absent, so paperless-gpt, Open WebUI and CLIProxy's ollama provider get no local model. Its startup probe also fails when the model answers a test prompt wrong. The first start after a Strata update hashes and prepares the model files, which takes several minutes. If a ghcr.io/niko1221/strata bump in 2-k3s/32.ai/kustomization.yaml came just before this, revert that PR. Otherwise check the pod log in ai and /srv/llama-models on k3s-worker-64."
   - name: llama-server keeps one timer when the Deployment disappears at zero
     interval: 1m
     input_series:
@@ -413,7 +413,7 @@ tests:
               component: ai
             exp_annotations:
               summary: llama-server is unavailable
-              description: "llama-server has no available replica or its Deployment is absent, so paperless-gpt, Open WebUI and CLIProxy's ollama provider get no local model. Its startup probe also fails when the model answers a test prompt wrong. Renovate deploys PrismML releases unattended: if the last ghcr.io/spyrospsarras/llama-prism bump in 2-k3s/32.ai/kustomization.yaml came just before this, revert that Renovate PR. Otherwise check the pod log in ai and /srv/llama-server on k3s-worker-64."
+              description: "llama-server has no available replica or its Deployment is absent, so paperless-gpt, Open WebUI and CLIProxy's ollama provider get no local model. Its startup probe also fails when the model answers a test prompt wrong. The first start after a Strata update hashes and prepares the model files, which takes several minutes. If a ghcr.io/niko1221/strata bump in 2-k3s/32.ai/kustomization.yaml came just before this, revert that PR. Otherwise check the pod log in ai and /srv/llama-models on k3s-worker-64."
   - name: llama-server recovers before the alert hold expires
     interval: 1m
     input_series:

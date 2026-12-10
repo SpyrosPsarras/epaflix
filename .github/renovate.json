@@ -353,6 +353,11 @@
       "minimumReleaseAge": null
     },
     {
+      "description": "Strata serves llama-server (2-k3s/32.ai). Review by hand: Strata releases every few days, and its launcher re-checks and re-prepares the model files on start. Docker versioning keeps the -cuda13 suffix. The startup probe fails a release that cannot answer a test prompt, and LlamaServerDown reports it.",
+      "matchPackageNames": ["ghcr.io/niko1221/strata"],
+      "automerge": false
+    },
+    {
       "description": "The llama-prism base stays on CUDA 12: the PrismML asset is the CUDA 12.8 build and loads libcudart.so.12.",
       "matchPackageNames": ["nvidia/cuda"],
       "matchFileNames": ["images/llama-prism/Dockerfile"],
