@@ -75,24 +75,6 @@ spec:
               kubernetes.io/metadata.name: servarr
           podSelector:
             matchLabels:
-              app: radarr
-      ports:
-        - {port: 7878, protocol: TCP}
-    - to:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: servarr
-          podSelector:
-            matchLabels:
-              app: sonarr
-      ports:
-        - {port: 8989, protocol: TCP}
-    - to:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: servarr
-          podSelector:
-            matchLabels:
               app: prowlarr
       ports:
         - {port: 9696, protocol: TCP}
@@ -114,15 +96,6 @@ spec:
               app: tdarr
       ports:
         - {port: 8265, protocol: TCP}
-    - to:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: servarr
-          podSelector:
-            matchLabels:
-              app: seerr
-      ports:
-        - {port: 5055, protocol: TCP}
     - to:
         - namespaceSelector:
             matchLabels:

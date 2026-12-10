@@ -64,12 +64,6 @@ sources:
   jellyfin:
     - url: http://jellyfin.servarr:8096
       key: ${JELLYFIN_KEY}
-  radarr:
-    - url: http://radarr.servarr:7878
-      key: ${RADARR_KEY}
-  sonarr:
-    - url: http://sonarr.servarr:8989
-      key: ${SONARR_KEY}
   prowlarr:
     - url: http://prowlarr.servarr:9696
       key: ${PROWLARR_KEY}
@@ -78,10 +72,6 @@ sources:
       key: ${QBITTORRENT_KEY}
   tdarr:
     - url: http://tdarr.servarr:8265
-  seerr:
-    - url: http://seerr.servarr:5055
-      key: ${SEERR_KEY}
-      link: https://seerr.epaflix.com
   homeassistant:
     - url: http://home-assistant.home-assistant:8123
       token: ${HOMEASSISTANT_TOKEN}
@@ -98,7 +88,7 @@ sources:
 
 apps:
   - {name: Jellyfin, url: "https://jellyfin.epaflix.com", icon: jellyfin.svg, check: JellyfinDown}
-  - {name: Seerr, url: "https://seerr.epaflix.com", icon: seerr.svg, check: HolyArrsDown}
+  - {name: HolyArrs, url: "https://seerr.epaflix.com", check: HolyArrsDown}
   - {name: Immich, url: "https://immich.epaflix.com", icon: immich.svg, check: ImmichServerDown}
   - {name: Paperless, url: "https://paperless.epaflix.com", icon: paperless-ngx.svg, check: PaperlessDown}
   - {name: Home Assistant, url: "https://ha.epaflix.com", icon: home-assistant.svg, check: HomeAssistantDown}
@@ -131,14 +121,9 @@ tools:
   - {name: Homelable, url: "https://homelable.epaflix.com", check: HomelableDown}
   - {name: ESPHome, url: "https://esphome.epaflix.com", check: EsphomeDown}
   - {name: Roborock, url: "https://api-rr.epaflix.com:555/admin", check: RoborockDown}
-  - {name: Radarr, url: "https://radarr.epaflix.com", icon: radarr.svg, check: RadarrDown}
-  - {name: Sonarr, url: "https://sonarr.epaflix.com", icon: sonarr.svg, check: SonarrDown}
   - {name: Prowlarr, url: "https://prowlarr.epaflix.com", icon: prowlarr.svg, check: ProwlarrDown}
   - {name: qBittorrent, url: "https://qbittorrent.epaflix.com", icon: qbittorrent.svg, check: QbittorrentDown}
   - {name: Tdarr, url: "https://tdarr.epaflix.com", icon: tdarr.svg, check: TdarrDown}
-  - {name: Bazarr, url: "https://bazarr.epaflix.com", check: BazarrDown}
-  - {name: Cleanuparr, url: "https://cleanuparr.epaflix.com", check: CleanuparrDown}
-  - {name: Jellysweep, url: "https://jellysweep.epaflix.com", check: JellysweepDown}
   - {name: Lingarr, url: "https://lingarr.epaflix.com", check: LingarrDown}
   - {name: Lidarr, url: "https://lidarr.epaflix.com", check: LidarrDown}
   - {name: slskd, url: "https://slskd.epaflix.com", check: SlskdDown}
