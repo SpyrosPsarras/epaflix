@@ -188,9 +188,9 @@ if [ -n "$REAL_RESTIC" ]; then
   setup; export MODE=stop
   mkdir -p "$MOUNT/deep/cache" "$MOUNT/keep/data" "$MOUNT/x" "$MOUNT/sub/s" "$T/realbin"
   echo y >"$MOUNT/deep/cache/y"; echo f >"$MOUNT/keep/cache"; echo d >"$MOUNT/keep/data/d"
-  echo t >"$MOUNT/x/z.tmp"; echo t >"$MOUNT/top.tmp"; echo k >"$MOUNT/keep/k"; echo s >"$MOUNT/sub/s/f"
+  echo t >"$MOUNT/x/z.tmp"; echo t >"$MOUNT/top.tmp"; echo h >"$MOUNT/keep/.hidden"; echo k >"$MOUNT/keep/k"; echo s >"$MOUNT/sub/s/f"
   cp "$ROOT/bin/kubectl" "$T/realbin/"; ln -s "$REAL_RESTIC" "$T/realbin/restic"
-  EXCLUDES='/sub cache data *.tmp'; REPO_BASE="$T/repo"; RESTIC_PASSWORD=test; export EXCLUDES REPO_BASE RESTIC_PASSWORD
+  EXCLUDES='/sub cache data *.tmp .*'; REPO_BASE="$T/repo"; RESTIC_PASSWORD=test; export EXCLUDES REPO_BASE RESTIC_PASSWORD
   PATH="$T/realbin:$BASE_PATH"; run
   "$REAL_RESTIC" -q -r "$T/repo/ns/vol" --cache-dir "$T/work/cache" restore latest --target "$T/restored" >/dev/null 2>&1
   (cd "$T/restored$MOUNT" && {
@@ -201,7 +201,7 @@ if [ -n "$REAL_RESTIC" ]; then
   check test_real_restic_excludes_match_restored_manifest sh -c '
     m="'"$T"'/work/.backup-manifest"
     [ '$rc' = 0 ] && cmp -s "$m" "'"$T"'/manifest.actual" && grep -q "  ./keep/k$" "$m" &&
-    ! grep -q -e cache -e "keep/data" -e "\.tmp" -e "/sub" "$m"'
+    ! grep -q -e cache -e "keep/data" -e "\.tmp" -e "/sub" -e "\.hidden" "$m"'
 else
   echo "SKIP test_real_restic_excludes_match_restored_manifest (no restic on PATH)"
 fi

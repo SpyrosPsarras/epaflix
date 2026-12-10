@@ -42,8 +42,8 @@ data:
     \ agree on.\nwrite_manifest() {\n  cd \"$MOUNT\"\n  set -f --\n  for e in $EXCLUDES; do\n    case $e in /*) set -- \"\
     $@\" -path \".$e\" -prune -o ;; *) set -- \"$@\" -name \"$e\" -prune -o ;; esac\n  done\n  set +f\n  stat -c 'entry %F\
     \ %u %g %a %N' . >\"$WORK/manifest.root\"\n  find . -mindepth 1 -xdev -path ./lost+found -prune -o \"$@\" ! -type s !\
-    \ -type p ! -type b ! -type c -exec stat -c 'entry %F %u %g %a %N' {} + >\"$WORK/manifest.entries\"\n  find . -xdev -path\
-    \ ./lost+found -prune -o \"$@\" -type f -exec sha256sum {} + >\"$WORK/manifest.sums\"\n  sort \"$WORK/manifest.entries\"\
+    \ -type p ! -type b ! -type c -exec stat -c 'entry %F %u %g %a %N' {} + >\"$WORK/manifest.entries\"\n  find . -mindepth\
+    \ 1 -xdev -path ./lost+found -prune -o \"$@\" -type f -exec sha256sum {} + >\"$WORK/manifest.sums\"\n  sort \"$WORK/manifest.entries\"\
     \ >\"$WORK/manifest.entries.sorted\"\n  sort -k 2 \"$WORK/manifest.sums\" >\"$WORK/manifest.sums.sorted\"\n  cat \"$WORK/manifest.root\"\
     \ \"$WORK/manifest.entries.sorted\" \"$WORK/manifest.sums.sorted\" >\"$WORK/.backup-manifest\"\n}\n\nbackup() {\n  set\
     \ -f\n  for e in $EXCLUDES; do\n    case $e in /*) set -- \"$@\" --exclude \"$MOUNT$e\" ;; *) set -- \"$@\" --exclude\
