@@ -60,11 +60,11 @@ for ds in "${REPLICAS[@]}"; do
     fi
 done
 
-# Cloud sync tasks to Google Drive: 1 minio buckets, 2 immich photos, 3 PBS offsite store.
-TASKS=(1 2 3)
-declare -A WHAT=([1]="mpara-tank-lan/minio" [2]="pithari/immich" [3]="mpara-tank-lan/pbs-offsite")
+# Cloud sync tasks to Google Drive: 1 minio buckets, 2 immich photos, 4 PBS offsite store.
+TASKS=(1 2 4)
+declare -A WHAT=([1]="mpara-tank-lan/minio" [2]="pithari/immich" [4]="mpara-tank-lan/pbs-offsite")
 FIRST_UPLOAD_LIMIT=$((96 * 3600))
-if all="$(midclt call cloudsync.query '[["id","in",[1,2,3]]]' '{"select":["id","job"]}' 2>/dev/null)"; then
+if all="$(midclt call cloudsync.query '[["id","in",[1,2,4]]]' '{"select":["id","job"]}' 2>/dev/null)"; then
     for id in "${TASKS[@]}"; do
         suffix=""
         [ "${id}" = 1 ] || suffix="-${id}"
