@@ -45,11 +45,16 @@ printf '%s\n' 'DISCORD_WEBHOOK_URL=https://discord.test/api/webhooks/1/secret' '
 export DISCORD_ENV_FILE="$tmp/env"
 export STUB_NOW=2000000000
 
-job() { # state method dry_run finished_epoch
-  jq -n --arg s "$1" --arg m "$2" --argjson d "$3" --argjson t "$4" \
-    '[{id: 1, job: {state: $s, method: $m, arguments: [1, {dry_run: $d}], time_finished: (if $t == 0 then null else {"$date": ($t * 1000)} end)}}]' >"$STUB_JOB"
+job() { # state method dry_run finished_epoch [task id; default: tasks 1, 2 and 3]
+  jq --arg s "$1" --arg m "$2" --argjson d "$3" --argjson t "$4" --argjson ids "[${5:-1,2,3}]" '
+    [$ids[] as $id | {id: $id, job: {state: $s, method: $m, arguments: [$id, {dry_run: $d}],
+      time_finished: (if $t == 0 then null else {"$date": ($t * 1000)} end)}}] as $new
+    | [.[] | select(.id as $id | $ids | index($id) | not)] + $new | sort_by(.id)' \
+    <(if [ -n "${5:-}" ] && [ -s "$STUB_JOB" ]; then cat "$STUB_JOB"; else echo '[]'; fi) >"$STUB_JOB.new"
+  mv "$STUB_JOB.new" "$STUB_JOB"
 }
-reset() { rm -rf "$STATE_DIR" "$POST_LOG" "$CURL_ARGV"; : >"$POST_LOG"; : >"$CURL_ARGV"; unset STUB_OLD STUB_ZFS_FAIL STUB_MIDCLT_FAIL; STUB_NOW=2000000000; }
+drop() { jq --argjson id "$1" '[.[] | select(.id != $id)]' "$STUB_JOB" >"$STUB_JOB.new" && mv "$STUB_JOB.new" "$STUB_JOB"; }
+reset() { rm -rf "$STATE_DIR" "$POST_LOG" "$CURL_ARGV" "$STUB_JOB"; : >"$POST_LOG"; : >"$CURL_ARGV"; unset STUB_OLD STUB_ZFS_FAIL STUB_MIDCLT_FAIL; STUB_NOW=2000000000; }
 run() { rc=0; bash "$script" >/dev/null 2>&1 || rc=$?; }
 posts() { wc -l <"$POST_LOG" | tr -d ' '; }
 
@@ -69,11 +74,11 @@ check "recovery posts once" '[ $rc = 0 ] && [ "$(posts)" = 2 ] && tail -n 1 "$PO
 reset; job SUCCESS cloudsync.sync false $((STUB_NOW - 3600)); run
 job RUNNING cloudsync.sync false 0; STUB_NOW=$((2000000000 + 20 * 3600)); run
 check "running sync keeps the stored success and stays silent within 30 h" '[ $rc = 0 ] && [ "$(posts)" = 0 ]'
-job FAILED cloudsync.sync false $((STUB_NOW - 60)); STUB_NOW=$((2000000000 + 32 * 3600)); run
+STUB_NOW=$((2000000000 + 32 * 3600)); job FAILED cloudsync.sync false $((STUB_NOW - 60)) 1; job SUCCESS cloudsync.sync false $((STUB_NOW - 3600)) 2,3; run
 check "failed sync after 30 h since the stored success posts once" '[ $rc = 1 ] && [ "$(posts)" = 1 ] && grep -q "Drive sync" "$POST_LOG"'
 
 reset; job SUCCESS cloudsync.sync true $((STUB_NOW - 60)); run
-STUB_NOW=$((2000000000 + 31 * 3600)); run
+STUB_NOW=$((2000000000 + 31 * 3600)); job SUCCESS cloudsync.sync false $((STUB_NOW - 3600)) 2,3; run
 check "dry-run success never counts and no stored time after 30 h posts" '[ $rc = 1 ] && [ "$(posts)" = 1 ] && [ ! -s "$STATE_DIR/drive-last-success" ]'
 
 reset; job SUCCESS cloudsync.sync false $((STUB_NOW - 3600)); export STUB_ZFS_FAIL=mpara-tank-lan/replicas/immich; run
@@ -84,6 +89,19 @@ check "midclt failure posts once and exits 1" '[ $rc = 1 ] && [ "$(posts)" = 1 ]
 
 reset; job SUCCESS cloudsync.sync false $((STUB_NOW - 3600)); export STUB_OLD=pithari/replicas/minio; run
 check "webhook URL never appears in curl argv" '! grep -q "discord.test" "$CURL_ARGV" && grep -q "discord.test" "$POST_LOG"'
+
+reset; job SUCCESS cloudsync.sync false $((STUB_NOW - 3600)); run
+job FAILED cloudsync.sync false $((STUB_NOW - 60)) 2; STUB_NOW=$((2000000000 + 31 * 3600)); job SUCCESS cloudsync.sync false $((STUB_NOW - 3600)) 1,3; run
+check "stale task 2 alone posts once naming task 2 and exits 1" '[ $rc = 1 ] && [ "$(posts)" = 1 ] && grep -q "task 2" "$POST_LOG" && grep -q "pithari/immich" "$POST_LOG"'
+
+reset; job SUCCESS cloudsync.sync false $((STUB_NOW - 3600)) 1,2; job RUNNING cloudsync.sync false 0 3; run
+STUB_NOW=$((2000000000 + 90 * 3600)); job SUCCESS cloudsync.sync false $((STUB_NOW - 3600)) 1,2; run
+check "first upload of task 3 still running after 90 h stays silent" '[ $rc = 0 ] && [ "$(posts)" = 0 ]'
+STUB_NOW=$((2000000000 + 97 * 3600)); job SUCCESS cloudsync.sync false $((STUB_NOW - 3600)) 1,2; run
+check "first upload of task 3 running past 96 h posts once" '[ $rc = 1 ] && [ "$(posts)" = 1 ] && grep -q "task 3" "$POST_LOG"'
+
+reset; job SUCCESS cloudsync.sync false $((STUB_NOW - 3600)); drop 3; run
+check "missing task 3 posts once naming it" '[ $rc = 1 ] && [ "$(posts)" = 1 ] && grep -q "task 3" "$POST_LOG" && grep -q "does not exist" "$POST_LOG"'
 
 reset; rc=0; DISCORD_ENV_FILE="$tmp/missing" bash "$script" >/dev/null 2>&1 || rc=$?
 check "missing Discord env exits 2" '[ $rc = 2 ]'
