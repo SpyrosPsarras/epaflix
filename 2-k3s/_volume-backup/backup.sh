@@ -125,7 +125,7 @@ in_window() {
   [ "$n" -ge "$s" ] && [ "$n" -le $((s + 2)) ]
 }
 
-# EXCLUDES holds names (any depth) and /paths (from the volume root), as restic --exclude reads them.
+# EXCLUDES holds names (any depth below MOUNT) and /paths (from MOUNT); render.py allows only forms restic and find agree on.
 write_manifest() {
   cd "$MOUNT"
   set -f --
@@ -144,7 +144,7 @@ write_manifest() {
 backup() {
   set -f
   for e in $EXCLUDES; do
-    case $e in /*) set -- "$@" --exclude "$MOUNT$e" ;; *) set -- "$@" --exclude "$e" ;; esac
+    case $e in /*) set -- "$@" --exclude "$MOUNT$e" ;; *) set -- "$@" --exclude "$MOUNT/**/$e" ;; esac
   done
   set +f
   bg restic backup --json --host "$NAMESPACE" --tag "$PVC" --exclude "$MOUNT/lost+found" "$@" >"$WORK/backup.json"

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Render volume-backup.yaml into each app directory from volumes.yaml. --check fails on drift."""
+import re
 import sys
 from pathlib import Path
 
@@ -56,13 +57,17 @@ def selector(row):
     return ",".join(f"{k}={v}" for k, v in sorted(row["selector"].items()))
 
 
+EXCLUDE_NAME = re.compile(r"[A-Za-z0-9._+*-]+")
+EXCLUDE_PATH = re.compile(r"(/[A-Za-z0-9._+-]+)+")
+
+
 def excludes(row):
-    """Names match at any depth, /paths from the volume root; backup.sh passes both to restic and find."""
+    """Names (with * only) match at any depth below the volume root, /paths from it; restic and find agree on both."""
     for e in row.get("excludes", []):
-        anchored = e.startswith("/")
-        bad = (not e or any(c.isspace() for c in e) or ".." in e.split("/")
-               or ("/" in e[1:] if not anchored else any(c in e for c in "*?[")) or e in ("/", "lost+found"))
-        if bad:
+        parts = e.split("/")
+        ok = (EXCLUDE_NAME.fullmatch(e) or EXCLUDE_PATH.fullmatch(e)) and not {".", ".."} & set(parts) \
+            and e not in ("lost+found", "/lost+found")
+        if not ok:
             raise SystemExit(f"{row['pvc']}: unsupported exclude {e!r}")
     return row.get("excludes", [])
 

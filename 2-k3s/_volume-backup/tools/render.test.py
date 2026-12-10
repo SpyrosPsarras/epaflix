@@ -171,7 +171,8 @@ class RenderTest(unittest.TestCase):
             self.assertEqual(env.get("EXCLUDES", ""), " ".join(row.get("excludes", [])), row["pvc"])
         row = {"pvc": "p", "excludes": ["node_modules", "*.tmp", "/var/cache"]}
         self.assertEqual(render.excludes(row), row["excludes"])
-        for bad in ["a/b", "/a/*", "/", "lost+found", "a b", "/a/../b", ""]:
+        for bad in ["a/b", "/a/*", "/", "lost+found", "a b", "/a/../b", "", "/foo/", "//foo", "/./foo", "/a//b",
+                    "[!a]*", "!cache", "a?b", ".", "..", "/.", "a\\b"]:
             with self.assertRaises(SystemExit, msg=bad):
                 render.excludes({"pvc": "p", "excludes": [bad]})
 
