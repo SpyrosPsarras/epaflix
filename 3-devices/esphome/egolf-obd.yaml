@@ -118,6 +118,7 @@ text_sensor:
           auto at = x.find("62 02 8C ");
           if (at != std::string::npos && x.size() >= at + 11) {
             int raw = strtol(x.substr(at + 9, 2).c_str(), nullptr, 16);
+            if (raw > 240) return;
             id(egolf_battery).publish_state(raw / 2.5f * 51.0f / 46.0f - 6.4f);
             id(last_read_ms) = millis();
             id(ever_read) = true;
