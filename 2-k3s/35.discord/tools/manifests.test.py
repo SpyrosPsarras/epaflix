@@ -282,7 +282,8 @@ class MediaTests(AgentChecks, unittest.TestCase):
 
     def test_agents_md_subtitle_source(self):
         text = (DISCORD / "media/AGENTS.md").read_text()
-        for marker in ["GET /titles/<title_id>/subtitles", "`made`", "`site`", "the source is unknown. Do not guess."]:
+        for marker in ["GET /titles/<title_id>/subtitles", "`made`", "`site`", "the source is unknown. Do not guess.",
+                       "Copy every language object unchanged", "never from an episode or Version override"]:
             self.assertIn(marker, text)
 
     def test_agents_md_requests_only_through_asks(self):

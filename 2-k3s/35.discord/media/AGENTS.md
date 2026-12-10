@@ -44,7 +44,7 @@ Subtitles:
 
 - State: `GET /titles/<title_id>/subtitles`. Each entry in `files` has `item_id` (the episode `id` for a series), `relative_path`, its `wish` and its `subtitles` rows with `language`, `place` and `state`.
 - Search all missing subtitles: `POST /subtitles/search` with `{"title_id": <title_id>}`, or add `"item_id": <episode id>` for one episode.
-- Get a language that is not wanted yet: take the languages in that file's `wish`, add the new two-letter code, send them with `PUT /titles/<title_id>/subtitle-wish` as `{"languages": [{"language": "en"}, ...]}` (add `"item_id"` for one episode), then search as above. Keep the languages already in the wish.
+- Get a language that is not wanted yet. For the whole title, start from the `wish.languages` of a file whose `wish.from` is `title` or `default`, never from an episode or Version override. For one episode, start from that episode's file and add `"item_id"` to the body. Copy every language object unchanged, with its `forced`, `hearing_impaired` and `translate_from`, append `{"language": "<code>"}`, and send them all with `PUT /titles/<title_id>/subtitle-wish` as `{"languages": [...]}`. Then search as above.
 - Where a subtitle came from: read its row. `made` set to `translated`, `translated_partial`, `ai_translated` or `machine_translated` means it was translated, not written by a person. `site` names the subtitle site it came from. `origin` `by_hand` means someone added it by hand, and `place` `built_in` means it is inside the video. If none of these say, the source is unknown. Do not guess.
 
 Use two-letter language codes, such as `en` or `el`.
