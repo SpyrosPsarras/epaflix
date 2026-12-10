@@ -9,3 +9,4 @@ metadata:
 files:
   - open-webui-env.enc.yaml
   - open-webui-redis-env.enc.yaml
+  - volume-backup.enc.yaml

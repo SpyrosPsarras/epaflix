@@ -13,6 +13,7 @@ outputs:
   discord-windmill: 35.discord/windmill
   remote-pi: 17.remote-pi/cpamanager
   homelable: 40.homelable
+  ai: 32.ai
 
 volumes:
   - {namespace: servarr, pvc: lidarr-config-pithari, mode: live, deploymentName: lidarr, deployment: 08.servarr/lidarr/lidarr.yaml, selector: {app: lidarr}, start: "02:03"}
@@ -39,6 +40,7 @@ volumes:
       - {cron: "37 5 * * *", timeZone: Etc/UTC, name: qbt-temp-residue-check}
   - {namespace: app-authentik, pvc: authentik-media-pvc-pithari, mode: live, deploymentName: authentik-worker, selector: {app.kubernetes.io/name: authentik, app.kubernetes.io/component: worker}, start: "02:24"}
   - {namespace: forgejo, pvc: forgejo-data-pithari, mode: stop, deploymentName: forgejo, deployment: 38.forgejo/deployment.yaml, selector: {app: forgejo}, start: "02:28", callers: [{cron: "30 3 * * *", timeZone: Europe/Athens, name: homelab-sync}]}
+  - {namespace: ai, pvc: open-webui-data-pithari, mode: stop, deploymentName: open-webui, deployment: 32.ai/open-webui.yaml, selector: {app: open-webui}, start: "03:16"}
   - {namespace: servarr, pvc: navidrome-data-pithari, mode: stop, deploymentName: navidrome, deployment: 08.servarr/navidrome/navidrome.yaml, selector: {app: navidrome}, start: "03:20"}
   - {namespace: home-assistant, pvc: esphome-config-pithari, mode: live, deploymentName: esphome, deployment: 36.home-assistant/esphome.yaml, selector: {app: esphome}, start: "02:36"}
   - {namespace: homelable, pvc: homelable-data-pithari, mode: stop, deploymentName: homelable, deployment: 40.homelable/deployment.yaml, selector: {app: homelable}, start: "02:40", callers: [{cron: "30 3 * * *", timeZone: Europe/Athens, name: homelab-sync}]}

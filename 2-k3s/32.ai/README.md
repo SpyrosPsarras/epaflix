@@ -1,6 +1,6 @@
 # GPU apps on k3s
 
-Jellyfin belongs to the `servarr` Argo application. llama-server and Open WebUI belong to the `ai` application in this directory. Open WebUI's Valkey container runs in the same pod.
+Jellyfin belongs to the `servarr` Argo application. llama-server and Open WebUI belong to the `ai` application in this directory. Open WebUI's Valkey container runs in the same pod. Jellyfin and llama-server run on the GPU node `k3s-worker-64`; Open WebUI needs no GPU and runs on the general workers.
 
 ## Storage and scheduling
 
@@ -9,7 +9,7 @@ Jellyfin's `/config` and Open WebUI's data were copied from TrueNAS once on 2026
 | App | Node directory | Container directory |
 | --- | --- | --- |
 | Jellyfin | `/srv/jellyfin/config` | `/config` |
-| Open WebUI | `/srv/open-webui` | `/app/backend/data` |
+| Open WebUI | none: `truenas-iscsi` volume `open-webui-data-pithari` | `/app/backend/data` |
 | llama-server | `/srv/llama-models` (see below) | `/models`, `/data` |
 
 ## Local model
@@ -49,13 +49,15 @@ Revert the switch PR. The previous setup, PrismML's Ternary Bonsai 2.5 27B `PTQ1
 
 ## Placement
 
-Static local PVs retain this data and pin Jellyfin, llama-server and Open WebUI to `k3s-worker-64`. They cannot fail over to another node. The `gpu-local` no-provisioner StorageClass is owned by servarr's `jellyfin/storage.yaml`. No app uses dynamic local-path provisioning. Local PV capacity is a binding declaration, not a disk quota.
+Static local PVs retain this data and pin Jellyfin and llama-server to `k3s-worker-64`. They cannot fail over to another node. The `gpu-local` no-provisioner StorageClass is owned by servarr's `jellyfin/storage.yaml`. No app uses dynamic local-path provisioning. Local PV capacity is a binding declaration, not a disk quota.
 
 Jellyfin mounts `servarr-media` subdirectories for `/movies`, `/tvshows`, and `/animes`. Cache and transcodes use disk-backed `emptyDir` volumes. Valkey's `/data` is also `emptyDir`; its cache and sessions do not survive pod replacement.
 
 Jellyfin and llama-server each request one NVIDIA time-sliced GPU allocation and require the `nvidia` RuntimeClass. Merge and deploy the separate GPU-node/device-plugin change first. It also makes Alloy and node-exporter tolerate the GPU taint and moves GPU monitoring off TrueNAS. Open WebUI requests no GPU and disables its image's embedded Ollama process.
 
-Memory limits total 26.5 GiB on a 24 GiB node: Jellyfin 4 GiB, llama-server 18 GiB (equal to its request), Open WebUI 4 GiB, and Valkey 512 MiB. CPU limits are 4 for llama-server and 2 each for Open WebUI and Valkey.
+Memory limits on `k3s-worker-64` total 22 GiB on a 24 GiB node: Jellyfin 4 GiB and llama-server 18 GiB (equal to its request). CPU limits are 4 for llama-server.
+
+Open WebUI keeps its SQLite database, uploads and vector index on `open-webui-data-pithari` (`truenas-iscsi`), so it can run on any general worker. Its Valkey container keeps no data. The volume has a nightly `stop` backup at 03:16 UTC (`2-k3s/_volume-backup`): it scales Open WebUI to 0 for the copy and back, which is why `app-ai.yaml` ignores the Deployment's replicas. The data moved off `/srv/open-webui` on `k3s-worker-64` on 2026-12-11. The old `gpu-local` PV `open-webui-data-pv` and claim `open-webui-data` stay as the rollback copy until a later cleanup.
 
 ## Endpoints and cutover checks
 
