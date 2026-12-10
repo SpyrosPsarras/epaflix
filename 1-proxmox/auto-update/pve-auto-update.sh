@@ -65,7 +65,7 @@ py() { python3 -c "import json, sys; d = json.load(sys.stdin); $1" "${@:2}"; }
 # Like py, but fails unless the JSON is a list.
 pylist() { python3 -c "import json, sys; d = json.load(sys.stdin); isinstance(d, list) or sys.exit(3); $1" "${@:2}"; }
 log() { echo "pve-auto-update: $*"; }
-hour() { date -d "@$(now)" +%-H; }
+hour() { TZ=UTC date -d "@$(now)" +%-H; }
 
 LOCKED=0
 # Removes this run's pending marker and the lock; prints what it could not remove.
@@ -149,6 +149,14 @@ primaries_moved() {
     awk -v vms=" $VMS " 'index(vms, " " $2 " ") || $3 != "True" {bad = 1} END {exit bad}' <<<"$p"
 }
 
+# Prints how many unfinished volume-backup pods run on this node's k3s VMs.
+backups_on_node() {
+    local p
+    p=$(kubectl_remote get pods -A -l app.kubernetes.io/component=volume-backup \
+        --field-selector=status.phase!=Succeeded,status.phase!=Failed --no-headers '-o=custom-columns=NODE:.spec.nodeName') || return 1
+    awk -v vms=" $VMS " 'index(vms, " " $1 " ") {n++} END {print n + 0}' <<<"$p"
+}
+
 cluster_ok() {
     pvesh_json /cluster/status | python3 -c '
 import json, sys
@@ -173,7 +181,7 @@ run() {
     [[ ${1:-} == --now ]] && force=1
     if (( ! force )); then
         [[ ${ROTATION[$(( $(now) / 86400 % ${#ROTATION[@]} ))]} == "$NODE" ]] || { log "not $NODE's night"; exit 0; }
-        (( $(hour) < CUTOFF_HOUR )) || { log "started after 0$CUTOFF_HOUR:00"; exit 0; }
+        (( $(hour) < CUTOFF_HOUR )) || { log "started after 0$CUTOFF_HOUR:00 UTC"; exit 0; }
     fi
     [[ ! -e $STATE/failed ]] || skip "an earlier run failed: $(cat "$STATE/failed")"
     cluster_ok || skip "the cluster is not quorate or a node is offline"
@@ -213,12 +221,18 @@ run() {
     for vm in $VMS; do
         kubectl_remote cordon "$vm" || abort "cordoning $vm failed"
     done
-    local moved_wait
-    moved_wait=$(now)
+    local cordoned n
+    cordoned=$(now)
     until primaries_moved; do
-        (( $(now) - moved_wait < 600 )) || abort "a CNPG primary was not Ready off this node 10 minutes after cordoning"
+        (( $(now) - cordoned < 600 )) || abort "a CNPG primary was not Ready off this node 10 minutes after cordoning"
         nap 15
     done
+    waited=$(now)
+    until n=$(backups_on_node) && (( n == 0 )); do
+        (( $(now) - cordoned < 2100 )) || abort "volume backups on this node did not finish, or could not be listed, 35 minutes after cordoning"
+        nap 15
+    done
+    (( $(now) == waited )) || log "waited $(( $(now) - waited )) s for volume backups on this node"
     for vm in $VMS; do
         GUEST_TIMEOUT=1200 kubectl_remote drain "$vm" "${DRAIN_FLAGS[@]}" || abort "draining $vm failed"
     done
