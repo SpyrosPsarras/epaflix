@@ -52,7 +52,7 @@ schema:
       default: 0
     note:
       type: string
-      description: Optional note
+      description: 'Optional note; write "tight long" in it for a tight long, so the daily screen flags a shock day'
       default: ''
     book:
       type: string

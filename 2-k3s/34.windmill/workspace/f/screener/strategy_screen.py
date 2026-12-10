@@ -1791,7 +1791,7 @@ def stored_update(row, bars, calendar, as_of, note=None, hold_adx=0):
 def new_row(item, live, last_data_date):
     """A row for screener.signals from a qualified signal of today (live) or a recomputed past signal (not live)."""
     levels = item["levels"] if "levels" in item else item
-    original = {"warnings": item.get("warnings", []), "sector_etf": item.get("sector_etf"),
+    original = {"warnings": item.get("warnings", []), "sector_etf": item.get("sector_etf"), "tight_long": bool(item.get("tight_long")),
                 "scoring": [{"name": x["name"], "earned": x["earned"]} for x in item.get("scoring", [])],
                 "levels": {k: v for k, v in levels.items() if k not in ("entry", "stop", "target", "reward_risk")} if "levels" in item else {}}
     if not live:
@@ -1893,6 +1893,39 @@ def position_unknown(pos, note):
             "stalled": False, "data_status": "unavailable"}
 
 
+# A shock day inside a tight long: a close tight_long_shock_drop or more below the previous close, ATR(14) up on the day
+# and a low below every low since the buy. Index tight long backtest since 1999 (1.5 ATR stop, 10 sessions): 26 of 353
+# QQQ / SPY trades had one, 4 ended positive (-4.5% per trade against +0.2% / -0.1% without); held from the next open
+# to the exit QQQ made -0.95% on average, 19% positive (21 cases), SPY +0.51% (5 cases, three in 2008). A note only.
+TIGHT_LONG_SHOCK_DROP = 0.03
+TIGHT_LONG_SHOCK_TEXT = ("shock day {day} (close {change:+.1%}, ATR up, a new low since the buy): in the backtest 4 of 26 "
+                         "index tight longs with one ended positive; from the next open QQQ made -0.95% on average, 19% "
+                         "positive. Consider selling at the next open")
+
+
+def is_tight_long(pos, signal=None):
+    """A position declared a tight long: the note says so, or the screener signal it follows was one."""
+    original = (signal or {}).get("original") or {}
+    if isinstance(original, str):
+        try:
+            original = json.loads(original)
+        except ValueError:
+            original = {}
+    return ("tight long" in str(pos.get("note") or "").lower() or bool((signal or {}).get("tight_long"))
+            or bool(isinstance(original, dict) and original.get("tight_long")))
+
+
+def tight_long_shock(bars, series, i, last):
+    """The first shock day from the bar after the buy (i) to the last bar, as (index, change), or None."""
+    atr, low = series["atr14"], bars.low[i]
+    for k in range(i + 1, last + 1):
+        change = bars.close[k] / bars.close[k - 1] - 1
+        if (change <= -TIGHT_LONG_SHOCK_DROP and atr[k] and atr[k - 1] and atr[k] > atr[k - 1] and bars.low[k] < low):
+            return k, change
+        low = min(low, bars.low[k])
+    return None
+
+
 def position_status(pos, bars, series, cfg, signal=None, short_today=(), earnings_days=None):
     """Hold or sell for one of your positions, by the backtested exit rules from the buy day on: stop, target, time exit
     after holding_days, and with momentum_hold_adx the ADX momentum hold (the stop does not apply while the trend is up;
@@ -1955,7 +1988,11 @@ def position_status(pos, bars, series, cfg, signal=None, short_today=(), earning
                and abs(r_now) <= cfg["swap_band_r"])
     if stalled:
         flags.append(f"stalled: {sessions} sessions, {r_now:+.2f}R")
-    return {**view, "advice": advice, "reason": reason, "flags": flags, "close": round(close, 4),
+    tight = is_tight_long(pos, signal)
+    shock = tight_long_shock(bars, series, i, last if j is None else j) if tight else None
+    if shock and advice == "hold":
+        flags.insert(0, TIGHT_LONG_SHOCK_TEXT.format(day=bars.dates[shock[0]].isoformat(), change=shock[1]))
+    return {**view, "tight_long": tight, "shock_day": bars.dates[shock[0]].isoformat() if shock else None, "advice": advice, "reason": reason, "flags": flags, "close": round(close, 4),
             "return": round(close / buy - 1, 4), "r_now": round(r_now, 3), **levels, "sessions_held": sessions,
             "momentum_hold": bool(held), "stalled": stalled, "exit_date": bars.dates[j].isoformat() if j is not None else None,
             "exit_price": round(price, 4) if j is not None else None, "data_status": "ok"}
