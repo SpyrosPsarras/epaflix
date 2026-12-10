@@ -102,7 +102,7 @@ spec:
               mountPath: /keeper
       containers:
         - name: t3
-          image: ghcr.io/spyrospsarras/t3-runtime:work-inputs-3c43a62fe44d3e17262deb0cbb620732
+          image: ghcr.io/spyrospsarras/t3-runtime:work-inputs-eb64e01a523662dbb13600effb206be9
           imagePullPolicy: IfNotPresent
           command: [bash, /scripts/entrypoint.sh]
           env:
