@@ -704,8 +704,8 @@ spec:
             severity: warning
             component: servarr
           annotations:
-            summary: "Prowlarr indexer backoff, banned indexer (delete in Prowlarr), or check failure"
-            description: "The hourly prowlarr-indexer-health Job ({{ $labels.job_name }}) failed because Prowlarr raised IndexerLongTermStatusCheck (an indexer has been failing for more than 6 hours), a banned indexer is configured, or a health/indexer endpoint fetch failed. Inspect the Job logs. For backoff, check credentials/rate-limits in the Prowlarr UI. Delete any banned indexers in Prowlarr; the ban list is BANNED_DEFINITIONS in check.py in 2-k3s/maintenance/prowlarr-indexer-health-cronjob.yaml. Closes the #471/#477 silent-backoff gap (#607)."
+            summary: "Prowlarr category short of indexers, indexer down for days, banned indexer, or check failure"
+            description: "The hourly prowlarr-indexer-health Job ({{ $labels.job_name }}) failed because a top category (Movies 2000, Audio 3000, TV 5000) has fewer than 2 enabled indexers outside backoff, an enabled indexer has failed for more than 3 days, a banned indexer is configured, or an indexer/indexerstatus endpoint fetch failed. Inspect the Job logs. Fix a long-failing indexer (credentials, rate limits, account pauses) or disable it in Prowlarr; add an indexer if a category is short. Delete any banned indexers in Prowlarr; the ban list is BANNED_DEFINITIONS in check.py in 2-k3s/maintenance/prowlarr-indexer-health-cronjob.yaml. Closes the #471/#477 silent-backoff gap (#607)."
 
     - name: prowlarr-appsync-drift
       interval: 60s
