@@ -111,10 +111,11 @@ vfio_iommu_type1
 vfio_pci
 ```
 
-`/etc/modprobe.d/zfs.conf` caps ARC at 2 GiB:
+`/etc/modprobe.d/zfs.conf` caps ARC at 1 GiB. VM 1064 locks all of its memory for the GPU, so every GiB the host does not cache is a GiB the VM can have. The llama-server model is far larger than either cap, so the smaller cache costs little. The cap was 2 GiB until 2026-12-10.
 
 ```text
-options zfs zfs_arc_max=2147483648
+options zfs zfs_arc_max=1073741824
+options zfs zfs_dirty_data_max=536870912
 ```
 
 After restoring these files, run `update-initramfs -u -k all` and `proxmox-boot-tool refresh`, then reboot before starting the GPU guest.
