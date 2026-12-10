@@ -10,8 +10,8 @@ APP = Path(__file__).resolve().parents[1]
 ROOT = APP.parents[1]
 ALERTS = ROOT / "2-k3s/10.observability/alertmanager-config"
 KEYS = {
-    "PROXMOX_SECRET", "TRAEFIK_PASSWORD", "JELLYFIN_KEY", "RADARR_KEY", "SONARR_KEY",
-    "PROWLARR_KEY", "QBITTORRENT_KEY", "SEERR_KEY", "HOMEASSISTANT_TOKEN", "PAPERLESS_TOKEN", "IMMICH_KEY",
+    "PROXMOX_SECRET", "TRAEFIK_PASSWORD", "JELLYFIN_KEY",
+    "PROWLARR_KEY", "QBITTORRENT_KEY", "HOMEASSISTANT_TOKEN", "PAPERLESS_TOKEN", "IMMICH_KEY",
 }
 AREAS = {"servers", "network", "storage", "apps"}
 TRAEFIK = {
@@ -32,12 +32,9 @@ SOURCES = [
     (peer("observability", {"app.kubernetes.io/name": "alertmanager"}), 9093),
     (TRAEFIK, 8080),
     (peer("servarr", {"app": "jellyfin"}), 8096),
-    (peer("servarr", {"app": "radarr"}), 7878),
-    (peer("servarr", {"app": "sonarr"}), 8989),
     (peer("servarr", {"app": "prowlarr"}), 9696),
     (peer("servarr", {"app": "qbittorrent"}), 8080),
     (peer("servarr", {"app": "tdarr"}), 8265),
-    (peer("servarr", {"app": "seerr"}), 5055),
     (peer("home-assistant", {"app": "home-assistant"}), 8123),
     (peer("paperless", {"app": "paperless"}), 8000),
     (peer("immich", {"app.kubernetes.io/instance": "immich", "app.kubernetes.io/name": "server"}), 2283),
