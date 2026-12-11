@@ -48,7 +48,7 @@ helmCharts:
     includeCRDs: false
   - name: kube-prometheus-stack
     repo: oci://ghcr.io/prometheus-community/charts
-    version: "94.7.1"
+    version: "95.0.0"
     releaseName: kube-prometheus-stack
     namespace: observability
     valuesFile: prometheus-values.yaml
