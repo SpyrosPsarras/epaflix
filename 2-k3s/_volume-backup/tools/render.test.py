@@ -176,6 +176,21 @@ class RenderTest(unittest.TestCase):
             with self.assertRaises(SystemExit, msg=bad):
                 render.excludes({"pvc": "p", "excludes": [bad]})
 
+    def test_memory_follows_the_row(self):
+        for namespace in table()["outputs"]:
+            rows = [r for r in table()["volumes"] if r["namespace"] == namespace]
+            for d in docs(namespace):
+                if d["kind"] != "CronJob":
+                    continue
+                pod = d["spec"]["jobTemplate"]["spec"]["template"]["spec"]
+                pvc = d["metadata"]["name"].removeprefix("backup-")
+                own = rows if pvc == "maintenance" else [r for r in rows if r["pvc"] == pvc]
+                gi = max([1] + [r.get("memoryGi", 1) for r in own])
+                self.assertEqual(pod["containers"][0]["resources"]["limits"]["memory"], f"{gi}Gi", d["metadata"]["name"])
+                work = next(v for v in pod["volumes"] if v["name"] == "work")
+                self.assertEqual(work["emptyDir"]["sizeLimit"], f"{2 * gi}Gi", d["metadata"]["name"])
+        self.assertIn(4, [r.get("memoryGi") for r in table()["volumes"]])
+
     def test_namespace_plumbing(self):
         t = table()
         for namespace, out in t["outputs"].items():
