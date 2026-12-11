@@ -1822,8 +1822,6 @@ spec:
               or kube_persistentvolumeclaim_info{namespace="paperless",persistentvolumeclaim="paperless-embed-model"}
               or kube_persistentvolumeclaim_info{namespace="paperless",persistentvolumeclaim="paperless-llm-index"}
               or kube_persistentvolumeclaim_info{namespace="renovate",persistentvolumeclaim="renovate-cache"}
-              or kube_persistentvolumeclaim_info{namespace="holyarrs-trial",persistentvolumeclaim="holyarrs-trial-config"}
-              or kube_persistentvolumeclaim_info{namespace="holyarrs-trial",persistentvolumeclaim="holyarrs-trial-restore"}
               or kube_persistentvolumeclaim_info{namespace="vaultwarden",persistentvolumeclaim="vaultwarden-data-pithari"}
             )
           for: 1h

@@ -91,6 +91,4 @@ exempt:
   - {namespace: paperless, pvc: paperless-embed-model, reason: model downloaded by its init container}
   - {namespace: paperless, pvc: paperless-llm-index, reason: rebuilt with document_llmindex rebuild}
   - {namespace: renovate, pvc: renovate-cache, reason: Renovate job queue and cache}
-  - {namespace: holyarrs-trial, pvc: holyarrs-trial-config, reason: trial namespace with no manifests in git}
-  - {namespace: holyarrs-trial, pvc: holyarrs-trial-restore, reason: trial namespace with no manifests in git}
   - {namespace: vaultwarden, pvc: vaultwarden-data-pithari, reason: covered by vaultwarden-backup}
