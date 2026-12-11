@@ -72,6 +72,11 @@ def excludes(row):
     return row.get("excludes", [])
 
 
+def memory_gi(rows):
+    """restic needs about 3 GiB for a large home's index; most volumes fit in 1."""
+    return max([1] + [r.get("memoryGi", 1) for r in rows])
+
+
 def name(row):
     return f"backup-{row['pvc']}"
 
@@ -96,7 +101,7 @@ def cronjob(row, f):
     mounts = [{"name": "data", "mountPath": "/data", "readOnly": True}, {"name": "work", "mountPath": "/work"},
               {"name": "scripts", "mountPath": "/scripts", "readOnly": True}]
     volumes = [{"name": "data", "persistentVolumeClaim": {"claimName": row["pvc"], "readOnly": True}},
-               {"name": "work", "emptyDir": {"sizeLimit": "2Gi"}},
+               {"name": "work", "emptyDir": {"sizeLimit": f"{2 * memory_gi([row])}Gi"}},
                {"name": "scripts", "configMap": {"name": "volume-backup-scripts"}}]
     pod = {"restartPolicy": "Never", "terminationGracePeriodSeconds": 240, "enableServiceLinks": False,
            "securityContext": {"runAsUser": 0, "runAsGroup": 0, "seccompProfile": {"type": "RuntimeDefault"}}}
@@ -122,7 +127,7 @@ def cronjob(row, f):
         "name": "backup", "image": "restic/restic", "command": ["sh", "/scripts/backup.sh"], "env": env,
         "securityContext": {"allowPrivilegeEscalation": False, "readOnlyRootFilesystem": True,
                             "capabilities": {"drop": ["ALL"], "add": ["DAC_READ_SEARCH"]}},
-        "resources": {"requests": {"cpu": "50m", "memory": "128Mi"}, "limits": {"memory": "1Gi"}},
+        "resources": {"requests": {"cpu": "50m", "memory": "128Mi"}, "limits": {"memory": f"{memory_gi([row])}Gi"}},
         "volumeMounts": mounts}]
     pod["volumes"] = volumes
     labels = dict(COMPONENT, **{"volume-backup/pvc": row["pvc"]})
@@ -150,7 +155,8 @@ def rbac(row):
          "subjects": [{"kind": "ServiceAccount", "name": name(row), "namespace": row["namespace"]}]}]
 
 
-def maintenance(namespace, pvcs):
+def maintenance(namespace, rows):
+    pvcs, gi = [r["pvc"] for r in rows], memory_gi(rows)
     pod = {"restartPolicy": "Never", "enableServiceLinks": False, "automountServiceAccountToken": False,
            "securityContext": {"runAsNonRoot": True, "runAsUser": 65532, "runAsGroup": 65532,
                                "seccompProfile": {"type": "RuntimeDefault"}},
@@ -161,10 +167,10 @@ def maintenance(namespace, pvcs):
                        secret_env("access-key", "AWS_ACCESS_KEY_ID"), secret_env("secret-key", "AWS_SECRET_ACCESS_KEY")],
                "securityContext": {"allowPrivilegeEscalation": False, "readOnlyRootFilesystem": True,
                                    "capabilities": {"drop": ["ALL"]}},
-               "resources": {"requests": {"cpu": "50m", "memory": "128Mi"}, "limits": {"memory": "1Gi"}},
+               "resources": {"requests": {"cpu": "50m", "memory": "128Mi"}, "limits": {"memory": f"{gi}Gi"}},
                "volumeMounts": [{"name": "work", "mountPath": "/work"},
                                 {"name": "scripts", "mountPath": "/scripts", "readOnly": True}]}],
-           "volumes": [{"name": "work", "emptyDir": {"sizeLimit": "2Gi"}},
+           "volumes": [{"name": "work", "emptyDir": {"sizeLimit": f"{2 * gi}Gi"}},
                        {"name": "scripts", "configMap": {"name": "volume-backup-scripts"}}]}
     return {"apiVersion": "batch/v1", "kind": "CronJob",
             "metadata": {"name": "backup-maintenance", "namespace": namespace, "labels": dict(COMPONENT)},
@@ -212,7 +218,7 @@ def render():
                 docs += rbac(row)
                 needs_api = True
             docs.append(cronjob(row, f))
-        docs.append(maintenance(namespace, [r["pvc"] for r in rows]))
+        docs.append(maintenance(namespace, rows))
         docs.append(network_policy(namespace, needs_api))
         files[K3S / out / "volume-backup.yaml"] = HEADER + yaml.safe_dump_all(docs, sort_keys=False, width=120)
     return files
