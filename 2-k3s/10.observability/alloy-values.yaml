@@ -200,6 +200,15 @@ alloy:
           }
         }
 
+        // Strata prints a shell placeholder, not a key, in its start-up help.
+        stage.match {
+          selector = `{namespace="ai"}`
+          stage.replace {
+            expression = `(STRATA_API_KEY=\$\(strata launch --show-key\))`
+            replace    = "<self-masked>"
+          }
+        }
+
         // Exposed as loki_process_custom_credential_lines_redacted_total,
         // read by the CredentialRedactedFromLogs alert.
         stage.match {
