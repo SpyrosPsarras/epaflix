@@ -136,9 +136,9 @@ spec:
             - name: ASPNETCORE_URLS
               value: "http://+:9876"
             - name: SONARR_URL
-              value: "http://sonarr:8989"
+              value: "http://holyarrs:6262/sonarr"
             - name: RADARR_URL
-              value: "http://radarr:7878"
+              value: "http://holyarrs:6262/radarr"
             - name: DB_CONNECTION
               value: "postgres"
             - name: DB_HOST
