@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Render volume-backup.yaml into each app directory from volumes.yaml. --check fails on drift."""
+import re
 import sys
 from pathlib import Path
 
@@ -56,6 +57,21 @@ def selector(row):
     return ",".join(f"{k}={v}" for k, v in sorted(row["selector"].items()))
 
 
+EXCLUDE_NAME = re.compile(r"[A-Za-z0-9._+*-]+")
+EXCLUDE_PATH = re.compile(r"(/[A-Za-z0-9._+-]+)+")
+
+
+def excludes(row):
+    """Names (with * only) match at any depth below the volume root, /paths from it; restic and find agree on both."""
+    for e in row.get("excludes", []):
+        parts = e.split("/")
+        ok = (EXCLUDE_NAME.fullmatch(e) or EXCLUDE_PATH.fullmatch(e)) and not {".", ".."} & set(parts) \
+            and e not in ("lost+found", "/lost+found")
+        if not ok:
+            raise SystemExit(f"{row['pvc']}: unsupported exclude {e!r}")
+    return row.get("excludes", [])
+
+
 def name(row):
     return f"backup-{row['pvc']}"
 
@@ -73,6 +89,8 @@ def cronjob(row, f):
         ("START", row["start"]), ("IGNORE_START", "0"), ("DEPLOYMENT", row["deploymentName"]), ("REPLICAS", f["replicas"]),
         ("SELECTOR", selector(row)), ("STOP_WAIT", f["stopWait"]),
         ("DOWNTIME_BUDGET", row.get("downtimeBudgetSeconds", 600))]]
+    if excludes(row):
+        env.append({"name": "EXCLUDES", "value": " ".join(excludes(row))})
     env += [secret_env("password", "RESTIC_PASSWORD"), secret_env("access-key", "AWS_ACCESS_KEY_ID"),
             secret_env("secret-key", "AWS_SECRET_ACCESS_KEY")]
     mounts = [{"name": "data", "mountPath": "/data", "readOnly": True}, {"name": "work", "mountPath": "/work"},

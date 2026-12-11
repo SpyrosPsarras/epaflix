@@ -198,7 +198,8 @@ docker run --rm -v "$restore_dir:/restore" --entrypoint sh "$restic_image" -c \
 
 if restic ls "$snapshot" /work/.backup-manifest >/dev/null 2>&1; then
   restic dump "$snapshot" /work/.backup-manifest >"$secret_dir/manifest.expected"
-  # Same commands as write_manifest in backup.sh, run in the same image.
+  # Same commands as write_manifest in backup.sh, run in the same image. A row's excluded paths are not in the
+  # snapshot, so they are absent here too and need no prune.
   docker run --rm -v "$restore_dir:/restore:ro" --entrypoint sh "$restic_image" -c '
     cd /restore
     stat -c "entry %F %u %g %a %N" .

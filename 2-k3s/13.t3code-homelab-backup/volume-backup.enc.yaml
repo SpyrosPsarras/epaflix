@@ -1,0 +1,27 @@
+apiVersion: v1
+kind: Secret
+metadata:
+    name: volume-backup
+    namespace: t3code-homelab
+    labels:
+        app.kubernetes.io/component: volume-backup
+type: Opaque
+stringData:
+    access-key: ENC[AES256_GCM,data:dqsRjEI3yktO1WU1mHsdjoC4akM=,iv:YTrqJDRR/DmjriunG/Fa5t1a6OVdPoe8xdI/rizOPdQ=,tag:15myitwJgz6NiUTDQ5+TEA==,type:str]
+    secret-key: ENC[AES256_GCM,data:9aV7t7SDKLEIXnI70XriDj1uWin8/vWA17CqLyo3WFf7PwjFGBL/xg==,iv:zTz91199T7nf0EBMp8P0wnc6Tyg7IHDaYuUQhtETUds=,tag:XLAdY+3FWKuKoTxJ8yzfuQ==,type:str]
+    password: ENC[AES256_GCM,data:Ny27xdeDonbfmbOzdpuYqITN1zq6Su1NA7ehzGXXRJpqSy37lMYP7w==,iv:dazo1QBZxCWH3a5UTqKO/Vp8osvPxbTA2rFYaf6H384=,tag:GaNn8daLH1gXe48y83XY3Q==,type:str]
+sops:
+    age:
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBSVXpMUW1uckdKN3ByL0ZO
+            dWlwSDl2eGpXUXVjelB1Rkk5c2dueTBSUjJVCld4VHFRdlRUT2V4RXVYZ2dPZ0FS
+            L2pYVHl3amVrVDNzVWc4cHVjL2FZb1UKLS0tIEdLMjNSb1lEbXN5MFY0T1BobUFV
+            NnVZRkwvTnVBSWcvQmRwdzFseko3MmsKvKNdF3190nJvlGIDuNNmFfCGqamaqcWj
+            Q4Yr3xvG3MLxhs1qq/3Lu/a0mkQ2EB+KEq4GIbQdnq82wbdSkMkB/g==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1586thf5vkcdf5lcn3zwjpu8ltkwyq8efrhj8lr0vdrrt9k5f3qgsxeg7gx
+    encrypted_regex: ^(data|stringData)$
+    lastmodified: "2026-12-10T20:48:31Z"
+    mac: ENC[AES256_GCM,data:QcpeWGhEvFeGwqRfB1OIE6plp4f8r9pRnAvYfzsI8K/sZ1ZFUiU6qEyOJvwE9iMgDR5TQUZ+WJrqOOcdSeer9kMkgWiHkXS2kmLpxQOdag7Ni8Nh3FIZrWxj8P9xWsFpCWM3iRR4JzROKTyfghPY7S8mayQxy3gx0lup4tkcRsA=,iv:2rhdB7Rao9eg8141sLO+qXSJ2hQabUnCS52ZOF3+NNI=,tag:YXEuj1oQ6MIqy/qFbJvtbg==,type:str]
+    version: 3.13.3

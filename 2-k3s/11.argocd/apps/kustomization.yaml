@@ -43,6 +43,7 @@ resources:
   - app-t3-build.yaml
   - app-t3code-homelab.yaml
   - app-t3code-homelab-access.yaml
+  - app-t3code-homelab-backup.yaml
   - app-t3code-work.yaml
   - app-traefik.yaml
   - app-vaultwarden.yaml

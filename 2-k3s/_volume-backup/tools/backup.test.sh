@@ -69,7 +69,7 @@ setup() {
   echo hello >"$T/data/a.txt"; ln -s a.txt "$T/data/link"; mkfifo "$T/data/fifo"
   echo 1 >"$T/state/replicas"; echo 5 >"$T/state/generation"; echo Running >"$T/state/pods"; : >"$T/state/calls"
   export FAKE_STATE="$T/state" WORK="$T/work" MOUNT="$T/data" NAMESPACE=ns PVC=vol REPO_BASE=s3:http://x/volume-backups
-  export DEPLOYMENT=app REPLICAS=1 SELECTOR=app=app STOP_WAIT=4 DOWNTIME_BUDGET=60 IGNORE_START=1 START=00:00
+  export DEPLOYMENT=app REPLICAS=1 SELECTOR=app=app STOP_WAIT=4 DOWNTIME_BUDGET=60 IGNORE_START=1 START=00:00 EXCLUDES=
   export KUBERNETES_SERVICE_HOST=10.0.0.1 KUBERNETES_SERVICE_PORT=443 PATH="$ROOT/bin:$BASE_PATH"
 }
 
@@ -83,6 +83,7 @@ has() { calls | grep -q -- "$1"; }
 order() { calls | grep -n -- "$1" | head -n 1 | cut -d: -f1; }
 
 BASE_PATH=$PATH
+REAL_RESTIC=$(command -v restic || true)
 make_fakes
 
 setup; export MODE=live; run
@@ -170,6 +171,40 @@ check test_manifest_entries sh -c '
   m="'"$T"'/work/.backup-manifest"
   grep -qE "^entry directory .* '"'"'?\.'"'"'?$" "$m" && [ "$(grep -cE "^entry directory .* '"'"'?\.'"'"'?$" "$m")" = 1 ] && grep -q "a.txt" "$m" && grep -q "link'"'"' -> '"'"'a.txt" "$m" &&
   grep -q "^[0-9a-f]\{64\}  ./a.txt" "$m" && ! grep -q "lost+found" "$m" && ! grep -q fifo "$m"'
+
+setup; export MODE=stop; mkdir -p "$MOUNT/sub/deep" "$MOUNT/x/cache"
+echo s >"$MOUNT/sub/deep/f"; echo c >"$MOUNT/x/cache/f"; echo t >"$MOUNT/z.tmp"; echo k >"$MOUNT/x/keep"
+EXCLUDES='/sub cache *.tmp'; export EXCLUDES; run
+check test_excludes_reach_restic_and_manifest sh -c '
+  m="'"$T"'/work/.backup-manifest"; c="'"$T"'/state/calls"
+  [ '$rc' = 0 ] && grep -qF -- "--exclude '"$T"'/data/sub --exclude '"$T"'/data/**/cache --exclude '"$T"'/data/**/*.tmp" "$c" &&
+  grep -q "^[0-9a-f]\{64\}  ./x/keep" "$m" && grep -q "./x'"'"'\?$" "$m" &&
+  ! grep -q "sub" "$m" && ! grep -q "cache" "$m" && ! grep -q "z.tmp" "$m"'
+
+setup; export MODE=live; EXCLUDES='node_modules /a.txt'; export EXCLUDES; run
+check test_live_excludes_reach_restic sh -c '[ '$rc' = 0 ] && grep -qF -- "--exclude '"$T"'/data/**/node_modules --exclude '"$T"'/data/a.txt" "'"$T"'/state/calls"'
+
+if [ -n "$REAL_RESTIC" ]; then
+  setup; export MODE=stop
+  mkdir -p "$MOUNT/deep/cache" "$MOUNT/keep/data" "$MOUNT/x" "$MOUNT/sub/s" "$T/realbin"
+  echo y >"$MOUNT/deep/cache/y"; echo f >"$MOUNT/keep/cache"; echo d >"$MOUNT/keep/data/d"
+  echo t >"$MOUNT/x/z.tmp"; echo t >"$MOUNT/top.tmp"; echo h >"$MOUNT/keep/.hidden"; echo k >"$MOUNT/keep/k"; echo s >"$MOUNT/sub/s/f"
+  cp "$ROOT/bin/kubectl" "$T/realbin/"; ln -s "$REAL_RESTIC" "$T/realbin/restic"
+  EXCLUDES='/sub cache data *.tmp .*'; REPO_BASE="$T/repo"; RESTIC_PASSWORD=test; export EXCLUDES REPO_BASE RESTIC_PASSWORD
+  PATH="$T/realbin:$BASE_PATH"; run
+  "$REAL_RESTIC" -q -r "$T/repo/ns/vol" --cache-dir "$T/work/cache" restore latest --target "$T/restored" >/dev/null 2>&1
+  (cd "$T/restored$MOUNT" && {
+    stat -c 'entry %F %u %g %a %N' .
+    find . -mindepth 1 -xdev -path ./lost+found -prune -o ! -type s ! -type p ! -type b ! -type c -exec stat -c 'entry %F %u %g %a %N' {} + | sort
+    find . -xdev -path ./lost+found -prune -o -type f -exec sha256sum {} + | sort -k 2; }) >"$T/manifest.actual" 2>/dev/null
+  PATH="$ROOT/bin:$BASE_PATH"
+  check test_real_restic_excludes_match_restored_manifest sh -c '
+    m="'"$T"'/work/.backup-manifest"
+    [ '$rc' = 0 ] && cmp -s "$m" "'"$T"'/manifest.actual" && grep -q "  ./keep/k$" "$m" &&
+    ! grep -q -e cache -e "keep/data" -e "\.tmp" -e "/sub" -e "\.hidden" "$m"'
+else
+  echo "SKIP test_real_restic_excludes_match_restored_manifest (no restic on PATH)"
+fi
 
 setup; export PVCS="vol other"; printf '1\n' >"$FAKE_STATE/check_rc"; rc=0; sh "$HERE/maintenance.sh" >"$T/out" 2>&1 || rc=$?
 check test_maintenance_failed_check_skips_prune sh -c '[ '$rc' != 0 ] && ! grep -q "forget\|prune" "'"$T"'/state/calls"'
