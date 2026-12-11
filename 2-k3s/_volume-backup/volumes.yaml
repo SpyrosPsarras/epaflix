@@ -21,6 +21,17 @@ volumes:
   - {namespace: servarr, pvc: prowlarr-config-pithari, mode: live, deploymentName: prowlarr, deployment: 08.servarr/prowlarr/prowlarr.yaml, selector: {app: prowlarr}, start: "02:10"}
   - {namespace: servarr, pvc: soularr-data-pithari, mode: live, deploymentName: soularr, deployment: 08.servarr/soularr/soularr.yaml, selector: {app: soularr}, start: "03:37"}
   - namespace: servarr
+    pvc: jellyfin-config
+    mode: stop
+    deploymentName: jellyfin
+    deployment: 08.servarr/jellyfin/jellyfin.yaml
+    selector: {app: jellyfin}
+    start: "03:54"
+    callers:
+      - {cron: "23 */3 * * *", timeZone: Etc/UTC, name: gntm-star-download}
+      - {cron: "38 */3 * * *", timeZone: Etc/UTC, name: camping-megatv-download}
+      - {cron: "53 */3 * * *", timeZone: Etc/UTC, name: first-dates-star-download}
+  - namespace: servarr
     pvc: qbittorrent-config-pithari
     mode: stop
     deploymentName: qbittorrent

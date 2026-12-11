@@ -5,7 +5,7 @@ Nightly restic backups of the `truenas-iscsi` app volumes to MinIO bucket `volum
 ## How it works
 
 - `volumes.yaml` lists every backed-up volume and every exempt one. `render.py` writes `volume-backup.yaml` into each app directory: the scripts ConfigMap, one CronJob `backup-<pvc>` per volume, stop-mode RBAC, a weekly `backup-maintenance` CronJob and NetworkPolicy `volume-backup`. Edit the table or the scripts, run `python3 2-k3s/_volume-backup/render.py`, commit both. CI fails on drift.
-- Each job mounts only its volume, read-only, as root with only `DAC_READ_SEARCH`, on the node where the app runs (podAffinity). It reaches MinIO through Traefik.
+- Each job mounts only its volume, read-only, as root with only `DAC_READ_SEARCH`, on the node where the app runs (podAffinity), with the app's tolerations, so it can follow the app onto the tainted GPU node. It reaches MinIO through Traefik.
 - `live` rows are copied while the app runs. `stop` rows (live databases) scale the Deployment to 0 with `kubectl scale --current-replicas`, write `.backup-manifest` (type, owner, mode, link target and sha256 of every entry), back up, scale back and tag the snapshot `verified`. A failed run forgets its snapshot. Rows whose Deployment has `replicas: 0` in git run as `idle`: no affinity, no scaling.
 - `backup-maintenance` runs Sundays at 08:00 UTC: `check --read-data`, then forget unverified snapshots older than 7 days, forget verified ones beyond 14 daily, 8 weekly and 12 monthly, and `prune`.
 - Credentials come from Secret `volume-backup` in each namespace (SOPS, one shared MinIO key and restic password from the vault).
