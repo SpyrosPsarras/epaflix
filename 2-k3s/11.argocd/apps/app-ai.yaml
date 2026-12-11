@@ -17,6 +17,11 @@ spec:
       selfHeal: true
       prune: true
   ignoreDifferences:
+    - group: apps
+      kind: Deployment
+      name: open-webui
+      jsonPointers:
+        - /spec/replicas
     - group: ""
       kind: Service
       jsonPointers:

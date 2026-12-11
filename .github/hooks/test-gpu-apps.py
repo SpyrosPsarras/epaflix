@@ -71,6 +71,11 @@ class GpuAppsTests(unittest.TestCase):
     def test_open_webui_uses_llama_server_and_local_redis(self):
         pod = resource("2-k3s/32.ai/open-webui.yaml", "Deployment", "open-webui")["spec"]["template"]["spec"]
         self.assertNotIn("runtimeClassName", pod)
+        self.assertNotIn("tolerations", pod)
+        claims = {volume["name"]: volume["persistentVolumeClaim"]["claimName"] for volume in pod["volumes"] if "persistentVolumeClaim" in volume}
+        self.assertEqual(claims, {"data": "open-webui-data-pithari"})
+        pvc = resource("2-k3s/32.ai/storage.yaml", "PersistentVolumeClaim", "open-webui-data-pithari")["spec"]
+        self.assertEqual(pvc["storageClassName"], "truenas-iscsi")
         webui, redis = pod["containers"]
         env = {entry["name"]: entry for entry in webui["env"]}
         self.assertEqual(env["USE_OLLAMA_DOCKER"]["value"], "false")
@@ -117,7 +122,7 @@ class GpuAppsTests(unittest.TestCase):
         llama = resource("2-k3s/32.ai/llama-server.yaml", "Deployment", "llama-server")["spec"]["template"]["spec"]["containers"][0]["resources"]
         self.assertEqual(llama["requests"]["memory"], llama["limits"]["memory"])
         total_mib = 0
-        for path, name in [("2-k3s/08.servarr/jellyfin/jellyfin.yaml", "jellyfin"), ("2-k3s/32.ai/llama-server.yaml", "llama-server"), ("2-k3s/32.ai/open-webui.yaml", "open-webui")]:
+        for path, name in [("2-k3s/08.servarr/jellyfin/jellyfin.yaml", "jellyfin"), ("2-k3s/32.ai/llama-server.yaml", "llama-server")]:
             for container in resource(path, "Deployment", name)["spec"]["template"]["spec"]["containers"]:
                 total_mib += mib(container["resources"]["requests"]["memory"])
         self.assertLessEqual(total_mib, 22 * 1024)

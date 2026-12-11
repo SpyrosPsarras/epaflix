@@ -1,0 +1,27 @@
+apiVersion: v1
+kind: Secret
+metadata:
+    name: volume-backup
+    namespace: ai
+    labels:
+        app.kubernetes.io/component: volume-backup
+type: Opaque
+stringData:
+    access-key: ENC[AES256_GCM,data:ouSJTw2Ky63Gw4a2f/AhB0GhlT4=,iv:bf42rHG8qpz6vCrwcRllP6clblBDygO5YMJNoJqaZ8o=,tag:+3oKxitZHDAzDnPVjGbM9Q==,type:str]
+    secret-key: ENC[AES256_GCM,data:jl1GE7X6PQKgt3AReoJdB2zdkCIsfjArL4+6EEKAtpED/SfzjUeQ/w==,iv:l2CcDKZmftA/f7RWq6v5Rcn0g2twxRY77zytpRqeNwE=,tag:PyEhh5Kw16Snm+q1gIH5Gw==,type:str]
+    password: ENC[AES256_GCM,data:6nbn78XJGHEY9acv0cBTibWiA0pJlpGzH5QipM0htSaXsWBThhxQmw==,iv:JreYqOqzIACvMVfI9GFe3toXHjDOkMeShrrEVODxlzI=,tag:rVLYB4H+2/BTM2WNWYn5+g==,type:str]
+sops:
+    age:
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBFa3J5MmYrbGsyRVBQUFEx
+            K0Zad0l5UTJHLzBKMUlHSkJKQWFzcExqRDI4CmIvRFBvY1VvSjh5dmNKN1RRMU51
+            Zlp4aFpYd2JWU0R6bU13M3pVaFRNZG8KLS0tIHNldnRxbi80enZEd2U3dWFEOGt1
+            SFNnNkJJMFhDeVEyMDJoWllmY2huWXcKgdBJYWHvizDB2pkbVJLk4cKss4uNJAhz
+            0QicR6PhcYqa4ertgQXDbJzGRgXeovORKghzODPffn3KDMHJUSZWKQ==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1586thf5vkcdf5lcn3zwjpu8ltkwyq8efrhj8lr0vdrrt9k5f3qgsxeg7gx
+    encrypted_regex: ^(data|stringData)$
+    lastmodified: "2026-12-10T18:13:09Z"
+    mac: ENC[AES256_GCM,data:NZ8sXX9gm4LsztdwCzDFuEJWGbV7Cb+rfPQEUpyPqeGrNIxLEmPbAiWnr7U0HPEbRW4JCpbhSZJZUn4AY8ZTP/8VF8B1oRO4yjwxqYx34IdcsTniPx2m0zWz+EUcONqoQRHcM8u/pBMv0futkmKlCpXA67PZsDd1P8Zw0lcWMeM=,iv:8kwLa3T5BlmsCS/QcDlL+6ELOlM8KJeMjLxx+weCZ3c=,tag:WPN93BHd1b4t35+a0LRDkQ==,type:str]
+    version: 3.13.3

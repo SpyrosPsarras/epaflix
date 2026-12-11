@@ -1172,7 +1172,7 @@ spec:
                 or
                 kube_job_owner{namespace="paperless", owner_kind="CronJob", owner_name="paperless-backup"}
                 or
-                kube_job_owner{namespace=~"app-authentik|discord-media|discord-windmill|forgejo|home-assistant|homelable|remote-pi|servarr", owner_kind="CronJob", owner_name=~"backup-.+"}
+                kube_job_owner{namespace=~"ai|app-authentik|discord-media|discord-windmill|forgejo|home-assistant|homelable|remote-pi|servarr", owner_kind="CronJob", owner_name=~"backup-.+"}
               )
             )
             or

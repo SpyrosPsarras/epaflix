@@ -19,7 +19,8 @@ WORK = {"t3code-work", "mcp-hub-work"}
 STOP_APPS = {"app-discord.yaml": {("discord-media", "openclaw"), ("discord-windmill", "openclaw")},
              "app-remote-pi.yaml": {("remote-pi", "cpa-manager-plus")},
              "app-homelable.yaml": {("homelable", "homelable")},
-             "app-forgejo.yaml": {("forgejo", "forgejo")}}
+             "app-forgejo.yaml": {("forgejo", "forgejo")},
+             "app-ai.yaml": {("ai", "open-webui")}}
 
 
 def table():

@@ -19,10 +19,6 @@ spec:
       labels:
         app: open-webui
     spec:
-      tolerations:
-        - key: nvidia.com/gpu
-          operator: Exists
-          effect: NoSchedule
       terminationGracePeriodSeconds: 60
       securityContext:
         supplementalGroups: [568]
@@ -152,7 +148,7 @@ spec:
       volumes:
         - name: data
           persistentVolumeClaim:
-            claimName: open-webui-data
+            claimName: open-webui-data-pithari
         - name: redis-data
           emptyDir: {}
 ---
