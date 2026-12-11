@@ -27,7 +27,7 @@ res_ok='[
 nodes_ok=$'k3s-master-51   <none>   True\nk3s-master-52   <none>   True\nk3s-worker-64   <none>   True\nk3s-worker-66   <none>   True'
 
 reset() {
-    rm -rf "$work/state" "$work/calls" "$work/mail" "$work/silences" "$work/backup-on"; mkdir -p "$work/state"; : >"$work/calls"
+    rm -rf "$work/state" "$work/calls" "$work/mail" "$work/silences" "$work/backup-on" "$work/skew"; mkdir -p "$work/state"; : >"$work/calls"
     STATE=$work/state NODE=shypowder NOW=$(day 20000)
     STATUS=$status_ok RES=$res_ok TASKS='[]' NODES_OUT=$nodes_ok
     SIM_OUT=$'Inst pve-manager [9.2.25] (9.3.1 Proxmox:trixie)\nConf pve-manager'
@@ -35,7 +35,7 @@ reset() {
     ONBOOT_STOPPED='' REBOOT_RC=0 UNCORDON_FAIL='' PRIMARY_MOVED_AT=0 TASKS_FAIL_NODE='' SIM_RC=0 SIM_BIG=0 APT_SECS=0
     CONFIG_FAIL='' CONFIG_BAD='' BACKUP_AFTER_APT=0 FAIL_DURING_STATUS=0 TASKS_OBJ=0
     BACKUP_ON_SILENCE=0 CLEAR_ON_NAP=0 BREAK_SILENCE_FILE=0 EXPIRE_FAIL='' LOCK_STRAY=0 CORDON_FAIL=''
-    ESP_OUT='D2AA-F380 300' ESP_RC=0 VB_UNTIL=0 VB_NODE=k3s-worker-64 VB_FAIL=0
+    ESP_OUT='D2AA-F380 300' ESP_RC=0 VB_UNTIL=0 VB_NODE=k3s-worker-64 VB_FAIL=0 VB_SECS=0
 }
 
 pvesh_json() {
@@ -73,6 +73,7 @@ guest_exec() {
         *' cordon '*) [[ -z $CORDON_FAIL || " $* " != *" $CORDON_FAIL "* ]] ;;
         *'silence expire'*) [[ -z $EXPIRE_FAIL || " $* " != *" $EXPIRE_FAIL "* ]] ;;
         *'get pods -A -l app.kubernetes.io/component=volume-backup'*)
+            echo $(( $(cat "$work/skew" 2>/dev/null || echo 0) + VB_SECS )) >"$work/skew"
             (( VB_FAIL )) && return 1
             (( NOW < VB_UNTIL )) && echo "$VB_NODE"
             echo '<none>' ;;
@@ -104,7 +105,7 @@ notify() { echo "notify $1" >>"$work/calls"; echo "$2" >>"$work/mail"; }
 esp_free() { echo "esp_free" >>"$work/calls"; [[ -z $ESP_OUT ]] || echo "$ESP_OUT"; return "$ESP_RC"; }
 do_reboot() { echo "do_reboot $NOW" >>"$work/calls"; return "$REBOOT_RC"; }
 port_open() { echo "port_open $*" >>"$work/calls"; (( NOW - $(cut -d' ' -f1 "$STATE/pending-$NODE") >= TRUENAS_UP_AFTER )); }
-now() { echo "$NOW"; }
+now() { echo $(( NOW + $(cat "$work/skew" 2>/dev/null || echo 0) )); }
 nap() { NOW=$((NOW + $1)); (( CLEAR_ON_NAP )) && rm -f "$work/backup-on"; }
 
 called() { grep -q -- "$1" "$work/calls"; }
@@ -206,6 +207,7 @@ run_main run || fail "backup_on_node: must exit 0: $(cat "$work/out")"
     || fail "backup_on_node: must wait after cordoning"
 [[ $(grep -n ' drain ' "$work/calls" | head -1 | cut -d: -f1) -gt $(grep -n 'component=volume-backup' "$work/calls" | tail -1 | cut -d: -f1) ]] \
     || fail "backup_on_node: drains must start after the backup finished"
+grep -q 'waited .* s for volume backups' "$work/out" || fail "backup_on_node: must log the wait"
 
 reset; VB_UNTIL=$(( NOW + 2200 ))
 run_main run && fail "backup_stuck: a backup still on this node after 35 minutes must fail"
@@ -213,9 +215,10 @@ called ' drain ' && fail "backup_stuck: must not drain"
 called 'uncordon k3s-worker-64' || fail "backup_stuck: must uncordon"
 [[ -f $STATE/failed ]] || fail "backup_stuck: must write the failed marker"
 
-reset; VB_UNTIL=$(( NOW + 99999 )) VB_NODE=k3s-worker-63
+reset; VB_UNTIL=$(( NOW + 99999 )) VB_NODE=k3s-worker-63 VB_SECS=9
 run_main run || fail "backup_elsewhere: must exit 0: $(cat "$work/out")"
 (( $(grep -c 'component=volume-backup' "$work/calls") == 1 )) || fail "backup_elsewhere: a backup on another node must not wait"
+grep -q 'for volume backups' "$work/out" && fail "backup_elsewhere: a slow query without a wait must not log a wait"
 
 reset; VB_FAIL=1
 run_main run && fail "backup_query_fails: an unreadable backup list must fail after 35 minutes"
