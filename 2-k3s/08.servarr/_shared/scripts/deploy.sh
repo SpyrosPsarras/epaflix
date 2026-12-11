@@ -118,23 +118,18 @@ else
 fi
 echo ""
 
-echo "Step 6: Deploying *arr applications..."
-kubectl apply -f "$BASE_DIR/sonarr/sonarr.yaml"
-kubectl apply -f "$BASE_DIR/radarr/radarr.yaml"
-kubectl apply -f "$BASE_DIR/bazarr/bazarr.yaml"
-info "*arr apps deployed"
+echo "Step 6: Deploying HolyArrs..."
+kubectl apply -f "$BASE_DIR/holyarrs/holyarrs.yaml"
+kubectl apply -f "$BASE_DIR/holyarrs/network-policy.yaml"
+info "HolyArrs deployed"
 
-wait_for_pods servarr "app in (sonarr,radarr,bazarr)" 300
+wait_for_pods servarr "app=holyarrs" 300
 echo ""
 
 echo "Step 7: Deploying media applications..."
 kubectl apply -f "$BASE_DIR/jellyfin/jellyfin.yaml"
 kubectl apply -f "$BASE_DIR/jellyfin/ingressroute.yaml"
-kubectl apply -f "$BASE_DIR/seerr/seerr.yaml"
-kubectl apply -f "$BASE_DIR/seerr/pdb.yaml"
-info "Jellyfin and Seerr deployed"
-
-wait_for_pods servarr "app=seerr" 300
+info "Jellyfin deployed"
 echo ""
 
 echo "Step 8: Deploying Traefik IngressRoutes..."
@@ -154,18 +149,15 @@ echo "Access URLs:"
 echo ""
 echo "Public (Internet):"
 echo "  Jellyfin:    https://jellyfin.epaflix.com"
-echo "  Seerr:       https://seerr.epaflix.com (legacy: https://jellyseerr.epaflix.com)"
+echo "  HolyArrs:    https://seerr.epaflix.com"
 echo ""
 echo "Internal (LAN - *.epaflix.com):"
-echo "  Sonarr:      http://sonarr.epaflix.com"
-echo "  Radarr:      http://radarr.epaflix.com"
 echo "  Prowlarr:    http://prowlarr.epaflix.com"
-echo "  Bazarr:      http://bazarr.epaflix.com"
 echo "  qBittorrent: http://qbittorrent.epaflix.com"
 echo "  Tdarr:       http://tdarr.epaflix.com"
 echo ""
 echo "Next steps:"
-echo "1. Configure download clients in *arr apps"
-echo "2. Configure Prowlarr sync with Sonarr/Radarr"
+echo "1. Configure the download client in HolyArrs"
+echo "2. Configure Prowlarr sync with HolyArrs"
 echo "3. Verify hardlinks are working"
 echo ""

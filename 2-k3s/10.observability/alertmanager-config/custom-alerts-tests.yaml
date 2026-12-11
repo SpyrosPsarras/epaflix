@@ -817,50 +817,6 @@ tests:
       - eval_time: 20m
         alertname: KubeJobFailedLastRun
         exp_alerts: []
-  - name: Configarr latest failure alerts once and clears after the next successful run
-    interval: 1m
-    input_series:
-      - series: 'kube_job_failed{namespace="servarr",job_name="configarr-100",instance="ksm-1"}'
-        values: '1x20'
-      - series: 'kube_job_status_start_time{namespace="servarr",job_name="configarr-100",instance="ksm-1"}'
-        values: '100x20'
-      - series: 'kube_job_failed{namespace="servarr",job_name="configarr-101",instance="ksm-1"}'
-        values: '1x20'
-      - series: 'kube_job_failed{namespace="servarr",job_name="configarr-101",instance="ksm-2"}'
-        values: '1x20'
-      - series: 'kube_job_status_start_time{namespace="servarr",job_name="configarr-101",instance="ksm-1"}'
-        values: '150x20'
-      - series: 'kube_job_status_start_time{namespace="servarr",job_name="configarr-101",instance="ksm-2"}'
-        values: '150x20'
-      - series: 'kube_job_failed{namespace="servarr",job_name="configarr-102"}'
-        values: '_x9 0x10'
-      - series: 'kube_job_status_start_time{namespace="servarr",job_name="configarr-102"}'
-        values: '_x9 200x10'
-      - series: 'kube_job_failed{namespace="servarr",job_name="configarr-dryrun-1"}'
-        values: '1x20'
-      - series: 'kube_job_status_start_time{namespace="servarr",job_name="configarr-dryrun-1"}'
-        values: '9999x20'
-      - series: 'kube_job_failed{namespace="unrelated",job_name="configarr-999"}'
-        values: '1x20'
-      - series: 'kube_job_status_start_time{namespace="unrelated",job_name="configarr-999"}'
-        values: '9999x20'
-    alert_rule_test:
-      - eval_time: 4m
-        alertname: ConfigarrFailed
-        exp_alerts: []
-      - eval_time: 5m
-        alertname: ConfigarrFailed
-        exp_alerts:
-          - exp_labels:
-              job_name: configarr-101
-              severity: warning
-              component: servarr
-            exp_annotations:
-              summary: Configarr run failed
-              description: "The hourly Configarr Job (configarr-101) exited non-zero while syncing TRaSH Guides into Sonarr or Radarr. Check the Job log for the failed instance or repository fetch. Config: 2-k3s/08.servarr/configarr/configarr.yaml."
-      - eval_time: 10m
-        alertname: ConfigarrFailed
-        exp_alerts: []
   - interval: 1m
     input_series:
       - series: kubelet_volume_stats_available_bytes{namespace="storage-test",persistentvolumeclaim="local",job="kubelet",metrics_path="/metrics"}
@@ -2576,7 +2532,7 @@ tests:
               component: observability
             exp_annotations:
               summary: "ntfy is not answering"
-              description: "https://ntfy.epaflix.com/v1/health has failed or gone unprobed for 15 minutes. Jellysweep still posts to ntfy. Check kubectl -n observability get pods -l app=ntfy and the ntfy-internal IngressRoute."
+              description: "https://ntfy.epaflix.com/v1/health has failed or gone unprobed for 15 minutes. Check kubectl -n observability get pods -l app=ntfy and the ntfy-internal IngressRoute."
 
   - interval: 1m
     input_series:
@@ -2603,7 +2559,7 @@ tests:
               component: observability
             exp_annotations:
               summary: "ntfy is not answering"
-              description: "https://ntfy.epaflix.com/v1/health has failed or gone unprobed for 15 minutes. Jellysweep still posts to ntfy. Check kubectl -n observability get pods -l app=ntfy and the ntfy-internal IngressRoute."
+              description: "https://ntfy.epaflix.com/v1/health has failed or gone unprobed for 15 minutes. Check kubectl -n observability get pods -l app=ntfy and the ntfy-internal IngressRoute."
 
   - interval: 1m
     input_series:
@@ -2794,11 +2750,11 @@ tests:
   # and a failed Job with no CronJob owner still alerts under its own name.
   - interval: 1m
     input_series:
-      - series: 'kube_job_status_start_time{namespace="servarr",job_name="blind-queue-check-29862400"}'
+      - series: 'kube_job_status_start_time{namespace="servarr",job_name="torrent-hnr-check-29862400"}'
         values: "1750000000x30"
-      - series: 'kube_job_owner{namespace="servarr",job_name="blind-queue-check-29862400",owner_kind="CronJob",owner_name="blind-queue-check",owner_is_controller="true"}'
+      - series: 'kube_job_owner{namespace="servarr",job_name="torrent-hnr-check-29862400",owner_kind="CronJob",owner_name="torrent-hnr-check",owner_is_controller="true"}'
         values: "1x30"
-      - series: 'kube_job_failed{namespace="servarr",job_name="blind-queue-check-29862400",condition="true"}'
+      - series: 'kube_job_failed{namespace="servarr",job_name="torrent-hnr-check-29862400",condition="true"}'
         values: "1x30"
       - series: 'kube_job_status_start_time{namespace="t3code-homelab",job_name="t3code-image-prepull"}'
         values: "1750000000x30"
@@ -3191,7 +3147,7 @@ tests:
               component: servarr
             exp_annotations:
               summary: "Private torrent stopped before its hit-and-run rule (or the check failed)"
-              description: "The hourly torrent-hnr-check Job (torrent-hnr-check-200) failed. Either a private torrent in a Cleanuparr category is stopped and meets neither its tracker's ratio nor its seed-time rule (2-k3s/08.servarr/cleanuparr/files/tracker-rules.json), a private torrent has a tracker host that only looks like a listed host or is unlisted next to a listed one, or the check could not run. Read the Job log for hash prefix, category and reason. Stopped early: resume the torrent in the qBittorrent WebUI. Lookalike or unknown host: add the host to tracker-rules.json or confirm which tracker it is. ERROR line: follow the logged error (qBittorrent read or rules file). REPORT ONLY."
+              description: "The hourly torrent-hnr-check Job (torrent-hnr-check-200) failed. Either a private torrent in a Cleanuparr category is stopped and meets neither its tracker's ratio nor its seed-time rule (2-k3s/08.servarr/qbittorrent/tracker-rules.json), a private torrent has a tracker host that only looks like a listed host or is unlisted next to a listed one, or the check could not run. Read the Job log for hash prefix, category and reason. Stopped early: resume the torrent in the qBittorrent WebUI. Lookalike or unknown host: add the host to tracker-rules.json or confirm which tracker it is. ERROR line: follow the logged error (qBittorrent read or rules file). REPORT ONLY."
       - eval_time: 10m
         alertname: TorrentTrackerNotWorking
         exp_alerts: []
@@ -3553,23 +3509,11 @@ tests:
     input_series:
       - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="jellyfin"}'
         values: '0x20'
-      - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="radarr"}'
-        values: '0x20'
-      - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="sonarr"}'
-        values: '0x20'
       - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="prowlarr"}'
         values: '0x20'
       - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="qbittorrent"}'
         values: '0x20'
       - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="tdarr"}'
-        values: '0x20'
-      - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="seerr"}'
-        values: '0x20'
-      - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="bazarr"}'
-        values: '0x20'
-      - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="cleanuparr"}'
-        values: '0x20'
-      - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="jellysweep"}'
         values: '0x20'
       - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="lingarr"}'
         values: '0x20'
@@ -3617,30 +3561,6 @@ tests:
               summary: "Jellyfin is unavailable"
               description: "Jellyfin has no available replica or its Deployment is absent. Check the jellyfin Deployment in servarr."
       - eval_time: 14m
-        alertname: RadarrDown
-        exp_alerts: []
-      - eval_time: 15m
-        alertname: RadarrDown
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              component: radarr
-            exp_annotations:
-              summary: "Radarr is unavailable"
-              description: "Radarr has no available replica or its Deployment is absent. Check the radarr Deployment in servarr."
-      - eval_time: 14m
-        alertname: SonarrDown
-        exp_alerts: []
-      - eval_time: 15m
-        alertname: SonarrDown
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              component: sonarr
-            exp_annotations:
-              summary: "Sonarr is unavailable"
-              description: "Sonarr has no available replica or its Deployment is absent. Check the sonarr Deployment in servarr."
-      - eval_time: 14m
         alertname: ProwlarrDown
         exp_alerts: []
       - eval_time: 15m
@@ -3676,54 +3596,6 @@ tests:
             exp_annotations:
               summary: "Tdarr is unavailable"
               description: "Tdarr has no available replica or its Deployment is absent. Check the tdarr Deployment in servarr."
-      - eval_time: 14m
-        alertname: SeerrDown
-        exp_alerts: []
-      - eval_time: 15m
-        alertname: SeerrDown
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              component: seerr
-            exp_annotations:
-              summary: "Seerr is unavailable"
-              description: "Seerr has no available replica or its Deployment is absent. Check the seerr Deployment in servarr."
-      - eval_time: 14m
-        alertname: BazarrDown
-        exp_alerts: []
-      - eval_time: 15m
-        alertname: BazarrDown
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              component: bazarr
-            exp_annotations:
-              summary: "Bazarr is unavailable"
-              description: "Bazarr has no available replica or its Deployment is absent. Check the bazarr Deployment in servarr."
-      - eval_time: 14m
-        alertname: CleanuparrDown
-        exp_alerts: []
-      - eval_time: 15m
-        alertname: CleanuparrDown
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              component: cleanuparr
-            exp_annotations:
-              summary: "Cleanuparr is unavailable"
-              description: "Cleanuparr has no available replica or its Deployment is absent. Check the cleanuparr Deployment in servarr."
-      - eval_time: 14m
-        alertname: JellysweepDown
-        exp_alerts: []
-      - eval_time: 15m
-        alertname: JellysweepDown
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              component: jellysweep
-            exp_annotations:
-              summary: "Jellysweep is unavailable"
-              description: "Jellysweep has no available replica or its Deployment is absent. Check the jellysweep Deployment in servarr."
       - eval_time: 14m
         alertname: LingarrDown
         exp_alerts: []
@@ -3930,24 +3802,6 @@ tests:
               summary: "Jellyfin is unavailable"
               description: "Jellyfin has no available replica or its Deployment is absent. Check the jellyfin Deployment in servarr."
       - eval_time: 15m
-        alertname: RadarrDown
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              component: radarr
-            exp_annotations:
-              summary: "Radarr is unavailable"
-              description: "Radarr has no available replica or its Deployment is absent. Check the radarr Deployment in servarr."
-      - eval_time: 15m
-        alertname: SonarrDown
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              component: sonarr
-            exp_annotations:
-              summary: "Sonarr is unavailable"
-              description: "Sonarr has no available replica or its Deployment is absent. Check the sonarr Deployment in servarr."
-      - eval_time: 15m
         alertname: ProwlarrDown
         exp_alerts:
           - exp_labels:
@@ -3974,42 +3828,6 @@ tests:
             exp_annotations:
               summary: "Tdarr is unavailable"
               description: "Tdarr has no available replica or its Deployment is absent. Check the tdarr Deployment in servarr."
-      - eval_time: 15m
-        alertname: SeerrDown
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              component: seerr
-            exp_annotations:
-              summary: "Seerr is unavailable"
-              description: "Seerr has no available replica or its Deployment is absent. Check the seerr Deployment in servarr."
-      - eval_time: 15m
-        alertname: BazarrDown
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              component: bazarr
-            exp_annotations:
-              summary: "Bazarr is unavailable"
-              description: "Bazarr has no available replica or its Deployment is absent. Check the bazarr Deployment in servarr."
-      - eval_time: 15m
-        alertname: CleanuparrDown
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              component: cleanuparr
-            exp_annotations:
-              summary: "Cleanuparr is unavailable"
-              description: "Cleanuparr has no available replica or its Deployment is absent. Check the cleanuparr Deployment in servarr."
-      - eval_time: 15m
-        alertname: JellysweepDown
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              component: jellysweep
-            exp_annotations:
-              summary: "Jellysweep is unavailable"
-              description: "Jellysweep has no available replica or its Deployment is absent. Check the jellysweep Deployment in servarr."
       - eval_time: 15m
         alertname: LingarrDown
         exp_alerts:
@@ -4159,23 +3977,11 @@ tests:
     input_series:
       - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="jellyfin"}'
         values: '1x30'
-      - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="radarr"}'
-        values: '1x30'
-      - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="sonarr"}'
-        values: '1x30'
       - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="prowlarr"}'
         values: '1x30'
       - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="qbittorrent"}'
         values: '1x30'
       - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="tdarr"}'
-        values: '1x30'
-      - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="seerr"}'
-        values: '1x30'
-      - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="bazarr"}'
-        values: '1x30'
-      - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="cleanuparr"}'
-        values: '1x30'
-      - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="jellysweep"}'
         values: '1x30'
       - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="lingarr"}'
         values: '1x30'
@@ -4214,12 +4020,6 @@ tests:
         alertname: JellyfinDown
         exp_alerts: []
       - eval_time: 20m
-        alertname: RadarrDown
-        exp_alerts: []
-      - eval_time: 20m
-        alertname: SonarrDown
-        exp_alerts: []
-      - eval_time: 20m
         alertname: ProwlarrDown
         exp_alerts: []
       - eval_time: 20m
@@ -4227,18 +4027,6 @@ tests:
         exp_alerts: []
       - eval_time: 20m
         alertname: TdarrDown
-        exp_alerts: []
-      - eval_time: 20m
-        alertname: SeerrDown
-        exp_alerts: []
-      - eval_time: 20m
-        alertname: BazarrDown
-        exp_alerts: []
-      - eval_time: 20m
-        alertname: CleanuparrDown
-        exp_alerts: []
-      - eval_time: 20m
-        alertname: JellysweepDown
         exp_alerts: []
       - eval_time: 20m
         alertname: LingarrDown
@@ -4525,53 +4313,6 @@ tests:
         exp_alerts: []
       - eval_time: 20m
         alertname: PiholePatroklosDown
-        exp_alerts: []
-
-  - name: apps scaled to zero on purpose stay quiet
-    interval: 1m
-    input_series:
-      - series: 'kube_deployment_spec_replicas{namespace="servarr",deployment="radarr"}'
-        values: '0x20'
-      - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="radarr"}'
-        values: '0x20'
-      - series: 'kube_deployment_spec_replicas{namespace="servarr",deployment="sonarr"}'
-        values: '0x20'
-      - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="sonarr"}'
-        values: '0x20'
-      - series: 'kube_deployment_spec_replicas{namespace="servarr",deployment="seerr"}'
-        values: '0x20'
-      - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="seerr"}'
-        values: '0x20'
-      - series: 'kube_deployment_spec_replicas{namespace="servarr",deployment="bazarr"}'
-        values: '0x20'
-      - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="bazarr"}'
-        values: '0x20'
-      - series: 'kube_deployment_spec_replicas{namespace="servarr",deployment="cleanuparr"}'
-        values: '0x20'
-      - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="cleanuparr"}'
-        values: '0x20'
-      - series: 'kube_deployment_spec_replicas{namespace="servarr",deployment="jellysweep"}'
-        values: '0x20'
-      - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="jellysweep"}'
-        values: '0x20'
-    alert_rule_test:
-      - eval_time: 20m
-        alertname: RadarrDown
-        exp_alerts: []
-      - eval_time: 20m
-        alertname: SonarrDown
-        exp_alerts: []
-      - eval_time: 20m
-        alertname: SeerrDown
-        exp_alerts: []
-      - eval_time: 20m
-        alertname: BazarrDown
-        exp_alerts: []
-      - eval_time: 20m
-        alertname: CleanuparrDown
-        exp_alerts: []
-      - eval_time: 20m
-        alertname: JellysweepDown
         exp_alerts: []
 
   - name: HolyArrs unavailable fires after 15 minutes

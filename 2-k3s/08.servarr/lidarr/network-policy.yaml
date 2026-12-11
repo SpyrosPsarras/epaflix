@@ -26,9 +26,6 @@ spec:
               app: prowlarr
         - podSelector:
             matchLabels:
-              app: cleanuparr
-        - podSelector:
-            matchLabels:
               app: configarr
         - podSelector:
             matchLabels:
@@ -36,9 +33,6 @@ spec:
         - podSelector:
             matchLabels:
               app: soularr
-        - podSelector:
-            matchLabels:
-              app: orphan-census
       ports:
         - port: 8686
           protocol: TCP

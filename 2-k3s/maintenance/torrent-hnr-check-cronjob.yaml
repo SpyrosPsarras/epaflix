@@ -6,7 +6,6 @@ metadata:
   labels:
     app: torrent-hnr-check
 spec:
-  # :50, after the cleanuparr-policy reconcile (:40) has set limits and set-asides.
   schedule: "50 * * * *"
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 300

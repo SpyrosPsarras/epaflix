@@ -133,8 +133,7 @@ class ServarrNetworkPolicyTests(unittest.TestCase):
         self.assertEqual(admitted(*pod_port("tdarr", 8267)), [media_bot])
 
     def test_overlook_reaches_its_sources(self):
-        for app, port in [("jellyfin", 8096), ("radarr", 7878), ("sonarr", 8989), ("prowlarr", 9696),
-                          ("qbittorrent", 8080), ("tdarr", 8265), ("seerr", 5055)]:
+        for app, port in [("jellyfin", 8096), ("prowlarr", 9696), ("qbittorrent", 8080), ("tdarr", 8265)]:
             with self.subTest(app=app):
                 self.assertIn(OVERLOOK, admitted(*pod_port(app, port)))
 

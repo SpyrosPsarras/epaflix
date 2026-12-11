@@ -76,8 +76,6 @@ jobs:
           ./.github/hooks/test-temp-redundant-name-unlink.sh
           ./.github/hooks/test-print-age-key-backup.sh
           ./.github/hooks/test-render-tier.sh
-          python3 .github/hooks/test-sonarr-passfile.py
-          python3 .github/hooks/test-bazarr-autotranslate.py
           python3 .github/hooks/test-gpu-apps.py
           bash images/llama-prism/test-sync-checksum.sh
           bash 2-k3s/17.remote-pi/cliproxy/tools/sync-checksums.test.sh

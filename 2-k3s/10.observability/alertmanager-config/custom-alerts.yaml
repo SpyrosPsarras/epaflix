@@ -357,66 +357,6 @@ spec:
               check the latest jobs in -n system-upgrade and -n kube-system, then
               kubectl --context epaflix uncordon {{ $labels.node }}.
 
-    - name: cleanuparr-blocklist
-      interval: 60s
-      rules:
-        - alert: CleanuparrBlocklistDriftCheckFailed
-          expr: |
-            max by (job_name) (
-              kube_job_failed{namespace="servarr", job_name=~"cleanuparr-blocklist-drift.*"} > 0
-              and on (job_name) (
-                max by (job_name) (kube_job_status_start_time{namespace="servarr", job_name=~"cleanuparr-blocklist-drift.*"})
-                  >= scalar(max(kube_job_status_start_time{namespace="servarr", job_name=~"cleanuparr-blocklist-drift.*"}))
-              )
-            )
-          for: 5m
-          labels:
-            severity: warning
-            component: servarr
-          annotations:
-            summary: "Cleanuparr Sonarr blocklist drifted from upstream (or check failed)"
-            description: "The weekly cleanuparr-blocklist-drift Job ({{ $labels.job_name }}) failed — either upstream Cleanuparr/Cleanuparr 'blacklist' diverged from the committed snapshot, or the upstream fetch failed. Inspect the Job logs for the diff, then refresh 2-k3s/maintenance/files/cleanuparr-blocklist-expected.txt from live upstream via branch+PR. BASELINE ONLY - do NOT re-merge upstream into the cleanuparr-blocklist-seed Secret: those patterns were removed 2026-06-13 because they block unpackerr's .rar/.rNN volumes, and the pre-2026-08-19 runbook wording would reintroduce that (runbook section: issue #182)."
-
-    - name: orphan-census
-      interval: 60s
-      rules:
-        - alert: OrphanCensusFailed
-          expr: |
-            max by (job_name) (
-              kube_job_failed{namespace="servarr", job_name=~"orphan-census.*"} > 0
-              and on (job_name) (
-                max by (job_name) (kube_job_status_start_time{namespace="servarr", job_name=~"orphan-census.*"})
-                  >= scalar(max(kube_job_status_start_time{namespace="servarr", job_name=~"orphan-census.*"}))
-              )
-            )
-          for: 5m
-          labels:
-            severity: warning
-            component: servarr
-          annotations:
-            summary: "Orphaned qBittorrent torrents found (or the census failed)"
-            description: "The daily orphan-census Job ({{ $labels.job_name }}) exited non-zero — either it found orphans: torrents in qBittorrent that are incomplete, have NO *arr queue row, are older than MIN_AGE_HOURS (24h) and have moved ZERO bytes for NO_PROGRESS_HOURS (24h) (exit 1), or it could not complete the census safely (exit 2): qBittorrent login, a queue fetch, a paginated queue, a *arr history read failing its filter/sort verification, the MAX_HISTORY_LOOKUPS cap on per-torrent history lookups, or a per-*arr guard — an *arr reporting 0 queue rows while torrents in its OWN categories moved bytes inside ACTIVE_WITHIN_HOURS (6h), unless every one of those live torrents is already downloadFailed in the *arr's own history (a download whose newest history event is downloadFailed stays out of the queue by design, `DownloadIsTrackable()`, #834; live work must have a queue row, #631/#632). Read the Job log for the per-orphan table (hash prefix / category / state / owning *arr / progress / age / idle / priv / uploaded), the `orphans by owning *arr` line and, when the guard fires, the `N live torrent(s), N queryable, N already failed in its own history, N unexplained` line; unexplained > 0 means a genuinely blind queue read — `kubectl rollout restart deployment/<arr> -n servarr` released 21 stuck imports in ~90s the last time (2026-08-07). The job runs DISARMED (ARMED=\"false\") and changes nothing until that env value is flipped in 2-k3s/maintenance/orphan-census-cronjob.yaml (armed once to reap 3 confirmed orphans, disarmed again, #1200). The Cleanuparr strike rules that manufactured past orphans were removed on 2026-08-02, so a new orphan needs a new explanation before any reap; disposition history and arming guards in #1029."
-
-    - name: sonarr-regrab-census
-      interval: 60s
-      rules:
-        - alert: SonarrRegrabCensusFailed
-          expr: |
-            max by (job_name) (
-              kube_job_failed{namespace="servarr", job_name=~"sonarr-regrab-census.*"} > 0
-              and on (job_name) (
-                max by (job_name) (kube_job_status_start_time{namespace="servarr", job_name=~"sonarr-regrab-census.*"})
-                  >= scalar(max(kube_job_status_start_time{namespace="servarr", job_name=~"sonarr-regrab-census.*"}))
-              )
-            )
-          for: 5m
-          labels:
-            severity: warning
-            component: servarr
-          annotations:
-            summary: "The Sonarr re-grab census could not complete"
-            description: "The daily sonarr-regrab-census Job ({{ $labels.job_name }}) exited non-zero. The script itself only exits 2, meaning it could not complete the census safely; any other code is a crash or an OOM kill. Causes of exit 2: empty SONARR_API_KEY, a history fetch failure, a malformed paged payload, a self-contradicting page (totalRecords=0 with records present), a page not coming back newest-first (#834 sort lesson), pagination stopping short of totalRecords, totalRecords changing between pages, an empty page before totalRecords, or MAX_PAGES=24 pages (48000 rows) over the cap. Re-grabs themselves no longer fail the Job: the #1133 counts are in every Job log, and they cannot trend to zero before the #834 queue-read fix (Sonarr v5, #1131)."
-
     - name: slskd
       interval: 60s
       rules:
@@ -628,64 +568,6 @@ spec:
             summary: "Windmill workers are unavailable"
             description: "Windmill has no available worker or the worker Deployment is absent. Scheduled screens do not run. Check the windmill-workers-default Deployment in windmill."
 
-    - name: configarr
-      interval: 60s
-      rules:
-        - alert: ConfigarrFailed
-          expr: |
-            max by (job_name) (
-              kube_job_failed{namespace="servarr", job_name=~"configarr-[0-9]+"} > 0
-              and on (job_name) (
-                max by (job_name) (kube_job_status_start_time{namespace="servarr", job_name=~"configarr-[0-9]+"})
-                  >= scalar(max(kube_job_status_start_time{namespace="servarr", job_name=~"configarr-[0-9]+"}))
-              )
-            )
-          for: 5m
-          labels:
-            severity: warning
-            component: servarr
-          annotations:
-            summary: "Configarr run failed"
-            description: "The hourly Configarr Job ({{ $labels.job_name }}) exited non-zero while syncing TRaSH Guides into Sonarr or Radarr. Check the Job log for the failed instance or repository fetch. Config: 2-k3s/08.servarr/configarr/configarr.yaml."
-
-    - name: seadexarr
-      interval: 60s
-      rules:
-        # Job names are <cronjob>-<minutes>, so the digit anchor keeps
-        # seadexarr-import-* out of this rule.
-        - alert: SeadexarrFailed
-          expr: |
-            max by (job_name) (
-              kube_job_failed{namespace="servarr", job_name=~"seadexarr-[0-9]+"} > 0
-              and on (job_name) (
-                max by (job_name) (kube_job_status_start_time{namespace="servarr", job_name=~"seadexarr-[0-9]+"})
-                  >= scalar(max(kube_job_status_start_time{namespace="servarr", job_name=~"seadexarr-[0-9]+"}))
-              )
-            )
-          for: 5m
-          labels:
-            severity: warning
-            component: servarr
-          annotations:
-            summary: "SeaDexArr run failed"
-            description: "The 6-hourly seadexarr Job ({{ $labels.job_name }}) exited non-zero: SeaDexArr logged an error for at least one series (it logs and continues), the pip install of seadexarr==1.0.0 failed, or Sonarr/qBittorrent login failed. The Job log names the series and the error. Script: 2-k3s/maintenance/files/seadexarr-run.py."
-        - alert: SeadexarrImportFailed
-          expr: |
-            max by (job_name) (
-              kube_job_failed{namespace="servarr", job_name=~"seadexarr-import-.*"} > 0
-              and on (job_name) (
-                max by (job_name) (kube_job_status_start_time{namespace="servarr", job_name=~"seadexarr-import-.*"})
-                  >= scalar(max(kube_job_status_start_time{namespace="servarr", job_name=~"seadexarr-import-.*"}))
-              )
-            )
-          for: 5m
-          labels:
-            severity: warning
-            component: servarr
-          annotations:
-            summary: "A SeaDexArr batch needs a manual import in Sonarr"
-            description: "The seadexarr-import Job ({{ $labels.job_name }}) exited non-zero. Exit 1: a finished torrent is tagged seadexarr-manual because the ManualImport command failed, its series-id tag is missing or ambiguous, or the series still has missing episodes after the import and no other open seadexarr torrent of that series can fill them (files skipped: misparsed, rejected by Sonarr, or two files on one episode). The Job log that tagged it lists the torrent and each skipped file with its reason. Import it from the series page > Manual Import, then remove the seadexarr-manual tag or the torrent in qBittorrent and the alert clears on the next run. Exit 2: a Sonarr or qBittorrent call failed. Script: 2-k3s/maintenance/files/seadexarr-import.py."
-
     - name: prowlarr-indexer-health
       interval: 60s
       rules:
@@ -726,46 +608,6 @@ spec:
             summary: "Prowlarr app-sync not converged (or the drift check failed)"
             description: "The daily prowlarr-appsync-drift Job ({{ $labels.job_name }}) failed: an enabled indexer that an enabled app would handle (app untagged, or tags intersect) has no ApplicationIndexerMapping row, so app-sync will retry AddIndexer for that pair on every sync cycle and can 400-loop forever when the app-side test fails (#1032, LimeTorrents 400-retried against radarr and sonarr2 for weeks without a health warning). Read the Job log for the app/indexer pairs, then either fix the indexer definition or exclude the indexer from the app via tag asymmetry; do not ignore a pair that repeats. A pair seen less than one sync interval (~15 min) after intentionally adding an indexer can be a benign race."
 
-    - name: cleanuparr-queuecleaner-health
-      interval: 60s
-      rules:
-        - alert: CleanuparrQueueCleanerHealthCheckFailed
-          expr: |
-            max by (job_name) (
-              kube_job_failed{namespace="servarr", job_name=~"cleanuparr-queuecleaner-health.*"} > 0
-              and on (job_name) (
-                max by (job_name) (kube_job_status_start_time{namespace="servarr", job_name=~"cleanuparr-queuecleaner-health.*"})
-                  >= scalar(max(kube_job_status_start_time{namespace="servarr", job_name=~"cleanuparr-queuecleaner-health.*"}))
-              )
-            )
-          for: 5m
-          labels:
-            severity: warning
-            component: servarr
-          annotations:
-            summary: "cleanuparr QueueCleaner stalled, failing, or the health check itself failed"
-            description: "The hourly cleanuparr-queuecleaner-health Job ({{ $labels.job_name }}) failed — either cleanuparr's own /api/v2/stats reports QueueCleaner failed>0 or a stale lastRunAt (>3h), or the /api/v2/stats fetch itself failed. Inspect the Job logs for the reason, then the cleanuparr pod logs (Grafana → Explore → Loki: {namespace=\"servarr\", container=\"cleanuparr\"}). Does NOT catch a succeeded-but-wrong run (the #467 class) — only failed/stale job counters (#606)."
-
-    - name: blind-queue-check
-      interval: 60s
-      rules:
-        - alert: BlindQueueCheckFailed
-          expr: |
-            max by (job_name) (
-              kube_job_failed{namespace="servarr", job_name=~"blind-queue-check.*"} > 0
-              and on (job_name) (
-                max by (job_name) (kube_job_status_start_time{namespace="servarr", job_name=~"blind-queue-check.*"})
-                  >= scalar(max(kube_job_status_start_time{namespace="servarr", job_name=~"blind-queue-check.*"}))
-              )
-            )
-          for: 5m
-          labels:
-            severity: warning
-            component: servarr
-          annotations:
-            summary: "sonarr/radarr grabbed a release with no queue row and no import (or the check failed)"
-            description: "The hourly blind-queue-check Job ({{ $labels.job_name }}) failed — either at least one *arr (sonarr/radarr) has a grab (event `grabbed`, has a downloadId) inside the WINDOW_HOURS (6h) window, older than GRACE_MINUTES (15m), with NEITHER a live /api/v3/queue row NOR a downloadFolderImported history event for that downloadId, or the queue/history fetch itself failed. This is the #834 blind-queue signature — a stale upstream TrackedDownloadService cache (#705) silently stops tracking a grab while queue/status still reports errors=false. Read the Job log for the affected *arr and downloadId(s), confirm no import is currently in flight, then `kubectl rollout restart deployment/<sonarr|radarr> -n servarr` (released 21 stuck imports in ~90s last time). An idle library (no recent grabs, or every grab already tracked/imported) never trips this — see the CronJob's own comments in 2-k3s/maintenance/blind-queue-check-cronjob.yaml (#835)."
-
     - name: qbt-stuck-torrent-check
       interval: 60s
       rules:
@@ -804,7 +646,7 @@ spec:
             component: servarr
           annotations:
             summary: "Private torrent stopped before its hit-and-run rule (or the check failed)"
-            description: "The hourly torrent-hnr-check Job ({{ $labels.job_name }}) failed. Either a private torrent in a Cleanuparr category is stopped and meets neither its tracker's ratio nor its seed-time rule (2-k3s/08.servarr/cleanuparr/files/tracker-rules.json), a private torrent has a tracker host that only looks like a listed host or is unlisted next to a listed one, or the check could not run. Read the Job log for hash prefix, category and reason. Stopped early: resume the torrent in the qBittorrent WebUI. Lookalike or unknown host: add the host to tracker-rules.json or confirm which tracker it is. ERROR line: follow the logged error (qBittorrent read or rules file). REPORT ONLY."
+            description: "The hourly torrent-hnr-check Job ({{ $labels.job_name }}) failed. Either a private torrent in a Cleanuparr category is stopped and meets neither its tracker's ratio nor its seed-time rule (2-k3s/08.servarr/qbittorrent/tracker-rules.json), a private torrent has a tracker host that only looks like a listed host or is unlisted next to a listed one, or the check could not run. Read the Job log for hash prefix, category and reason. Stopped early: resume the torrent in the qBittorrent WebUI. Lookalike or unknown host: add the host to tracker-rules.json or confirm which tracker it is. ERROR line: follow the logged error (qBittorrent read or rules file). REPORT ONLY."
         - alert: TorrentTrackerNotWorking
           # The six newest Jobs must all have failed, so a success breaks the streak.
           # Deduplicated per Job so two kube-state-metrics replicas cannot double the count.
@@ -1166,7 +1008,7 @@ spec:
               )
               unless on (namespace, owner_name)
               max by (namespace, owner_name) (
-                kube_job_owner{namespace="servarr", owner_kind="CronJob", owner_name=~"cleanuparr-blocklist-drift|orphan-census|prowlarr-indexer-health|prowlarr-appsync-drift|cleanuparr-queuecleaner-health|blind-queue-check|qbt-stuck-torrent-check|torrent-hnr-check|torrent-tracker-check"}
+                kube_job_owner{namespace="servarr", owner_kind="CronJob", owner_name=~"prowlarr-indexer-health|prowlarr-appsync-drift|qbt-stuck-torrent-check|torrent-hnr-check|torrent-tracker-check"}
                 or
                 kube_job_owner{namespace="vaultwarden", owner_kind="CronJob", owner_name="vaultwarden-backup"}
                 or
@@ -1607,7 +1449,7 @@ spec:
             component: observability
           annotations:
             summary: "ntfy is not answering"
-            description: "https://ntfy.epaflix.com/v1/health has failed or gone unprobed for 15 minutes. Jellysweep still posts to ntfy. Check kubectl -n observability get pods -l app=ntfy and the ntfy-internal IngressRoute."
+            description: "https://ntfy.epaflix.com/v1/health has failed or gone unprobed for 15 minutes. Check kubectl -n observability get pods -l app=ntfy and the ntfy-internal IngressRoute."
 
     - name: k3s-api-vip
       rules:
@@ -1692,24 +1534,6 @@ spec:
           annotations:
             summary: "Jellyfin is unavailable"
             description: "Jellyfin has no available replica or its Deployment is absent. Check the jellyfin Deployment in servarr."
-        - alert: RadarrDown
-          expr: ((max(kube_deployment_spec_replicas{namespace="servarr",deployment="radarr"}) or vector(1)) > 0) and ((max(kube_deployment_status_replicas_available{namespace="servarr",deployment="radarr"}) or vector(0)) == 0)
-          for: 15m
-          labels:
-            severity: warning
-            component: radarr
-          annotations:
-            summary: "Radarr is unavailable"
-            description: "Radarr has no available replica or its Deployment is absent. Check the radarr Deployment in servarr."
-        - alert: SonarrDown
-          expr: ((max(kube_deployment_spec_replicas{namespace="servarr",deployment="sonarr"}) or vector(1)) > 0) and ((max(kube_deployment_status_replicas_available{namespace="servarr",deployment="sonarr"}) or vector(0)) == 0)
-          for: 15m
-          labels:
-            severity: warning
-            component: sonarr
-          annotations:
-            summary: "Sonarr is unavailable"
-            description: "Sonarr has no available replica or its Deployment is absent. Check the sonarr Deployment in servarr."
         - alert: ProwlarrDown
           expr: (max(kube_deployment_status_replicas_available{namespace="servarr",deployment="prowlarr"}) or vector(0)) == 0
           for: 15m
@@ -1737,42 +1561,6 @@ spec:
           annotations:
             summary: "Tdarr is unavailable"
             description: "Tdarr has no available replica or its Deployment is absent. Check the tdarr Deployment in servarr."
-        - alert: SeerrDown
-          expr: ((max(kube_deployment_spec_replicas{namespace="servarr",deployment="seerr"}) or vector(1)) > 0) and ((max(kube_deployment_status_replicas_available{namespace="servarr",deployment="seerr"}) or vector(0)) == 0)
-          for: 15m
-          labels:
-            severity: warning
-            component: seerr
-          annotations:
-            summary: "Seerr is unavailable"
-            description: "Seerr has no available replica or its Deployment is absent. Check the seerr Deployment in servarr."
-        - alert: BazarrDown
-          expr: ((max(kube_deployment_spec_replicas{namespace="servarr",deployment="bazarr"}) or vector(1)) > 0) and ((max(kube_deployment_status_replicas_available{namespace="servarr",deployment="bazarr"}) or vector(0)) == 0)
-          for: 15m
-          labels:
-            severity: warning
-            component: bazarr
-          annotations:
-            summary: "Bazarr is unavailable"
-            description: "Bazarr has no available replica or its Deployment is absent. Check the bazarr Deployment in servarr."
-        - alert: CleanuparrDown
-          expr: ((max(kube_deployment_spec_replicas{namespace="servarr",deployment="cleanuparr"}) or vector(1)) > 0) and ((max(kube_deployment_status_replicas_available{namespace="servarr",deployment="cleanuparr"}) or vector(0)) == 0)
-          for: 15m
-          labels:
-            severity: warning
-            component: cleanuparr
-          annotations:
-            summary: "Cleanuparr is unavailable"
-            description: "Cleanuparr has no available replica or its Deployment is absent. Check the cleanuparr Deployment in servarr."
-        - alert: JellysweepDown
-          expr: ((max(kube_deployment_spec_replicas{namespace="servarr",deployment="jellysweep"}) or vector(1)) > 0) and ((max(kube_deployment_status_replicas_available{namespace="servarr",deployment="jellysweep"}) or vector(0)) == 0)
-          for: 15m
-          labels:
-            severity: warning
-            component: jellysweep
-          annotations:
-            summary: "Jellysweep is unavailable"
-            description: "Jellysweep has no available replica or its Deployment is absent. Check the jellysweep Deployment in servarr."
         - alert: HolyArrsDown
           expr: (max(kube_deployment_status_replicas_available{namespace="servarr",deployment="holyarrs"}) or vector(0)) == 0
           for: 15m
@@ -2034,8 +1822,6 @@ spec:
               or kube_persistentvolumeclaim_info{namespace="paperless",persistentvolumeclaim="paperless-embed-model"}
               or kube_persistentvolumeclaim_info{namespace="paperless",persistentvolumeclaim="paperless-llm-index"}
               or kube_persistentvolumeclaim_info{namespace="renovate",persistentvolumeclaim="renovate-cache"}
-              or kube_persistentvolumeclaim_info{namespace="servarr",persistentvolumeclaim="jellysweep-cache-pithari"}
-              or kube_persistentvolumeclaim_info{namespace="servarr",persistentvolumeclaim="bazarr-autotranslate-logs-pithari"}
               or kube_persistentvolumeclaim_info{namespace="holyarrs-trial",persistentvolumeclaim="holyarrs-trial-config"}
               or kube_persistentvolumeclaim_info{namespace="holyarrs-trial",persistentvolumeclaim="holyarrs-trial-restore"}
               or kube_persistentvolumeclaim_info{namespace="vaultwarden",persistentvolumeclaim="vaultwarden-data-pithari"}

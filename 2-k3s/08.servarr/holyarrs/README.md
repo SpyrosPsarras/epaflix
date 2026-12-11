@@ -1,6 +1,6 @@
 # HolyArrs
 
-HolyArrs 1.3.27 replaces Sonarr, Radarr, Bazarr, Seerr, Cleanuparr, Unpackerr, Rangarr, Jellysweep and bazarr-autotranslate, for a trial of at least a week from 2026-12-06. Those apps are scaled to 0 with their volumes and databases kept, so reverting the adoption PR brings them back. Prowlarr, Lidarr, Soularr, Digarr, Lingarr, qBittorrent and Jellyfin keep running.
+HolyArrs replaced Sonarr, Radarr, Bazarr, Seerr, Cleanuparr, Unpackerr, Rangarr, Jellysweep and bazarr-autotranslate on 2026-12-06, and was adopted after a trial on 2026-12-11, when those apps were removed. Prowlarr, Lidarr, Soularr, Digarr, Lingarr, Configarr (for Lidarr only), qBittorrent and Jellyfin keep running.
 
 ## Access
 
@@ -21,14 +21,14 @@ HolyArrs matches a returning person by the Authentik user UUID (`sub_mode: user_
 
 ## Prowlarr
 
-Prowlarr syncs indexers to three HolyArrs apps, set in Prowlarr's UI: `HolyArrs Movies` and `HolyArrs TV shows` are untagged, and `HolyArrs Music` carries the `music` tag, as the old Lidarr app does. Prowlarr skips an indexer whose categories do not overlap the app's sync categories, and the `prowlarr-appsync-drift` check cannot see categories. An untagged music app made the check fail from 2026-12-06 on AvistaZ, which offers only movie and TV categories. Tag a new indexer `music` only if it carries audio categories.
+Prowlarr syncs indexers to three HolyArrs apps, set in Prowlarr's UI: `HolyArrs Movies` and `HolyArrs TV shows` are untagged, and `HolyArrs Music` carries the `music` tag, as the old Lidarr app does. Prowlarr skips an indexer whose categories do not overlap the app's sync categories, and the `prowlarr-appsync-drift` check cannot see categories. An untagged music app made the check fail from 2026-12-06 on AvistaZ, which offers only movie and TV categories. Tag a new indexer `music` only if it carries audio categories. The old `Sonarr` and `Radarr` Prowlarr apps were deleted on 2026-12-11; `Lidarr` stays.
 
-## What is paused
+## Callers
 
-These CronJobs are suspended because they call Sonarr, Radarr, Cleanuparr or Jellysweep: `configarr`, `blind-queue-check`, `cleanuparr-policy`, `cleanuparr-queuecleaner-health`, `lingarr-arr-key-drift-check`, `orphan-census`, `seadexarr`, `seadexarr-import`, `sonarr-alias-search`, `sonarr-regrab-census`, `first-dates-star-download` and `jellysweep-order-executor`. The Down alerts of the scaled apps stay quiet while their Deployment asks for 0 replicas, and the Rangarr log alerts are removed. The Discord media agent and the Tdarr notify proxy use HolyArrs's own API with the owner key, and Overlook no longer reads Sonarr, Radarr or Seerr. Lingarr syncs its library from HolyArrs's `/sonarr` and `/radarr` compatibility API, with HolyArrs's per-side keys kept only in Lingarr's encrypted settings. HolyArrs itself uses Lingarr through its translation API.
+The Discord media agent and the Tdarr notify proxy use HolyArrs's own API with the owner key, and Overlook no longer reads Sonarr, Radarr or Seerr. Lingarr syncs its library from HolyArrs's `/sonarr` and `/radarr` compatibility API, with HolyArrs's per-side keys kept only in Lingarr's encrypted settings. HolyArrs itself uses Lingarr through its translation API.
 
 The star.gr and MEGA downloaders in `maintenance/star-gr-download-cronjob.yaml` call HolyArrs. They read episodes from `/api/v1/titles/{id}/episodes` and ask for `/api/v1/titles/{id}/rescan` with the owner key from the `holyarrs` Secret. `gntm-star-download` and `camping-megatv-download` run. `first-dates-star-download` stays suspended: HolyArrs takes episodes from TMDB, which lists none after S05E09, so the job cannot match the files S05E10 to S05E17 to their air dates.
 
-## Rollback
+## Retired apps' data
 
-Revert the adoption PR and the PR that moved the star.gr and MEGA downloaders to HolyArrs. The old apps start with their data, Seerr gets its route back, and the CronJobs resume. HolyArrs' grabs since the cutover stay in qBittorrent category `holyarrs`.
+The retired apps' data is kept until 2027-01-10 and deleted only with the owner's yes: their PersistentVolumes (reclaim `Retain`) with zvol snapshots `@retired-2026-12-10`, their CNPG roles and databases in `06.postgres/databases/servarr.yaml`, and their Secrets, which carry `Prune=false` and are no longer in Git. The CronJobs that only served them are removed, and `first-dates-star-download` stays suspended.
