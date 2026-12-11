@@ -221,18 +221,19 @@ run() {
     for vm in $VMS; do
         kubectl_remote cordon "$vm" || abort "cordoning $vm failed"
     done
-    local cordoned n
+    local cordoned n napped
     cordoned=$(now)
     until primaries_moved; do
         (( $(now) - cordoned < 600 )) || abort "a CNPG primary was not Ready off this node 10 minutes after cordoning"
         nap 15
     done
-    waited=$(now)
+    waited=$(now) napped=0
     until n=$(backups_on_node) && (( n == 0 )); do
         (( $(now) - cordoned < 2100 )) || abort "volume backups on this node did not finish, or could not be listed, 35 minutes after cordoning"
         nap 15
+        napped=1
     done
-    (( $(now) == waited )) || log "waited $(( $(now) - waited )) s for volume backups on this node"
+    (( ! napped )) || log "waited $(( $(now) - waited )) s for volume backups on this node"
     for vm in $VMS; do
         GUEST_TIMEOUT=1200 kubectl_remote drain "$vm" "${DRAIN_FLAGS[@]}" || abort "draining $vm failed"
     done
