@@ -1925,6 +1925,8 @@ spec:
               value: '60'
             - name: DOWNTIME_BUDGET
               value: '1500'
+            - name: EXCLUDES
+              value: /artwork /backups
             - name: RESTIC_PASSWORD
               valueFrom:
                 secretKeyRef:

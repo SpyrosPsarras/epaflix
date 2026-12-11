@@ -69,6 +69,9 @@ volumes:
     start: "02:32"
     # 3.3 GB in 66k files; the first run on 2026-12-08 used up the default 600 s budget.
     downtimeBudgetSeconds: 1500
+    # The cover cache (112k files) made the stopped manifest outrun the budget on 2026-12-11; HolyArrs warms covers
+    # again on start. Its own zips duplicate the stopped copy of the database.
+    excludes: [/artwork, /backups]
     callers:
       - {cron: "23 */3 * * *", timeZone: Etc/UTC, name: gntm-star-download}
       - {cron: "38 */3 * * *", timeZone: Etc/UTC, name: camping-megatv-download}
