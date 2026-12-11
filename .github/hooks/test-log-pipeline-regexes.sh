@@ -199,6 +199,19 @@ func main() {
 			fmt.Sprintf("counted=%v out=%s", counted, out))
 	}
 
+	for _, c := range []struct {
+		name, namespace, in, want string
+		counted                  bool
+	}{
+		{"Strata help placeholder", "ai", `  Watch it:    STRATA_API_KEY=$(strata launch --show-key) strata monitor --url http://127.0.0.1:8080 --credential-env STRATA_API_KEY`, `  Watch it:    <self-masked> strata monitor --url http://127.0.0.1:8080 --credential-env STRATA_API_KEY`, false},
+		{"Strata real key", "ai", `STRATA_API_KEY=SYNTHETICKEY123 strata monitor`, `STRATA_<REDACTED> strata monitor`, true},
+		{"Strata placeholder in other namespace", "elsewhere", `STRATA_API_KEY=$(strata launch --show-key) strata monitor`, `STRATA_<REDACTED>$(strata launch --show-key) strata monitor`, true},
+	} {
+		out, counted := pipeline(c.in, c.namespace)
+		check("strata: "+c.name, counted == c.counted && out == c.want,
+			fmt.Sprintf("counted=%v out=%s", counted, out))
+	}
+
 	check("Loki rule text contains no literal credential key= sequence",
 		!regexp.MustCompile(`(?i)(password|passwd|apikey|api_key|api-key|client_secret)=`).MatchString(rules), "ruler logs echo rule text")
 
