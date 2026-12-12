@@ -8,7 +8,7 @@ Spyros chose O2 on 2026-12-12, with these changes:
 
 - D1. Workers 61 and 63 go to 64 GiB today instead of waiting for the next auto-update reboot. The migration work resizes both. Worker-63 restarts from a script on evanthoulaki, because this agent's pod runs on 63.
 - D2. The descheduler ships in dry run only, limited to workers 61 to 63. Its pod filter also skips the volume-backup Job pods (label `app.kubernetes.io/component=volume-backup`). Real evictions need Spyros's yes after the first dry-run report.
-- D3. Nick's two VMs keep a reserved place on evanthoulaki. Nobody creates them now.
+- D3. Nick gets one more VM, not two: nick-2 on evanthoulaki, with 8 GiB (balloon equal to memory) and a 100 GiB disk. It mounts the same TrueNAS share as nick 1041. The migration work builds it. Section 5 and the host table below planned for two VMs; the table now shows one.
 
 The agent prepares the request, descheduler and alert PRs. After both resizes are verified, it moves the CNPG primary to 61, merges those PRs and runs one pass of targeted restarts.
 
@@ -307,7 +307,7 @@ O2 now. Buy and fit 2 × E5-2680 v4 per HP host only when the trigger in 7 fires
 | Host | MemTotal | Guests | Configured | Free (about 3 GiB kept for the host) |
 | --- | --- | --- | --- | --- |
 | takaros | 125.8 | nick 8, master-51 6, worker-61 **64**, Pi-hole 0.5, jump-box 0.5 | 79.0 | 43.8 |
-| evanthoulaki | 188.8 | pdm 4, vidar 3, master-53 6, worker-63 **64**, Pi-hole 0.5, Nick's 2 VMs 16 | 93.5 | 92.3 |
+| evanthoulaki | 188.8 | pdm 4, vidar 3, master-53 6, worker-63 **64**, Pi-hole 0.5, nick-2 8 | 85.5 | 100.3 |
 | patroklos | 125.8 | TrueNAS 64, worker-62 24, master-52 12, PBS 8, Pi-hole 0.5 | 108.5 | about 11 after its 4 GiB ARC (MemAvailable 25.1 now) |
 | shypowder | 31.3 | worker-64 25.6, Pi-hole 0.5 | 26.1 | 2.2, unchanged |
 
