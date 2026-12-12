@@ -18,7 +18,7 @@ Credentials arrive at runtime and are never baked into the image. MCP servers co
 
 ## Pi
 
-T3 launches Pi through `/scripts/pi.sh`. `t3-pi-settings.py` registers that binary and selects Pi for migrated default and text-generation settings. `pi-setup.py` writes the package list, the CLIProxyAPI provider config and agent instructions. The provider config names the three OpenRouter `or-*` aliases; other models are looked up in models.dev by ID and owner. The provider uses the proxy URL and key forwarded by `pi.sh`.
+T3 launches Pi through `/scripts/pi.sh`. `t3-pi-settings.py` registers that binary and selects Pi for migrated default and text-generation settings. `pi-setup.py` writes the package list, the CLIProxyAPI provider config and agent instructions. The provider config names the two OpenRouter `or-*` aliases; other models are looked up in models.dev by ID and owner. The provider uses the proxy URL and key forwarded by `pi.sh`.
 
 When every CLIProxyAPI account for a model is out of quota, the proxy answers 429 with `Retry-After`: the account's reset from CLIProxyAPI itself, or a recheck interval from the Team Routing plugin, usually 30 to 300 seconds. `pi-setup.py` sets `retry.provider.maxRetries: 100` and `retry.provider.maxRetryDelayMs: 0`, so Pi waits and sends the request again instead of failing the turn. With Pi's 8 agent retries on top, a 30-second recheck covers about 7.5 hours. The same 100 retries apply to 5xx and network errors, so a lasting outage takes about 2 hours to fail a turn, longer when each attempt is slow to fail. A model with an account prefix, such as `<account>/claude-opus-5-5`, waits for that account and does not move to another one. The thread shows as working while it waits, and stopping it cancels the wait.
 
