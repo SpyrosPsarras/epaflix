@@ -14,12 +14,14 @@ docs = [d for d in yaml.safe_load_all(open(sys.argv[1])) if d]
 root = sys.argv[2]
 fail = []
 
-cronjobs = [d for d in docs if d["kind"] == "CronJob"]
-if len(cronjobs) != 1 or any(d["kind"] == "Deployment" for d in docs):
-    sys.exit("FAIL: expected exactly one descheduler CronJob and no Deployment")
-args = cronjobs[0]["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"][0]["args"]
+deployments = [d for d in docs if d["kind"] == "Deployment"]
+if len(deployments) != 1 or any(d["kind"] == "CronJob" for d in docs):
+    sys.exit("FAIL: expected exactly one descheduler Deployment and no CronJob")
+args = deployments[0]["spec"]["template"]["spec"]["containers"][0]["args"]
 if "--dry-run=true" not in args:
     fail.append("the descheduler must stay in dry run until Spyros approves real evictions")
+if "--descheduling-interval=1h" not in args:
+    fail.append("the dry run must cycle hourly, because its first cycle after a pod start sees only part of the pods")
 
 policy = yaml.safe_load([d for d in docs if d["kind"] == "ConfigMap"][0]["data"]["policy.yaml"])
 workers = "kubernetes.io/hostname in (k3s-worker-61,k3s-worker-62,k3s-worker-63)"
