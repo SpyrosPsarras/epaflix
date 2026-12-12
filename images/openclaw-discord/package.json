@@ -2,7 +2,7 @@
   "name": "openclaw-plugins",
   "private": true,
   "dependencies": {
-    "@openclaw/discord": "2026.12.4",
-    "@openclaw/searxng-plugin": "2026.12.4"
+    "@openclaw/discord": "2026.12.6",
+    "@openclaw/searxng-plugin": "2026.12.6"
   }
 }
