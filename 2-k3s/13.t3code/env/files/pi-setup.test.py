@@ -87,7 +87,7 @@ class SetupTests(unittest.TestCase):
         self.assertTrue(models['userKey'])
         self.assertEqual(models['providers']['cliproxy']['modelOverrides'], {
             'claude-opus-5-5': {'contextWindow': 512000},
-            'claude-haiku-5-5': {'contextWindow': 100000}, 'ollama-qwen3.8-bonsai-27b': {'contextWindow': 94208}, 'local-qwen4-35b-a3b': {'contextWindow': 94208},
+            'claude-haiku-5-5': {'contextWindow': 100000}, 'local-qwen4-35b-a3b': {'contextWindow': 94208},
             'acme/claude-opus-5-5': {'name': 'Acme Opus 5.5'},
             'team/claude-fable-5-2': {'name': 'Team Fable 5.2'},
             'acme/claude-haiku-5-5': {'name': 'Acme Haiku 5.5', 'contextWindow': 100000}})
@@ -141,7 +141,7 @@ class SetupTests(unittest.TestCase):
                 self.assertTrue(models['userKey'])
                 self.assertEqual(models['providers']['cliproxy']['modelOverrides'], {
                     'old/claude-opus-4-6-thinking': {'name': 'Custom Thinking'},
-                    'claude-haiku-5-5': {'contextWindow': 100000}, 'ollama-qwen3.8-bonsai-27b': {'contextWindow': 94208}, 'local-qwen4-35b-a3b': {'contextWindow': 94208}})
+                    'claude-haiku-5-5': {'contextWindow': 100000}, 'local-qwen4-35b-a3b': {'contextWindow': 94208}})
                 self.assertIn('cliproxy-textgen', models['providers'])
 
     def test_work_settings_load_skills_from_clone(self):
@@ -183,7 +183,7 @@ class SetupTests(unittest.TestCase):
         path = self.agent / 'models.json'
         self.assertTrue(path.exists(), 'Text generation provider is missing')
         self.assertEqual(json.loads(path.read_text()), {'providers': {
-            'cliproxy': {'modelOverrides': {'claude-haiku-5-5': {'contextWindow': 100000}, 'ollama-qwen3.8-bonsai-27b': {'contextWindow': 94208}, 'local-qwen4-35b-a3b': {'contextWindow': 94208}}},
+            'cliproxy': {'modelOverrides': {'claude-haiku-5-5': {'contextWindow': 100000}, 'local-qwen4-35b-a3b': {'contextWindow': 94208}}},
             'cliproxy-textgen': {
             'baseUrl': 'http://proxy.test', 'api': 'anthropic-messages',
             'apiKey': '$CLIPROXYAPI_API_KEY', 'models': [{
@@ -218,7 +218,7 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(json.loads(path.read_text())['providers']['cliproxy'], {
             'baseUrl': 'http://custom.test', 'userKey': ['keep'], 'modelOverrides': {
                 'claude-opus-5-5': {'contextWindow': 512000},
-                'claude-haiku-5-5': {'contextWindow': 100000}, 'ollama-qwen3.8-bonsai-27b': {'contextWindow': 94208}, 'local-qwen4-35b-a3b': {'contextWindow': 94208}}})
+                'claude-haiku-5-5': {'contextWindow': 100000}, 'local-qwen4-35b-a3b': {'contextWindow': 94208}}})
         before = path.read_bytes()
         self.write()
         self.assertEqual(path.read_bytes(), before)
