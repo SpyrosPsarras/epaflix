@@ -1856,13 +1856,24 @@ def position_signal(stored, ticker, buy_day):
     return max(rows, key=lambda r: (_day(r["signal_date"]), r.get("id") or 0)) if rows else None
 
 
-def position_levels(pos, series, i, cfg, signal=None):
-    """Stop, target, holding period and where they come from: the position, else the screener signal, else the ATR rule."""
+def position_levels(pos, series, i, cfg, signal=None, tight=False):
+    """Stop, target, holding period and where they come from: the position, else the screener signal, else the ATR rule.
+    A tight long (see is_tight_long) without a signal follows the index tight long: stop index_long_stop_atr ATR of the
+    session before the buy below the buy, target the nearest 200-day line above, bounce_long_days sessions."""
     buy = float(pos["buy_price"])
-    hold = int(signal["holding_days"]) if signal else horizon_for(cfg, series, i)
+    hold = int(signal["holding_days"]) if signal else cfg["bounce_long_days"] if tight else horizon_for(cfg, series, i)
     stop, source = pos.get("stop"), "yours"
     if not stop and signal and 0 < signal["stop"] < buy:
         stop, source = float(signal["stop"]), f"the {signal['strategy']} signal of {str(signal['signal_date'])[:10]}"
+    if not stop and tight:
+        k = max(i - 1, 0)
+        atr = next((a for a in (series["atr14"][k], series["atr14"][-1]) if a), buy * 0.02)
+        stop, source = buy - cfg["index_long_stop_atr"] * atr, f"tight long: {cfg['index_long_stop_atr']:g} ATR below the buy"
+        if not pos.get("target"):
+            lines = [v for v in (series["ema200"][k], series["sma200"][k]) if v and v > buy]
+            if lines:
+                return {"stop": round(float(stop), 4), "target": round(float(min(lines)), 4), "holding_days": hold,
+                        "levels_from": source + ", the 200-day line"}
     if not stop:
         atr = next((a for a in (series["atr14"][i], series["atr14"][-1]) if a), buy * 0.02)
         stop, source = buy - cfg["position_stop_atr"] * atr, f"{cfg['position_stop_atr']:g} ATR below the buy"
@@ -1939,9 +1950,11 @@ def position_status(pos, bars, series, cfg, signal=None, short_today=(), earning
                 "reason": f"bought after the last completed session ({bars.dates[last].isoformat()}): first check after it closes",
                 "flags": [], "stalled": False, "data_status": "pending"}
     i = max(i, 1)
-    levels = position_levels(pos, series, i, cfg, signal)
+    tight = is_tight_long(pos, signal)
+    levels = position_levels(pos, series, i, cfg, signal, tight)
     stop, target, hold = levels["stop"], levels["target"], levels["holding_days"]
-    on = trend_up(bars, cfg["momentum_hold_adx"]) if cfg["momentum_hold_adx"] else None
+    # a tight long is a short trade: stop, target and the time exit, without the momentum hold
+    on = trend_up(bars, cfg["momentum_hold_adx"]) if cfg["momentum_hold_adx"] and not tight else None
     end = i + hold
     if on is None:
         j, price, outcome, *_ = _walk(bars, i, buy, stop, target, min(end, len(bars)))
@@ -1988,7 +2001,6 @@ def position_status(pos, bars, series, cfg, signal=None, short_today=(), earning
                and abs(r_now) <= cfg["swap_band_r"])
     if stalled:
         flags.append(f"stalled: {sessions} sessions, {r_now:+.2f}R")
-    tight = is_tight_long(pos, signal)
     shock = tight_long_shock(bars, series, i, last if j is None else j) if tight else None
     if shock and advice == "hold":
         flags.insert(0, TIGHT_LONG_SHOCK_TEXT.format(day=bars.dates[shock[0]].isoformat(), change=shock[1]))
