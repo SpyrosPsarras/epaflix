@@ -100,7 +100,7 @@ class GpuAppsTests(unittest.TestCase):
         self.assertEqual(env["VISION"], "cpu")
         self.assertIn("idle-unload=300", env["STRATA_SET"].split())
         defaults = json.loads((ROOT / "2-k3s/32.ai/files/run-defaults.json").read_text())
-        self.assertEqual(defaults["aliases"], ["qwen4-35b-a3b", "qwen3.8-bonsai:27b"])
+        self.assertEqual(defaults["aliases"], ["qwen4-35b-a3b"])
         generator = documents("2-k3s/32.ai/kustomization.yaml")[0]["configMapGenerator"]
         self.assertIn({"name": "llama-server-run-defaults", "files": ["files/run-defaults.json"]}, generator)
         mounts = {mount["mountPath"]: mount for mount in container["volumeMounts"]}

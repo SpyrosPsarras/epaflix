@@ -97,7 +97,6 @@ def write_models(home, base_url, account_overrides):
         if ACCOUNT_CLAUDE_ID.fullmatch(model_id):
             del overrides[model_id]
     overrides['claude-haiku-5-5'] = {'contextWindow': HAIKU_CONTEXT_WINDOW}
-    overrides['ollama-qwen3.8-bonsai-27b'] = {'contextWindow': LOCAL_MODEL_CONTEXT_WINDOW}
     overrides['local-qwen4-35b-a3b'] = {'contextWindow': LOCAL_MODEL_CONTEXT_WINDOW}
     overrides.update(account_overrides)
     providers['cliproxy-textgen'] = {
