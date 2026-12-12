@@ -192,7 +192,7 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(pvc["spec"]["storageClassName"], "truenas-iscsi")
         self.assertEqual(pvc["spec"]["accessModes"], ["ReadWriteOnce"])
         self.assertEqual(pvc["spec"]["resources"]["requests"]["storage"], "2Gi")
-        self.assertEqual(container["resources"]["requests"], {"cpu": "1", "memory": "1Gi"})
+        self.assertEqual(container["resources"]["requests"], {"cpu": "50m", "memory": "128Mi"})
         self.assertEqual(container["readinessProbe"]["httpGet"], {"path": "/admin", "port": 555, "scheme": "HTTPS"})
 
     def test_roborock_network_policy(self):

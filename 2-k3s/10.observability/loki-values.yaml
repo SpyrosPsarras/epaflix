@@ -95,9 +95,15 @@ backend:
   replicas: 0
 
 chunksCache:
-  allocatedMemory: 1024 # -> requests/limits 1229Mi (was 9830Mi)
+  allocatedMemory: 1024
+  resources: # replaces the chart's computed block, so memory must stay at allocatedMemory * 1.2
+    requests: {cpu: 50m, memory: 1229Mi}
+    limits: {memory: 1229Mi}
 resultsCache:
-  allocatedMemory: 256 # -> requests/limits 307Mi (was 1229Mi)
+  allocatedMemory: 256
+  resources:
+    requests: {cpu: 50m, memory: 307Mi}
+    limits: {memory: 307Mi}
 
 gateway:
   enabled: true
