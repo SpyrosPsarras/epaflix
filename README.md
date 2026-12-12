@@ -101,6 +101,14 @@ The first command must show the server `postgres-cluster-pg18` with a recent `la
 
 After a real loss, edit `cluster/postgres-cluster.yaml` before it is applied. Replace `bootstrap.initdb` with the `bootstrap.recovery` and `externalClusters` blocks above, and change `serverName` in the `plugins` parameters to `postgres-cluster-pg18-2` so new WAL goes to an empty path.
 
+## Postgres primary
+
+The CNPG primary belongs on k3s-worker-61. k3s-worker-62 boots from a TrueNAS zvol with `sync=disabled`, so a TrueNAS crash while 62 holds the primary loses the last seconds of commits. A cordon of the primary's node (kured, auto-update, a drain) or a failover can move the primary to any Ready replica.
+
+Primary check for node X: `kubectl -n postgres-system get pods -l cnpg.io/instanceRole=primary -o wide` shows one Ready primary that is not on X, and `kubectl -n postgres-system get clusters.postgresql.cnpg.io` reports a healthy cluster.
+
+To move the primary back to 61, cordon the replica's node first and the primary's node last: 63 then 62 when the primary is on 62, or 62 then 63 when it is on 63. CNPG switches the primary off a cordoned node, and 61 is then the only choice. Wait until the primary is Ready on 61 and the cluster reports three ready instances, then uncordon both nodes.
+
 ## Storage maintenance
 
 Every `truenas-iscsi` volume is a zvol under `pithari/k8s/iscsi/vols` on the TrueNAS pool `pithari`, a raidz2 of four 12 TB disks in patroklos. Paperless and Immich mount NFS from `pithari/paperless/data` and `pithari/immich`. All workers mount the media share from `mpara-tank-lan`, and k3s-worker-62 boots from a zvol on `mpara-tank-lan` ([patroklos README](1-proxmox/patroklos/README.md#worker-62-disk)). The `pithari` datasets are encrypted with HEX keys that TrueNAS keeps in its database and loads at boot (tested 2026-12-08), with a copy of each key in the vault. iSCSI sessions use a 600 s recovery timeout, but nothing guarantees how long writes survive an outage, so stop the consumers before planned downtime. Vaultwarden is one of them: the owner keeps SSH or console access that does not need it, and does any credential-dependent recovery that way.
