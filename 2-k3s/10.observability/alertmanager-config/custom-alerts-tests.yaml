@@ -4556,3 +4556,36 @@ tests:
       - eval_time: 90m
         alertname: PostgresPrimaryOnWorker62
         exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      - series: 'up{instance="192.168.10.10",job="proxmox-node-exporter"}'
+        values: "1x20"
+      - series: 'up{instance="192.168.10.11",job="proxmox-node-exporter"}'
+        values: "1x20"
+      - series: 'node_disk_device_mapper_info{instance="192.168.10.11",job="proxmox-node-exporter",lv_layer="cdata",lv_name="datacache_cvol",vg_name="pve-raid"}'
+        values: "1x20"
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: ProxmoxSsdReadCacheMissing
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: ProxmoxSsdReadCacheMissing
+        exp_alerts:
+          - exp_labels:
+              instance: 192.168.10.10
+              job: proxmox-node-exporter
+              severity: critical
+              component: infrastructure
+            exp_annotations:
+              summary: "Proxmox SSD read cache missing on 192.168.10.10"
+              description: "The SSD read cache under pve-raid/data on 192.168.10.10 has been gone for 10m while the host answers. If the host booted without its SSD, the thin pool local-raid did not start and none of its guests run. Follow the recovery in 1-proxmox/lvm/README.md."
+
+  - interval: 1m
+    input_series:
+      - series: 'up{instance="192.168.10.10",job="proxmox-node-exporter"}'
+        values: "0x20"
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: ProxmoxSsdReadCacheMissing
+        exp_alerts: []
