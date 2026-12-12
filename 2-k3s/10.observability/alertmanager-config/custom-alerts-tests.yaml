@@ -4512,7 +4512,7 @@ tests:
       - eval_time: 20m
         alertname: OpenclawWindmillDown
         exp_alerts: []
-  - name: CNPG primary on worker-62 fires after an hour, also across a pod restart
+  - name: CNPG primary on worker-62 fires after an hour, also while kube_pod_info has two series for the pod
     interval: 1m
     input_series:
       - series: 'cnpg_pg_replication_in_recovery{namespace="postgres-system",pod="postgres-cluster-2"}'
