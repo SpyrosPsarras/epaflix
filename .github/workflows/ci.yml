@@ -501,6 +501,7 @@ jobs:
           python3 2-k3s/13.t3code-homelab/tools/inputs.test.py -v
           python3 2-k3s/13.t3code/env/tools/image-commands.test.py -v
           bash 2-k3s/28.kured/kured.test.sh
+          bash 2-k3s/42.descheduler/descheduler.test.sh
           python3 2-k3s/13.t3code/env/tools/network-policy.test.py -v
           python3 2-k3s/13.t3code-work/tools/provision.test.py -v
           bash 2-k3s/28.kured/node-apt/apply.test.sh
