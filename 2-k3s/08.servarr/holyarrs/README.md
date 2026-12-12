@@ -4,7 +4,7 @@ HolyArrs replaced Sonarr, Radarr, Bazarr, Seerr, Cleanuparr, Unpackerr, Rangarr,
 
 ## Access
 
-`https://seerr.epaflix.com` routes to HolyArrs (`_shared/ingress/public-routes.yaml`), so Seerr's users keep their address. They sign in with Authentik through the OAuth2 provider and application `holyarrs` in `07.authentik-deployment/authentik-iac-blueprint.enc.yaml`, which admits `Servarr users` and `authentik Admins`. Joining is on: a new person in those groups gets a member account, and `authentik Admins` get the admin role. The local owner `owner` has its password in the vault and in `_shared/secrets/holyarrs.enc.yaml`.
+`https://seerr.epaflix.com` routes to HolyArrs (`_shared/ingress/public-routes.yaml`), so Seerr's users keep their address. They sign in with Authentik through the OAuth2 provider and application `holyarrs` in `07.authentik-deployment/authentik-iac-blueprint.enc.yaml`, which admits `Servarr users` and `authentik Admins`. Joining is on: a new person in those groups gets a member account, and members of `authentik Admins` or `HolyArrs admins` get the admin role. Each sign-in resets the role from these groups, so promote someone by adding them to `HolyArrs admins` in Authentik, not in HolyArrs's Settings. `HolyArrs admins` grants no access by itself: its members must also be in `Servarr users`. The local owner `owner` has its password in the vault and in `_shared/secrets/holyarrs.enc.yaml`.
 
 HolyArrs matches a returning person by the Authentik user UUID (`sub_mode: user_uuid`), never by email. All 9 imported Seerr people and the owner were linked to their UUIDs before the cutover, so they land in their imported accounts with their requests. Keep `sub_mode` at `user_uuid`, or those links stop matching.
 

@@ -84,7 +84,7 @@ spec:
             - name: HOLYARRS_OIDC_GROUPS_CLAIM
               value: groups
             - name: HOLYARRS_OIDC_GROUP_ROLES
-              value: authentik Admins=admin
+              value: authentik Admins=admin,HolyArrs admins=admin
             - name: HOLYARRS_OIDC_ALLOW_LOCAL_NETWORK
               value: "true"
           ports:
