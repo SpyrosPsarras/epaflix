@@ -2191,6 +2191,29 @@ def test_tight_long_position_flags_the_first_shock_day():
     assert calm["tight_long"] and calm["shock_day"] is None
 
 
+def test_tight_long_position_follows_the_tight_long_rules_without_the_momentum_hold():
+    bars, series = bars_and_series(uptrend(300, 100, 0.5))
+    i = 280
+    buy = dict(buy_date=bars.dates[i].isoformat(), buy_price=bars.close[i])
+    tight = ss.position_status(position(**buy, note="tight long QQQ"), bars, series, CFG)
+    atr = series["atr14"][i - 1]
+    assert tight["holding_days"] == CFG["bounce_long_days"] == 10 and tight["levels_from"].startswith("tight long: 1.5 ATR")
+    assert tight["stop"] == round(bars.close[i] - 1.5 * atr, 4) and not tight["momentum_hold"]
+    assert tight["advice"] == "sell" and tight["reason"].startswith("time exit: the 10 sessions since the buy ended on")
+    swing = ss.position_status(position(**buy), bars, series, CFG)
+    assert swing["advice"] == "hold" and swing["levels_from"] == "2 ATR below the buy" and swing["holding_days"] > 10
+    rows = uptrend(250, 300, -0.3) + uptrend(50, 225, 0.2)  # below the 200-day lines: the target is the nearest one
+    bars, series = bars_and_series(rows)
+    k = len(bars) - 3
+    low = ss.position_status(position(buy_date=bars.dates[k].isoformat(), buy_price=bars.close[k], note="Tight long"),
+                             bars, series, CFG)
+    line = min(v for v in (series["ema200"][k - 1], series["sma200"][k - 1]) if v > bars.close[k])
+    assert low["target"] == round(line, 4) and low["levels_from"].endswith(", the 200-day line") and low["advice"] == "hold"
+    mine = ss.position_status(position(buy_date=bars.dates[k].isoformat(), buy_price=bars.close[k], stop=200.0, target=240.0,
+                                       note="tight long"), bars, series, CFG)
+    assert (mine["stop"], mine["target"], mine["levels_from"], mine["holding_days"]) == (200.0, 240.0, "yours", 10)
+
+
 def test_positions_sql_is_shared_by_both_scripts():
     assert ss.POSITIONS_SQL == positions.POSITIONS_SQL and ss.LOAD_POSITIONS_SQL.startswith(positions.POSITIONS_SQL)
 

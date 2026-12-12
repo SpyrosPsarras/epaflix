@@ -52,7 +52,7 @@ schema:
       default: 0
     note:
       type: string
-      description: 'Optional note; write "tight long" in it for a tight long, so the daily screen flags a shock day'
+      description: 'Optional note; write "tight long" in it for a tight long: the daily screen then follows the tight long rules (1.5 ATR stop, 200-day line target, 10 sessions, no momentum hold) and flags a shock day'
       default: ''
     book:
       type: string
