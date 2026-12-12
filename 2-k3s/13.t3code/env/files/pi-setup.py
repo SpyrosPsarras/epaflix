@@ -19,7 +19,6 @@ PACKAGES = ['pi-cliproxyapi-provider',
 ALIASES = {
     'or-glm-5.3-flash': 'openrouter/z-ai/glm-5.3-flash',
     'or-deepseek-v4-flash': 'openrouter/deepseek/deepseek-v4-flash',
-    'or-minimax-m3:free': 'openrouter/minimax/minimax-m3',
     # models.dev lists Qwen4-35B-A3B with image input, so T3 Code accepts pasted photos for the local model.
     'local-qwen4-35b-a3b': 'openrouter/qwen/qwen4-35b-a3b'}
 ACCOUNT_CLAUDE_ID = re.compile(r'([a-z0-9][a-z0-9-]*)/(claude-([a-z]+)-(\d+(?:-\d+)*))')

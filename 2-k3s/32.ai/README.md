@@ -67,7 +67,7 @@ Open WebUI keeps its SQLite database, uploads and vector index on `open-webui-da
 
 Jellyfin keeps `https://jellyfin.epaflix.com` and its existing Traefik middlewares. The canonical cluster endpoint is `http://jellyfin.servarr.svc.cluster.local:8096`. Argo prunes the old `jellyfin-truenas` Service and EndpointSlice.
 
-llama-server is cluster-only at `http://llama-server.ai.svc.cluster.local:8080/v1`, an OpenAI-compatible API without a key. Clients ask for `qwen4-35b-a3b`. Paperless-gpt calls it directly. CLIProxy's `ollama` provider, set in its management panel, points at it and offers the model as `local-qwen4-35b-a3b` ("Qwen4 35B-A3B (local, Strata)") and as the low-priority `or-minimax-m3:free` failover. No unauthenticated LAN endpoint is added.
+llama-server is cluster-only at `http://llama-server.ai.svc.cluster.local:8080/v1`, an OpenAI-compatible API without a key. Clients ask for `qwen4-35b-a3b`. Paperless-gpt calls it directly. CLIProxy's `ollama` provider, set in its management panel, points at it and offers the model as `local-qwen4-35b-a3b` ("Qwen4 35B-A3B (local, Strata)"). No unauthenticated LAN endpoint is added.
 
 Open WebUI uses Traefik's LAN-only `internal` entry point at `https://open-webui.epaflix.com`, with its own login. Pi-hole resolves the hostname to `192.168.10.102`. It replaces the old TrueNAS `:31028` endpoint. Its env files are stored as two SOPS-encrypted Secrets and loaded through ksops. Deployment env entries select llama-server and loopback Valkey without changing the encrypted source values. Valkey authentication uses the password from its Secret.
 
