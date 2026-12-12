@@ -46,7 +46,8 @@ spec:
             - {name: MODEL, value: GSQ-RCO-IQ3_S}
             - {name: MODEL_PATH, value: /models}
             - {name: CONTEXT, value: "94208"}
-            - {name: VISION, value: "off"}
+            # The picture reader (mmproj-BF16.gguf in /models) runs on the CPU: about 1.1 GiB more RAM, a few seconds per photo.
+            - {name: VISION, value: cpu}
             - {name: PRESET, value: llama-server}
             # Unload after 5 idle minutes so Immich ML and Jellyfin get the GPU back; keep 1 GiB of VRAM free for them.
             - {name: STRATA_SET, value: "idle-unload=300 vram-reserve-mib=1024"}
@@ -60,11 +61,11 @@ spec:
           resources:
             requests:
               cpu: "2"
-              memory: 18Gi
+              memory: 20Gi
               nvidia.com/gpu: 1
             limits:
               cpu: "4"
-              memory: 18Gi
+              memory: 20Gi
               nvidia.com/gpu: 1
           # The first start hashes both model files and prepares the engine's files; later starts load in about 2 minutes.
           # The image has no curl, so the probe uses the Python that ships with Strata. It sends the Service's Host name, as clients do.

@@ -97,6 +97,7 @@ class GpuAppsTests(unittest.TestCase):
         self.assertEqual((env["FAMILY"], env["MODEL"], env["MODEL_PATH"]), ("qwen4-35b-a3b", "GSQ-RCO-IQ3_S", "/models"))
         self.assertEqual(env["API_KEY"], "none")
         self.assertIn("llama-server.ai.svc.cluster.local", env["STRATA_ALLOWED_HOSTS"].split(","))
+        self.assertEqual(env["VISION"], "cpu")
         self.assertIn("idle-unload=300", env["STRATA_SET"].split())
         defaults = json.loads((ROOT / "2-k3s/32.ai/files/run-defaults.json").read_text())
         self.assertEqual(defaults["aliases"], ["qwen4-35b-a3b", "qwen3.8-bonsai:27b"])
