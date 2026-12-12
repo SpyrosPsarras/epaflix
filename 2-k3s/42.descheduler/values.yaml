@@ -3,6 +3,8 @@ schedule: "0 11 * * *"
 timeZone: Etc/UTC
 successfulJobsHistoryLimit: 7
 failedJobsHistoryLimit: 3
+jobLabels:
+  app.kubernetes.io/name: descheduler
 
 cmdOptions:
   dry-run: true
