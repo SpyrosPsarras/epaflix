@@ -98,8 +98,10 @@ class GpuAppsTests(unittest.TestCase):
         self.assertEqual(env["API_KEY"], "none")
         self.assertIn("llama-server.ai.svc.cluster.local", env["STRATA_ALLOWED_HOSTS"].split(","))
         self.assertIn("idle-unload=300", env["STRATA_SET"].split())
-        defaults = json.loads(resource(path, "ConfigMap", "llama-server-run-defaults")["data"]["run-defaults.json"])
-        self.assertEqual(defaults["aliases"], ["qwen3.8-bonsai:27b"])
+        defaults = json.loads((ROOT / "2-k3s/32.ai/files/run-defaults.json").read_text())
+        self.assertEqual(defaults["aliases"], ["qwen4-35b-a3b", "qwen3.8-bonsai:27b"])
+        generator = documents("2-k3s/32.ai/kustomization.yaml")[0]["configMapGenerator"]
+        self.assertIn({"name": "llama-server-run-defaults", "files": ["files/run-defaults.json"]}, generator)
         mounts = {mount["mountPath"]: mount for mount in container["volumeMounts"]}
         self.assertEqual(mounts["/data/config/strata/run-defaults.json"]["subPath"], "run-defaults.json")
         self.assertTrue(mounts["/models"]["readOnly"])
@@ -107,7 +109,7 @@ class GpuAppsTests(unittest.TestCase):
         gpt = resource("2-k3s/33.paperless/paperless-gpt.yaml", "Deployment", "paperless-gpt")["spec"]["template"]["spec"]["containers"][0]
         env = {entry["name"]: entry.get("value") for entry in gpt["env"]}
         self.assertEqual(env["LLM_PROVIDER"], "openai")
-        self.assertEqual(env["LLM_MODEL"], "qwen3.8-bonsai:27b")
+        self.assertEqual(env["LLM_MODEL"], "qwen4-35b-a3b")
         self.assertEqual(env["OPENAI_BASE_URL"], "http://llama-server.ai.svc.cluster.local:8080/v1")
 
     def test_open_webui_is_lan_only(self):

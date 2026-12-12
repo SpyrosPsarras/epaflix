@@ -22,7 +22,7 @@ ALIASES = {
     'or-minimax-m3:free': 'openrouter/minimax/minimax-m3'}
 ACCOUNT_CLAUDE_ID = re.compile(r'([a-z0-9][a-z0-9-]*)/(claude-([a-z]+)-(\d+(?:-\d+)*))')
 HAIKU_CONTEXT_WINDOW = 100000
-# Matches --ctx-size of llama-server in 2-k3s/32.ai/llama-server.yaml, so Pi compacts before it overflows.
+# Matches CONTEXT of llama-server in 2-k3s/32.ai/llama-server.yaml, so Pi compacts before it overflows.
 LOCAL_MODEL_CONTEXT_WINDOW = 94208
 # A cold 90K-token prompt on llama-server reads for about 311 s before the first byte; Pi's default is 300 s.
 HTTP_IDLE_TIMEOUT_MS = 600000
@@ -96,6 +96,7 @@ def write_models(home, base_url, account_overrides):
             del overrides[model_id]
     overrides['claude-haiku-5-5'] = {'contextWindow': HAIKU_CONTEXT_WINDOW}
     overrides['ollama-qwen3.8-bonsai-27b'] = {'contextWindow': LOCAL_MODEL_CONTEXT_WINDOW}
+    overrides['local-qwen4-35b-a3b'] = {'contextWindow': LOCAL_MODEL_CONTEXT_WINDOW}
     overrides.update(account_overrides)
     providers['cliproxy-textgen'] = {
         'baseUrl': base_url, 'api': 'anthropic-messages', 'apiKey': '$CLIPROXYAPI_API_KEY',
