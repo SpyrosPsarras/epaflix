@@ -888,6 +888,18 @@ spec:
             summary: "postgres-cluster backup-age metric missing"
             description: "barman_cloud_cloudnative_pg_io_last_available_backup_timestamp has been absent for 30m - the postgres-system scrape target is down or gone, so the backup-age alerts above cannot fire even if backups are broken. Check that postgres-cluster pods are Running and the PodMonitor is picking them up."
 
+    - name: postgres-primary
+      rules:
+        - alert: PostgresPrimaryOnWorker62
+          expr: (cnpg_pg_replication_in_recovery{namespace="postgres-system"} == 0) * on (namespace, pod) group_left(node) max by (namespace, pod, node) (kube_pod_info{namespace="postgres-system", node="k3s-worker-62"})
+          for: 1h
+          labels:
+            severity: warning
+            component: postgres
+          annotations:
+            summary: "The CNPG primary runs on k3s-worker-62"
+            description: "{{ $labels.pod }} has been the primary on k3s-worker-62 for an hour. That worker boots from a TrueNAS zvol with sync=disabled, so a TrueNAS crash loses the last seconds of commits. Move the primary back to k3s-worker-61: README.md#postgres-primary."
+
     - name: credential-redaction
       rules:
         # Requires credential_lines_redacted max_idle_duration = "5m" in alloy-values.yaml.
