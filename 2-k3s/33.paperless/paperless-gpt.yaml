@@ -31,7 +31,7 @@ spec:
             - {name: PAPERLESS_BASE_URL, value: "http://paperless:8000"}
             - {name: PAPERLESS_PUBLIC_URL, value: "https://paperless.epaflix.com"}
             - {name: LLM_PROVIDER, value: openai}
-            - {name: LLM_MODEL, value: "qwen3.8-bonsai:27b"}
+            - {name: LLM_MODEL, value: "qwen4-35b-a3b"}
             - {name: OPENAI_BASE_URL, value: "http://llama-server.ai.svc.cluster.local:8080/v1"}
             # llama-server checks no key, but paperless-gpt refuses to start without one.
             - {name: OPENAI_API_KEY, value: none}

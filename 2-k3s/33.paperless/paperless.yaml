@@ -101,7 +101,7 @@ spec:
             - {name: PAPERLESS_AI_ENABLED, value: "true"}
             - {name: PAPERLESS_AI_LLM_BACKEND, value: openai-like}
             - {name: PAPERLESS_AI_LLM_ENDPOINT, value: "http://llama-server.ai.svc.cluster.local:8080/v1"}
-            - {name: PAPERLESS_AI_LLM_MODEL, value: "qwen3.8-bonsai:27b"}
+            - {name: PAPERLESS_AI_LLM_MODEL, value: "qwen4-35b-a3b"}
             # The model thinks before answering and shares one llama-server slot with paperless-gpt.
             - {name: PAPERLESS_AI_LLM_REQUEST_TIMEOUT, value: "300"}
             # harrier-oss-v1-0.6b on paperless-embed; see embed.yaml.

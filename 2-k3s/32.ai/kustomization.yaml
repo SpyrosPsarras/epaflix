@@ -8,6 +8,11 @@ resources:
   - llama-server.yaml
   - open-webui.yaml
   - ingressroute.yaml
+configMapGenerator:
+  # Strata reads its aliases only at start; the hashed name restarts llama-server when they change.
+  - name: llama-server-run-defaults
+    files:
+      - files/run-defaults.json
 generators:
   - ksops-generator.yaml
 images:
