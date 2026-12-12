@@ -60,7 +60,8 @@ class SetupTests(unittest.TestCase):
             'providerName': 'cliproxy', 'baseUrl': 'http://proxy.test/v1', 'modelAliases': {
                 'or-glm-5.3-flash': 'openrouter/z-ai/glm-5.3-flash',
                 'or-deepseek-v4-flash': 'openrouter/deepseek/deepseek-v4-flash',
-                'or-minimax-m3:free': 'openrouter/minimax/minimax-m3'}})
+                'or-minimax-m3:free': 'openrouter/minimax/minimax-m3',
+                'local-qwen4-35b-a3b': 'openrouter/qwen/qwen4-35b-a3b'}})
 
     def test_account_claude_models_get_aliases_and_overrides(self):
         self.model_response.read.return_value = b'''{"data": [

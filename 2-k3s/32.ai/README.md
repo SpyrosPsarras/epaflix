@@ -16,7 +16,9 @@ Jellyfin's `/config` and Open WebUI's data were copied from TrueNAS once on 2026
 
 llama-server runs [Strata](https://github.com/Niko1221/Strata) (`ghcr.io/niko1221/strata`, the `cuda13` image) with ISTA-DASLab's `Qwen4-35B-A3B-GSQ-RCO-IQ3_S` GGUF and the Q8_0 n-gram table that Strata pins for that build. Strata keeps the most-used experts on the 8 GiB card, the other experts in pinned RAM where the CPU computes them, and reads the n-gram table from disk. It answers to `qwen4-35b-a3b` and to the old name `qwen3.8-bonsai:27b` (`aliases` in `files/run-defaults.json`, generated into the `llama-server-run-defaults` ConfigMap; a change restarts llama-server). The old name stays until every client has moved to the new one. `API_KEY=none` serves without a key on purpose, as llama-server did before. Without a key Strata answers only to Host names it knows, so `STRATA_ALLOWED_HOSTS` lists the Service names; a client that reaches it under another name gets HTTP 403.
 
-Settings come from a scratch test on 2026-12-10 (Strata 0.2.29, engine 0.1.77) with this exact pod spec: 51 to 64 tokens per second on short answers, 1,373 tokens per second reading a 91K-token prompt with one fact in the middle (answered correctly), and 52 tokens per second generating at that length. About 2,100 of the 10,240 experts fit on the card. The pod pins about 16 GiB that the node cannot reclaim, so its 18 GiB request equals its limit. When Jellyfin and Immich ML peak together the node can run out of memory and evict one of them; the owner accepted that risk.
+Settings come from a scratch test on 2026-12-10 (Strata 0.2.29, engine 0.1.77) with this exact pod spec: 51 to 64 tokens per second on short answers, 1,373 tokens per second reading a 91K-token prompt with one fact in the middle (answered correctly), and 52 tokens per second generating at that length. About 2,100 of the 10,240 experts fit on the card. The pod pins about 16 GiB that the node cannot reclaim, so its request equals its limit.
+
+It reads photos since 2026-12-12 (`VISION=cpu`): the picture reader `mmproj-BF16.gguf` (Unsloth, the file Strata pins for GGUF builds) sits in `/srv/llama-models/qwen4` and runs on the CPU. In a scratch test with this spec it added about 1.1 GiB that cannot be reclaimed (17.1 GiB in total, so the limit is 20 GiB) and answered a 1024x768 image in 10 s the first time, about 1 s from cache. Photos reach it through CLIProxy's `local-qwen4-35b-a3b` as well, and T3 Code accepts pasted photos because `pi-setup.py` maps that name to models.dev's Qwen4-35B-A3B entry, which lists image input. When Jellyfin and Immich ML peak together the node can run out of memory and evict one of them; the owner accepted that risk.
 
 After 5 idle minutes (`idle-unload=300`) Strata unloads the model and frees the GPU for Immich ML and Jellyfin. The first answer after that takes about 1 minute (55 to 86 seconds in tests), because the experts are read and pinned again. Health probes do not wake it. `vram-reserve-mib=1024` leaves 1 GiB of the card to the other apps while the model is loaded. A restart is Ready in about 2 minutes. The first start after a new Strata release or new model files takes longer, because Strata hashes both files and prepares its engine files in `/data`; the startup probe allows 15 minutes.
 
@@ -29,15 +31,17 @@ install -d /srv/llama-models/qwen4 /srv/llama-models/strata-data/config/strata /
 cd /srv/llama-models/qwen4
 curl -fL -O https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/resolve/5ad37d0645bfce69cab202c1077fad1243e25bed/Qwen4-35B-A3B-GSQ-RCO-IQ3_S-00001-of-00002.gguf
 curl -fL -O https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/resolve/5ad37d0645bfce69cab202c1077fad1243e25bed/ngram/Qwen4-35B-A3B-ngram-Q8_0.gguf
+curl -fL -O https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/85a51187d937d87d799be9a10fa30732ee31432c/mmproj-BF16.gguf
 sha256sum -c <<'SUMS'
 4177fa7433d4f4d98a079d2520ae85316151ed883b2a2f2fd1ab05d18c2d73c6  Qwen4-35B-A3B-GSQ-RCO-IQ3_S-00001-of-00002.gguf
 537fac733dd303202d4d13e517fd27eb0726b4e6452a45ae6540fa5db067ba0e  Qwen4-35B-A3B-ngram-Q8_0.gguf
+db3ccef727493272bd338ca87a3e186caaf5fe442118de1c561f7e07ac15a70e  mmproj-BF16.gguf
 SUMS
 ```
 
 | Path under `/srv/llama-models` | Container path | Holds |
 | --- | --- | --- |
-| `qwen4` | `/models` (read-only) | the two model files |
+| `qwen4` | `/models` (read-only) | the two model files and the picture reader |
 | `strata-data` | `/data` | Strata's prepared engine files, presets and logs |
 | `strata-marks` | `/opt/strata/terminal/marks` | finish marks, so the model files are hashed once |
 
@@ -55,7 +59,7 @@ Jellyfin mounts `servarr-media` subdirectories for `/movies`, `/tvshows`, and `/
 
 Jellyfin and llama-server each request one NVIDIA time-sliced GPU allocation and require the `nvidia` RuntimeClass. Merge and deploy the separate GPU-node/device-plugin change first. It also makes Alloy and node-exporter tolerate the GPU taint and moves GPU monitoring off TrueNAS. Open WebUI requests no GPU and disables its image's embedded Ollama process.
 
-Memory limits on `k3s-worker-64` total 22 GiB on a 24 GiB node: Jellyfin 4 GiB and llama-server 18 GiB (equal to its request). CPU limits are 4 for llama-server.
+Memory limits on `k3s-worker-64` total 24 GiB on a 24 GiB node: Jellyfin 4 GiB and llama-server 20 GiB (equal to its request). CPU limits are 4 for llama-server.
 
 Open WebUI keeps its SQLite database, uploads and vector index on `open-webui-data-pithari` (`truenas-iscsi`), so it can run on any general worker. Its Valkey container keeps no data. The volume has a nightly `stop` backup at 03:16 UTC (`2-k3s/_volume-backup`): it scales Open WebUI to 0 for the copy and back, which is why `app-ai.yaml` ignores the Deployment's replicas. The data moved off `/srv/open-webui` on `k3s-worker-64` on 2026-12-11. The old `gpu-local` PV `open-webui-data-pv` and claim `open-webui-data` stay as the rollback copy until a later cleanup.
 
