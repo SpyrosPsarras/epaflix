@@ -47,7 +47,7 @@ podSecurityContext:
 
 resources:
   requests:
-    cpu: 100m
+    cpu: 400m
     memory: 4Gi
 
 extraVolumes:

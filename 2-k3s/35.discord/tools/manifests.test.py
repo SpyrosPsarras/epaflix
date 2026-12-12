@@ -322,7 +322,7 @@ class MediaTests(AgentChecks, unittest.TestCase):
 class WindmillTests(AgentChecks, unittest.TestCase):
     APP, NAMESPACE, CONTAINER, RELOAD = "windmill", "discord-windmill", "openclaw", "openclaw,github-app"
     MODEL = "cliproxy/claude-opus-5-5"
-    MEMORY = ("1536Mi", "4Gi")
+    MEMORY = ("2Gi", "4Gi")
     SAME_TOPIC = "the same Windmill script or flow"
     CONFIG_FILES = ["AGENTS.md", "gh", "gh-token.mjs", "git-credential-gh-token", "gitconfig", "openclaw.json", "scripts-path.sh"]
     EXTRA_EGRESS = set()
