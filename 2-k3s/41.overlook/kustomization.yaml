@@ -20,4 +20,4 @@ configMapGenerator:
 
 images:
   - name: ghcr.io/bnlqn/overlook
-    newTag: 0.8.1@sha256:687f921a0b37264f8af921fbcbb6b02fcf3a6eca302df71e38705589fd11d41d
+    newTag: 0.9.0@sha256:05eb5814fc977cb3ac40559445e23085223f5ff82487ed79c9bdf9ad51d446e7
