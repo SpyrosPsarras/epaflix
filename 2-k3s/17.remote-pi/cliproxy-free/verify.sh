@@ -46,7 +46,6 @@ kubectl -n remote-pi exec -i "$pod" -- python3 - "$call_upstream" <<'PY'
 import json, re, sys, urllib.request, urllib.error
 
 FREE = "http://cliproxy-free.remote-pi.svc.cluster.local:8317"
-MAIN = "http://cliproxy.remote-pi.svc.cluster.local:8317"
 call_upstream = sys.argv[1] == "1"
 
 # api-keys line shape is fixed by config.template.yaml: `  - "omp-..."`.
@@ -57,8 +56,7 @@ KEY = keys[0]
 # The explicit upstreams the config declares, checked against a zero-cost
 # allowlist per provider. The policy is "no money can move", not a suffix:
 # OpenRouter free models carry the :free suffix, Groq free-plan models and
-# Google AI Studio free-tier flash models are pinned by name. Antigravity's
-# flat-rate subscription models are pinned one per Antigravity provider. The answering
+# Google AI Studio free-tier flash models are pinned by name. The answering
 # model must be one of the configured upstreams, not merely some free model
 # anywhere - that is the policy this instance exists for.
 #
@@ -85,13 +83,7 @@ def _zero_cost(u):
              "qwen/qwen3.8-27b"): return True          # Groq free-plan chat models (policy permit list)
     if re.fullmatch(r"gemini-[0-9.]+-flash", u): return True  # AI Studio free-tier flash
     return False
-ANTIGRAVITY = {
-    "antigravity": "gemini-3.8-flash-tiered",
-    "antigravity-flash": "gemini-3-flash",
-}
-_outside = [u for provider, u in pairs if not (
-    u == ANTIGRAVITY[provider] if provider in ANTIGRAVITY
-    else u not in ANTIGRAVITY.values() and _zero_cost(u))]
+_outside = [u for _, u in pairs if not _zero_cost(u)]
 assert not _outside, f"upstream(s) outside the zero-cost allowlist: {_outside}"
 assert "openrouter/free" not in UPSTREAMS, "openrouter/free (random router) is banned; pin explicit free models"
 
@@ -125,12 +117,7 @@ for m in ["or-glm-5.3", "openrouter/or-free", "minimax/minimax-m3", "anthropic/c
     if st not in (400, 404) or code != "model_not_found": fail(f"reject model={m} -> {st} {body}")
     ok(f"reject model={m} -> {st} {code}")
 
-# 3. the main instance accepts this key as the Antigravity upstream credential
-st, body = call(MAIN, "/v1/models")
-if st != 200: fail(f"main instance -> {st} {body}")
-ok("main instance -> 200, Antigravity upstream key accepted")
-
-# 4. one translation-shaped call carrying an escape attempt: OpenRouter
+# 3. one translation-shaped call carrying an escape attempt: OpenRouter
 #    `models` fallback array and `provider.order`. Both must be stripped by
 #    payload.filter, the answering model must be a configured upstream from the
 #    no-per-request-cost pool, and the content must be a non-empty translation.
