@@ -136,3 +136,12 @@ When TrueNAS is back (after a patroklos reboot, `onboot` starts 1200, 1031 and 1
 3. Before replacing a CNPG replica, the primary's `pg_stat_archiver.last_archived_time` (`cnpg_pg_stat_archiver_last_archived_time`) must be later than the time TrueNAS came back.
 
 Measured on 2026-12-08: the patroklos shutdown took 3 min 5 s, and TrueNAS took about 100 s from start to export.
+
+## HPE hosts in the cold
+
+takaros and evanthoulaki are HPE ProLiant DL380 Gen9 servers with iLO 4 (`192.168.10.2` and `192.168.10.3`). They stand in an unheated garage. On 2026-12-13 both read an inlet of -3 °C, and evanthoulaki's sensor `44-Fuse`, in the power supply zone, read 127 °C or 0 °C with health Critical. The neighbouring sensors read 0 to 40 °C, so the value is bogus, most likely the sensor going below its range. The iLO logs "System Overheating (Temperature Sensor 44)" in the IML and raises the fans. The same entries appeared on both hosts on 2026-02-05.
+
+- Thermal shutdown currently reports Disabled in the BIOS on both hosts (`ThermalShutdown`, read through Redfish). takaros logged automatic overheat shutdown starts on 2026-02-05; the setting at that time is unknown.
+- Reseating the power cords and an iLO reset did not clear it. After the iLO reset the fans ran at 100% instead of 49%. The host and its guests keep running through an iLO reset.
+- No Prometheus alert watches iLO sensors. The iLO has SNMP traps enabled with a destination configured, but nothing in this repo receives them.
+- Decision (2026-12-13): live with the noise until it is warmer.
