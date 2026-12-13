@@ -64,21 +64,16 @@ Storage `local-zfs`, backed by `rpool/data`, allows `patroklos,shypowder`. The b
 
 shypowder runs only two guests:
 
-- VM 1064 k3s-worker-64: 4 vCPU, 25,600 MiB with `balloon 0`, the GPU, its root disk `scsi0` on `local-hdd`, and `scsi1` and `scsi2` on `local-ssd`.
+- VM 1064 k3s-worker-64: 4 vCPU, 25,600 MiB with `balloon 0`, the GPU, its root disk `scsi0` on `local-hdd`, and `scsi1` on `local-ssd`.
 - CT 1034 Pi-hole `pihole-shypowder`.
 
 In December 2026, VM 1041 nick moved to takaros with a 21G disk and 8 GiB, and VM 1042 vidar moved to evanthoulaki.
 
 ## SSD for models and Jellyfin
 
-The Savage holds two disks of VM 1064, both `backup=0` because their contents can be rebuilt:
+The Savage is one 223G disk of VM 1064, `scsi1` on `local-ssd`, with `backup=0` because its contents can be rebuilt. The guest mounts it at `/srv/llama-models` by filesystem UUID with `nofail`. Strata's model files (`2-k3s/32.ai/README.md`) and Jellyfin's `/cache` and transcodes (PV `jellyfin-fast-pv`, folder `jellyfin`) share it.
 
-| Disk | Size | Guest mount | Holds |
-| --- | --- | --- | --- |
-| `scsi1` | 128G | `/srv/llama-models` | Strata's model files (`2-k3s/32.ai/README.md`) |
-| `scsi2` | 40G | `/srv/jellyfin-fast` | Jellyfin's `/cache` and transcodes (PV `jellyfin-fast-pv`) |
-
-The volume group is plain LVM, not ZFS or LVM-thin: it uses no ARC on a host with little free memory, the volumes cannot overfill the disk, and discards from the guest reach the SSD. The 168G of volumes leave 25% of the disk unallocated as spare area. The guest mounts both disks by filesystem UUID with `nofail`.
+The volume group is plain LVM, not ZFS or LVM-thin: it uses no ARC on a host with little free memory, the volume cannot overfill the disk, and discards from the guest reach the SSD.
 
 Set up, with VM 1064 stopped. Check the serial first, because these commands erase the disk:
 
@@ -92,31 +87,29 @@ pvcreate "$d"
 vgcreate ssd "$d"
 pvesm add lvm local-ssd --vgname ssd --content images --nodes shypowder
 qm disk move 1064 scsi1 local-ssd --delete 0
-qm set 1064 --scsi2 local-ssd:40,backup=0,discard=on,ssd=1
+qm disk resize 1064 scsi1 223G
 ```
 
-`qm disk move` keeps the old `local-zfs` copy as `unused0` until it is removed by hand. On 2026-12-13 the move took 7 minutes. In the guest, as root:
+`qm disk move` keeps the old `local-zfs` copy as `unused0` until it is removed by hand. On 2026-12-13 the move of the 128G disk took 7 minutes. In the guest, as root, grow the filesystem and create Jellyfin's folders:
 
 ```sh
-mkfs.ext4 -L jellyfin-fast /dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_drive-scsi2
-mkdir -p /srv/jellyfin-fast
-echo "UUID=$(blkid -s UUID -o value /dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_drive-scsi2) /srv/jellyfin-fast ext4 defaults,nofail 0 2" >> /etc/fstab
-mount /srv/jellyfin-fast
-install -d -o 568 -g 568 /srv/jellyfin-fast/jellyfin /srv/jellyfin-fast/jellyfin/cache /srv/jellyfin-fast/jellyfin/transcodes
+growpart /dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_drive-scsi1 1
+resize2fs /dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_drive-scsi1-part1
+install -d -o 568 -g 568 /srv/llama-models/jellyfin /srv/llama-models/jellyfin/cache /srv/llama-models/jellyfin/transcodes
 ```
 
-The PV points at `/srv/jellyfin-fast/jellyfin`, which exists only on the SSD. Without the disk, Jellyfin does not start rather than write to the HDD root.
+The PV points at `/srv/llama-models/jellyfin`, which exists only on the SSD. Without the disk, Jellyfin does not start rather than write to the HDD root. Strata mounts only the `qwen4`, `strata-data` and `strata-marks` folders, so it does not see Jellyfin's. A full Jellyfin cache can fill the disk for both apps.
 
 `ShypowderFastSsdMissing` and `ShypowderFastSsdUnhealthy` watch the drive through the smartmon collector. The collector does not export the Savage's wear attribute (231 `SSD_Life_Left`, 88 on 2026-12-12), so check wear with `smartctl -A`.
 
 ### Recovery when the SSD fails
 
-Proxmox does not start VM 1064 while `scsi1` or `scsi2` is missing, so detach them first:
+Proxmox does not start VM 1064 while `scsi1` is missing, so detach it first:
 
-1. `qm set 1064 --delete scsi1,scsi2`, then `qm start 1064`. The guest boots because both mounts are `nofail`. Jellyfin and llama-server stay pending; the other GPU apps run.
-2. Remove the storage and the missing volume group: `pvesm remove local-ssd`, then `vgreduce --removemissing --force ssd` and `vgremove ssd`.
-3. Jellyfin: put back the `emptyDir` volumes by reverting the PR that added `jellyfin-fast`, or repeat the setup on a new SSD.
-4. Models: give 1064 a new 128G disk and download the files again (`2-k3s/32.ai/README.md`).
+1. `qm set 1064 --delete scsi1`, then `qm start 1064`. The guest boots because the mount is `nofail`. Jellyfin and llama-server stay pending; the other GPU apps run.
+2. `pvesm remove local-ssd`.
+3. If the old disk is still visible, clear it before pulling it: `vgchange -an ssd`, `vgremove -f ssd`, then `pvremove` on its by-id path. If it is gone, the volume group went with it and there is nothing to remove.
+4. On a replacement disk, repeat the setup with a new empty 223G `scsi1` instead of `qm disk move`: create a partition and ext4 filesystem, add its UUID to `/etc/fstab` at `/srv/llama-models` with `nofail`, download the model files (`2-k3s/32.ai/README.md`) and create Jellyfin's folders.
 
 ## Paperless storage
 

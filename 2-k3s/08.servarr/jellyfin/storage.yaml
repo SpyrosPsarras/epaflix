@@ -45,7 +45,7 @@ spec:
     requests:
       storage: 10Gi
 ---
-# /srv/jellyfin-fast is VM 1064's scsi2 on shypowder's local-ssd, mounted by UUID with nofail.
+# /srv/llama-models is VM 1064's scsi1, the whole SSD on shypowder's local-ssd, mounted by UUID with nofail.
 # The path is a folder on that disk, so the pod cannot start on the HDD root if the disk is absent.
 apiVersion: v1
 kind: PersistentVolume
@@ -62,7 +62,7 @@ spec:
     namespace: servarr
     name: jellyfin-fast
   local:
-    path: /srv/jellyfin-fast/jellyfin
+    path: /srv/llama-models/jellyfin
   nodeAffinity:
     required:
       nodeSelectorTerms:

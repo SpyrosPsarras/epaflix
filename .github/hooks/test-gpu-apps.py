@@ -33,7 +33,7 @@ class GpuAppsTests(unittest.TestCase):
 
     def test_local_data_is_prebound_and_retained(self):
         for path, namespace, claims in [
-            ("2-k3s/08.servarr/jellyfin/storage.yaml", "servarr", {"jellyfin-config": "/srv/jellyfin/config"}),
+            ("2-k3s/08.servarr/jellyfin/storage.yaml", "servarr", {"jellyfin-config": "/srv/jellyfin/config", "jellyfin-fast": "/srv/llama-models/jellyfin"}),
             ("2-k3s/32.ai/storage.yaml", "ai", {"llama-server-data": "/srv/llama-server", "llama-models-data": "/srv/llama-models", "open-webui-data": "/srv/open-webui"}),
         ]:
             for name, local_path in claims.items():
@@ -53,9 +53,9 @@ class GpuAppsTests(unittest.TestCase):
         mounts = {mount["mountPath"]: mount for mount in pod["containers"][0]["volumeMounts"]}
         for folder in ["animes", "movies", "tvshows"]:
             self.assertEqual(mounts["/" + folder]["subPath"], folder)
-        for path in ["/cache", "/cache/transcodes", "/config/transcodes"]:
-            self.assertIn("emptyDir", volumes[mounts[path]["name"]])
-        self.assertEqual(mounts["/config/transcodes"]["name"], mounts["/cache/transcodes"]["name"])
+        for path, sub_path in [("/cache", "cache"), ("/cache/transcodes", "transcodes"), ("/config/transcodes", "transcodes")]:
+            self.assertEqual(volumes[mounts[path]["name"]]["persistentVolumeClaim"]["claimName"], "jellyfin-fast")
+            self.assertEqual(mounts[path]["subPath"], sub_path)
         self.assertNotIn("tdarr", str(mounts))
 
     def test_jellyfin_routes(self):

@@ -4610,7 +4610,7 @@ tests:
               component: shypowder-storage
             exp_annotations:
               summary: "shypowder SSD for local-ssd is missing"
-              description: "The smartmon collector on shypowder has not reported the Kingston Savage (serial 50026B7265034244) for 30m while the exporter answers. It holds VM 1064's scsi1 (models) and scsi2 (Jellyfin cache) on storage local-ssd. Proxmox cannot start VM 1064 while those disks are missing. Follow the recovery in 1-proxmox/shypowder/README.md#ssd-for-models-and-jellyfin."
+              description: "The smartmon collector on shypowder has not reported the Kingston Savage (serial 50026B7265034244) for 30m while the exporter answers. It is VM 1064's scsi1 on storage local-ssd, holding the models and Jellyfin's cache. Proxmox cannot start VM 1064 while that disk is missing. Follow the recovery in 1-proxmox/shypowder/README.md#ssd-for-models-and-jellyfin."
 
   - interval: 1m
     input_series:
@@ -4652,4 +4652,4 @@ tests:
               component: shypowder-storage
             exp_annotations:
               summary: "shypowder SSD for local-ssd reports SMART errors"
-              description: "The Kingston Savage (serial 50026B7265034244, /dev/sdc) failed its SMART health check or counted a new uncorrectable error or reallocation in the last day. It has no redundancy and holds VM 1064's model and Jellyfin cache disks, which can both be rebuilt. Run `smartctl -a /dev/sdc` on shypowder and plan a replacement before it fails."
+              description: "The Kingston Savage (serial 50026B7265034244, /dev/sdc) failed its SMART health check or counted a new uncorrectable error or reallocation in the last day. It has no redundancy and holds VM 1064's models and Jellyfin's cache, which can both be rebuilt. Run `smartctl -a /dev/sdc` on shypowder and plan a replacement before it fails."
