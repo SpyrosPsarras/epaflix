@@ -10,6 +10,16 @@ Reinstall notes for `patroklos.epaflix.com`, `192.168.10.12`.
 - BIOS `2.19.0`, iDRAC8 `2.86.86.86`.
 - iDRAC static address `192.168.10.4`, DNS `idrac-r730xd.epaflix.lan`.
 
+## Inlet temperature warning
+
+The server stands in an unheated garage. On 2026-12-13 the inlet reached 3 °C, the iDRAC's default lower warning threshold, and the health LED turned amber. The lower warning threshold is now 1 °C, set from the host:
+
+```sh
+ipmitool sensor thresh "Inlet Temp" lnc 1
+```
+
+The iDRAC rejects 0. The lower critical threshold stays at -7 °C and cannot be changed. `ipmitool sdr get "Inlet Temp"` shows the static default of 3. `ipmitool sensor get "Inlet Temp"` shows the live value. Roll back with `lnc 3`. It is not known whether the setting survives an iDRAC reset or a firmware update.
+
 ## Install and boot
 
 Install Proxmox VE with ZFS RAID1 `rpool` on the two 120 GB SATA SSDs in rear bays 12 and 13. Use UEFI boot with systemd-boot through `proxmox-boot-tool`.
