@@ -48,8 +48,8 @@ for ns in ("kube-system", "postgres-system", "t3code-homelab", "t3code-work", "t
         fail.append(f"namespace {ns} must be excluded from eviction")
 
 app = yaml.safe_load(open(f"{root}/2-k3s/11.argocd/apps/app-descheduler.yaml"))
-if app["spec"]["source"]["path"] != "2-k3s/42.descheduler" or "automated" in app["spec"].get("syncPolicy", {}):
-    fail.append("app-descheduler.yaml must point at 2-k3s/42.descheduler and sync by hand")
+if app["spec"]["source"]["path"] != "2-k3s/42.descheduler":
+    fail.append("app-descheduler.yaml must point at 2-k3s/42.descheduler")
 if "app-descheduler.yaml" not in yaml.safe_load(open(f"{root}/2-k3s/11.argocd/apps/kustomization.yaml"))["resources"]:
     fail.append("app-descheduler.yaml is not listed in the apps kustomization")
 

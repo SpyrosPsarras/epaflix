@@ -4,7 +4,7 @@ Drains push a worker's pods onto the other workers, and nothing moves them back.
 
 It runs in dry run (`--dry-run=true`), so it only logs what it would evict. Real evictions need Spyros's yes.
 
-In dry run it is a Deployment in `kube-system` that runs one cycle per hour. Dry run works on a copy of the cluster, and in chart 0.36.0 the first cycle after a pod start runs before that copy holds all pods, so it reports nodes as nearly empty. Ignore that first cycle; every later cycle sees all pods. Real evictions don't use the copy. When they are turned on, switch back to `kind: CronJob` at 11:00 UTC, after the Proxmox auto-update's 5-hour limit from 05:00 and the Saturday kured window (07:00 to 10:00).
+In dry run it is a Deployment in `kube-system` that runs one cycle per hour. Dry run works on a copy of the cluster, and in releases 0.36 and 0.37 the first cycle after a pod start runs before that copy holds all pods, so it reports nodes as nearly empty. Ignore that first cycle; every later cycle sees all pods. Real evictions don't use the copy. When they are turned on, switch back to `kind: CronJob` at 11:00 UTC, after the Proxmox auto-update's 5-hour limit from 05:00 and the Saturday kured window (07:00 to 10:00).
 
 What it never evicts:
 
