@@ -156,9 +156,26 @@ vfio_pci
 
 `/etc/modprobe.d/zfs.conf` caps ARC at 1 GiB. VM 1064 locks all of its memory for the GPU, so every GiB the host does not cache is a GiB the VM can have. The llama-server model is far larger than either cap, so the smaller cache costs little. The cap was 2 GiB until 2026-12-10.
 
+The same file limits the memory a scrub may use to sort its reads: `zfs_scan_mem_lim_fact=80` allows 1/80 of RAM, about 400 MiB per pool, instead of 1/20, and `zfs_scan_strict_mem_lim=1` makes that a hard limit. See [Scrubs and the 2026-12-13 crash](#scrubs-and-the-2026-12-13-crash).
+
 ```text
 options zfs zfs_arc_max=1073741824
 options zfs zfs_dirty_data_max=536870912
+options zfs zfs_scan_mem_lim_fact=80
+options zfs zfs_scan_strict_mem_lim=1
 ```
 
 After restoring these files, run `update-initramfs -u -k all` and `proxmox-boot-tool refresh`, then reboot before starting the GPU guest.
+
+## Scrubs and the 2026-12-13 crash
+
+On 2026-12-13 at 00:24 Oslo time, Debian's monthly cron (`/etc/cron.d/zfsutils-linux`, second Sunday) started a scrub of `rpool` and `hdd` at the same time. Nine seconds later the host ran out of memory. Before the scrub it had 2.4 GiB available, no swap, and 25,600 MiB locked by VM 1064 for the GPU. The kernel killed VM 1064 first, but the VM's locked memory was not freed in time, so it went on to kill corosync, pveproxy and keepalived. The host stopped answering, even ARP, until a hard reset about 9 hours later. The previous boot's journal (`journalctl -b -1 -k`) holds the OOM report, and it shows no kernel panic and no machine check.
+
+Since then:
+
+- Scrubs use at most about 400 MiB of sort memory per pool (the `zfs.conf` lines above).
+- `hdd` is out of the Debian cron: `zfs set org.debian:periodic-scrub=disable hdd`. The cron scrubs only `rpool`. Automatic scrubbing of `hdd` is off, and no separate schedule exists yet; scrub `hdd` and `rpool` one at a time. With VM 1064 stopped, a full scrub takes about 5 minutes for `rpool` (60 GiB used) and about 15 minutes for `hdd` (160 GiB used), estimated from the measured rates of about 220 and 185 MB/s. The interrupted 2026-12-13 scrubs finished that morning with 0 errors.
+
+The same morning the board would not POST until the DRAM voltage was raised in the BIOS, to at most 1.30 V. The memory is a mix of 4 x 8 GB: Kingston HyperX `KHX2400C15/8G` in A0 and B0, G.Skill `F4-3600C16-8GTZR` in A1 and B1, all running at 2133 MT/s. EDAC reports no ECC support (`ie31200: No ECC support`), so the kernel cannot report memory errors. No memory test has been run.
+
+The host stands in an unheated garage. On 2026-12-13 the Seagate disk read 2 °C, and its lifetime UDMA CRC error count was 178, with no ATA errors in the boots since 2026-12-06. A rising CRC count points at the SATA cable.
