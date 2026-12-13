@@ -111,6 +111,13 @@ openai-compatibility:
   # it offers no Claude model at all. gemini-3.8-flash-tiered and gemini-3-flash
   # passed batch-repro 3/3 each through main cliproxy (9-10s and 2.5s per batch).
   #
+  # 2026-12-13: both tiers are disabled. Main cliproxy's /v1/models lists no
+  # Antigravity model, and both names have answered 400 "unknown provider for
+  # model" since at least 2026-12-08. Each time their cooldown ended, a call
+  # that found groq and gemini cooling got that 400 back, and lingarr fails a
+  # batch on any 4xx. Re-enable by removing `disabled: true` once main
+  # cliproxy's /v1/models lists the model again and batch-repro passes.
+  #
   # nex is disabled as of 2026-09-21: during cooldown windows it served
   # malformed batches (OpenRouter 400 json_validate_failed - bare array,
   # mangled entries - and 17/25 position truncations), and a single 400 is
@@ -150,6 +157,7 @@ openai-compatibility:
         max-context-length: 262144
 
   - name: "antigravity"
+    disabled: true
     priority: 40
     request-retry: 3
     base-url: "http://cliproxy.remote-pi.svc.cluster.local:8317/v1"
@@ -162,6 +170,7 @@ openai-compatibility:
         max-context-length: 1048576
 
   - name: "antigravity-flash"
+    disabled: true
     priority: 30
     request-retry: 3
     base-url: "http://cliproxy.remote-pi.svc.cluster.local:8317/v1"
