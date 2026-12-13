@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """Private torrent hit-and-run check. Stdlib only. Run with --selftest.
 
---mode early-stop: a private torrent in a Cleanuparr category is stopped
-  before the hit-and-run rule of every tracker on it is met, or has a host
+--mode early-stop: a private torrent in a Cleanuparr category is stopped or
+  queued (so not seeding) before the hit-and-run rule of every tracker on it is met, or has a host
   that only looks like a listed host, or mixes listed and unlisted hosts
   (an unlisted host is outside Queue Cleaner's ignore list until the hourly
   private-guard tag; add it to tracker-rules.json).
 --mode tracker: for some tracker on a private torrent in a Cleanuparr
   category, a URL fails (status 4, 5 or 6) and none works, so that site
-  counts no seed time.
+  counts no seed time. Queued torrents do not announce, so their last tracker
+  error is stale; early-stop covers them instead.
 
 Read-only: POST /api/v2/auth/login, GET /api/v2/torrents/info and
 /api/v2/torrents/trackers. Logs hash prefix, category and reason only.
@@ -28,6 +29,7 @@ TIMEOUT = 30
 QBT_URL = os.environ.get("QBT_URL", "http://qbittorrent:8080").rstrip("/")
 RULES = os.environ.get("TRACKER_RULES", "/rules/tracker-rules.json")
 STOPPED = {"stoppedUP", "stoppedDL", "pausedUP", "pausedDL"}
+QUEUED = {"queuedUP", "queuedDL"}
 # qBittorrent 5.2+: 4 not working, 5 tracker error, 6 unreachable.
 NOT_WORKING = (4, 5, 6)
 
@@ -128,7 +130,7 @@ def early_stop_findings(torrents, trackers_by_hash, rules):
             # The unknown host is unreviewed: its tracker's hit-and-run rule is not in
             # tracker-rules.json yet.
             found.append((t["hash"], "known and unknown tracker hosts"))
-        elif t.get("state") in STOPPED:
+        elif t.get("state") in STOPPED | QUEUED:
             # Every tracker on the torrent must be satisfied; unknown hosts use the
             # private default.
             applicable = {id(o): o for o in owners if o} or {0: rules["default_private"]}
@@ -141,7 +143,7 @@ def early_stop_findings(torrents, trackers_by_hash, rules):
 def tracker_findings(torrents, trackers_by_hash, rules):
     found = []
     for t in torrents:
-        if not in_scope(t, rules):
+        if not in_scope(t, rules) or t.get("state") in QUEUED:
             continue
         groups = {}
         for tr in real_trackers(trackers_by_hash.get(t["hash"], [])):
@@ -217,11 +219,13 @@ def selftest_early_stop(rules):
     stopped = [_torrent(c * 40, state=s) for c, s in
                zip("1234", ("pausedDL", "pausedUP", "stoppedDL", "stoppedUP"))]
     stopped.append(_torrent("a" * 40, category="holyarrs"))
+    stopped += [_torrent("b" * 40, state="queuedUP"), _torrent("c" * 40, state="queuedDL")]
     others = [_torrent("5" * 40, state="stalledUP"),
               _torrent("6" * 40, category="private-stalled"),
               _torrent("7" * 40, category="ratio-seed"),
               _torrent("8" * 40, private=False),
-              _torrent("9" * 40, hours=336)]
+              _torrent("9" * 40, hours=336),
+              _torrent("d" * 40, state="queuedUP", hours=336)]
     torrents = stopped + others
     found = early_stop_findings(torrents, {t["hash"]: _trackers() for t in torrents}, rules)
     assert [h for h, _ in found] == [t["hash"] for t in stopped], found
@@ -253,6 +257,9 @@ def selftest_tracker_mode(rules):
         [("g" * 40, "no tracker working")]
     assert tracker_findings([t], {t["hash"]: _trackers(status=6) + _trackers(status=2)[2:]},
                             rules) == []
+    for state in ("queuedUP", "queuedDL"):
+        q = _torrent("h" * 40, state=state)
+        assert tracker_findings([q], {q["hash"]: _trackers(status=4)}, rules) == [], state
 
 
 def selftest_lookalike_host(rules):
