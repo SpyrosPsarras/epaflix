@@ -9,6 +9,7 @@ Reinstall notes for `shypowder.epaflix.com`, `192.168.10.13`.
 - Mellanox ConnectX MT26448, one 10G port `enp8s0` with `mlx4_en`. The Realtek 1G port is unused.
 - Intenso 512 GB SATA SSD for Proxmox, single-disk ZFS `rpool`.
 - Seagate 10 TB disk with single-disk ZFS pool `hdd`. It holds `hdd/data` and the Proxmox storage `local-hdd`, which holds the k3s-worker-64 disk (VM 1064 `scsi0`, 200G) since 2026-12-08. The disk has no redundancy; the nightly 22:00 PBS backup is the way back (restore-tested 2026-12-08). llama-server needs about 80 s to load its model from it after a restart, against 20 s on the old SSDs.
+- Kingston HyperX Savage 240 GB SATA SSD (serial `50026B7265034244`), LVM volume group `ssd` and Proxmox storage `local-ssd`, since 2026-12-13. See [SSD for models and Jellyfin](#ssd-for-models-and-jellyfin).
 
 ## Unattended install and boot
 
@@ -63,10 +64,59 @@ Storage `local-zfs`, backed by `rpool/data`, allows `patroklos,shypowder`. The b
 
 shypowder runs only two guests:
 
-- VM 1064 k3s-worker-64: 4 vCPU, 24 GiB with `balloon 0`, the GPU, and its disk on `local-hdd`.
+- VM 1064 k3s-worker-64: 4 vCPU, 25,600 MiB with `balloon 0`, the GPU, its root disk `scsi0` on `local-hdd`, and `scsi1` and `scsi2` on `local-ssd`.
 - CT 1034 Pi-hole `pihole-shypowder`.
 
 In December 2026, VM 1041 nick moved to takaros with a 21G disk and 8 GiB, and VM 1042 vidar moved to evanthoulaki.
+
+## SSD for models and Jellyfin
+
+The Savage holds two disks of VM 1064, both `backup=0` because their contents can be rebuilt:
+
+| Disk | Size | Guest mount | Holds |
+| --- | --- | --- | --- |
+| `scsi1` | 128G | `/srv/llama-models` | Strata's model files (`2-k3s/32.ai/README.md`) |
+| `scsi2` | 40G | `/srv/jellyfin-fast` | Jellyfin's `/cache` and transcodes (PV `jellyfin-fast-pv`) |
+
+The volume group is plain LVM, not ZFS or LVM-thin: it uses no ARC on a host with little free memory, the volumes cannot overfill the disk, and discards from the guest reach the SSD. The 168G of volumes leave 25% of the disk unallocated as spare area. The guest mounts both disks by filesystem UUID with `nofail`.
+
+Set up, with VM 1064 stopped. Check the serial first, because these commands erase the disk:
+
+```sh
+d=/dev/disk/by-id/ata-KINGSTON_SHSS37A240G_50026B7265034244
+smartctl -i "$d" | grep -i serial
+blkdiscard -f "$d"
+wipefs -a "$d"
+sgdisk --zap-all "$d"
+pvcreate "$d"
+vgcreate ssd "$d"
+pvesm add lvm local-ssd --vgname ssd --content images --nodes shypowder
+qm disk move 1064 scsi1 local-ssd --delete 0
+qm set 1064 --scsi2 local-ssd:40,backup=0,discard=on,ssd=1
+```
+
+`qm disk move` keeps the old `local-zfs` copy as `unused0` until it is removed by hand. On 2026-12-13 the move took 7 minutes. In the guest, as root:
+
+```sh
+mkfs.ext4 -L jellyfin-fast /dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_drive-scsi2
+mkdir -p /srv/jellyfin-fast
+echo "UUID=$(blkid -s UUID -o value /dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_drive-scsi2) /srv/jellyfin-fast ext4 defaults,nofail 0 2" >> /etc/fstab
+mount /srv/jellyfin-fast
+install -d -o 568 -g 568 /srv/jellyfin-fast/jellyfin /srv/jellyfin-fast/jellyfin/cache /srv/jellyfin-fast/jellyfin/transcodes
+```
+
+The PV points at `/srv/jellyfin-fast/jellyfin`, which exists only on the SSD. Without the disk, Jellyfin does not start rather than write to the HDD root.
+
+`ShypowderFastSsdMissing` and `ShypowderFastSsdUnhealthy` watch the drive through the smartmon collector. The collector does not export the Savage's wear attribute (231 `SSD_Life_Left`, 88 on 2026-12-12), so check wear with `smartctl -A`.
+
+### Recovery when the SSD fails
+
+Proxmox does not start VM 1064 while `scsi1` or `scsi2` is missing, so detach them first:
+
+1. `qm set 1064 --delete scsi1,scsi2`, then `qm start 1064`. The guest boots because both mounts are `nofail`. Jellyfin and llama-server stay pending; the other GPU apps run.
+2. Remove the storage and the missing volume group: `pvesm remove local-ssd`, then `vgreduce --removemissing --force ssd` and `vgremove ssd`.
+3. Jellyfin: put back the `emptyDir` volumes by reverting the PR that added `jellyfin-fast`, or repeat the setup on a new SSD.
+4. Models: give 1064 a new 128G disk and download the files again (`2-k3s/32.ai/README.md`).
 
 ## Paperless storage
 

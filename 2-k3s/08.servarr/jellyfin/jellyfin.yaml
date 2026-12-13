@@ -90,12 +90,15 @@ spec:
           volumeMounts:
             - name: config
               mountPath: /config
-            - name: cache
+            - name: fast
               mountPath: /cache
-            - name: transcodes
+              subPath: cache
+            - name: fast
               mountPath: /cache/transcodes
-            - name: transcodes
+              subPath: transcodes
+            - name: fast
               mountPath: /config/transcodes
+              subPath: transcodes
             - name: media
               mountPath: /movies
               subPath: movies
@@ -109,10 +112,10 @@ spec:
         - name: config
           persistentVolumeClaim:
             claimName: jellyfin-config
-        - name: cache
-          emptyDir: {}
-        - name: transcodes
-          emptyDir: {}
+        # On worker-64's SSD disk, not its HDD root: HLS segments on the HDD made playback buffer.
+        - name: fast
+          persistentVolumeClaim:
+            claimName: jellyfin-fast
         - name: media
           persistentVolumeClaim:
             claimName: servarr-media

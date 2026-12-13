@@ -4589,3 +4589,67 @@ tests:
       - eval_time: 15m
         alertname: ProxmoxSsdReadCacheMissing
         exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      - series: 'up{instance="192.168.10.13",job="shypowder-node-exporter"}'
+        values: "1x40"
+      - series: 'smartmon_device_info{disk="/dev/sda",instance="192.168.10.13",job="shypowder-node-exporter",serial_number="AA000000000000001976"}'
+        values: "1x40"
+    alert_rule_test:
+      - eval_time: 29m
+        alertname: ShypowderFastSsdMissing
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: ShypowderFastSsdMissing
+        exp_alerts:
+          - exp_labels:
+              job: shypowder-node-exporter
+              serial_number: "50026B7265034244"
+              severity: critical
+              component: shypowder-storage
+            exp_annotations:
+              summary: "shypowder SSD for local-ssd is missing"
+              description: "The smartmon collector on shypowder has not reported the Kingston Savage (serial 50026B7265034244) for 30m while the exporter answers. It holds VM 1064's scsi1 (models) and scsi2 (Jellyfin cache) on storage local-ssd. Proxmox cannot start VM 1064 while those disks are missing. Follow the recovery in 1-proxmox/shypowder/README.md#ssd-for-models-and-jellyfin."
+
+  - interval: 1m
+    input_series:
+      - series: 'up{instance="192.168.10.13",job="shypowder-node-exporter"}'
+        values: "0x40"
+    alert_rule_test:
+      - eval_time: 35m
+        alertname: ShypowderFastSsdMissing
+        exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      - series: 'smartmon_device_info{disk="/dev/sdc",instance="192.168.10.13",job="shypowder-node-exporter",serial_number="50026B7265034244"}'
+        values: "1x30"
+      - series: 'smartmon_device_info{disk="/dev/sdb",instance="192.168.10.13",job="shypowder-node-exporter",serial_number="ZJ007EXX"}'
+        values: "1x30"
+      - series: 'smartmon_device_smart_healthy{disk="/dev/sdc",instance="192.168.10.13",job="shypowder-node-exporter"}'
+        values: "1x30"
+      - series: 'smartmon_device_smart_healthy{disk="/dev/sdb",instance="192.168.10.13",job="shypowder-node-exporter"}'
+        values: "0x30"
+      - series: 'smartmon_reported_uncorrect_raw_value{disk="/dev/sdc",instance="192.168.10.13",job="shypowder-node-exporter",smart_id="187"}'
+        values: "0x10 1x20"
+      - series: 'smartmon_reallocated_event_count_raw_value{disk="/dev/sdc",instance="192.168.10.13",job="shypowder-node-exporter",smart_id="196"}'
+        values: "0x30"
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: ShypowderFastSsdUnhealthy
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: ShypowderFastSsdUnhealthy
+        exp_alerts:
+          - exp_labels:
+              disk: /dev/sdc
+              instance: 192.168.10.13
+              job: shypowder-node-exporter
+              serial_number: "50026B7265034244"
+              smart_id: "187"
+              severity: warning
+              component: shypowder-storage
+            exp_annotations:
+              summary: "shypowder SSD for local-ssd reports SMART errors"
+              description: "The Kingston Savage (serial 50026B7265034244, /dev/sdc) failed its SMART health check or counted a new uncorrectable error or reallocation in the last day. It has no redundancy and holds VM 1064's model and Jellyfin cache disks, which can both be rebuilt. Run `smartctl -a /dev/sdc` on shypowder and plan a replacement before it fails."

@@ -9,6 +9,7 @@ Jellyfin's `/config` and Open WebUI's data were copied from TrueNAS once on 2026
 | App | Node directory | Container directory |
 | --- | --- | --- |
 | Jellyfin | `/srv/jellyfin/config` | `/config` |
+| Jellyfin | `/srv/jellyfin-fast/jellyfin` (SSD) | `/cache`, `/cache/transcodes`, `/config/transcodes` |
 | Open WebUI | none: `truenas-iscsi` volume `open-webui-data-pithari` | `/app/backend/data` |
 | llama-server | `/srv/llama-models` (see below) | `/models`, `/data` |
 
@@ -24,7 +25,7 @@ After 5 idle minutes (`idle-unload=300`) Strata unloads the model and frees the 
 
 Renovate proposes new `ghcr.io/niko1221/strata` tags with the same `-cuda13` suffix and waits for a review. GitHub runners have no GPU, so the first real test is the startup probe: it asks for 17 plus 25 and needs `42`. A release that fails it never becomes ready, and `LlamaServerDown` posts to Discord after 15 minutes. To roll back, revert the Renovate PR.
 
-The model files do not ship in Git. They live on a separate 128 GB disk of VM 1064 on shypowder's `local-zfs` (`scsi1`, `backup=0`), mounted at `/srv/llama-models` on `k3s-worker-64`. Every file there can be downloaded again. On an empty disk, as the `ubuntu` user (UID 1000):
+The model files do not ship in Git. They live on a separate 128 GB disk of VM 1064 on shypowder's `local-ssd` (`scsi1`, `backup=0`, see `1-proxmox/shypowder/README.md`), mounted at `/srv/llama-models` on `k3s-worker-64`. Every file there can be downloaded again. On an empty disk, as the `ubuntu` user (UID 1000):
 
 ```sh
 install -d /srv/llama-models/qwen4 /srv/llama-models/strata-data/config/strata /srv/llama-models/strata-marks
