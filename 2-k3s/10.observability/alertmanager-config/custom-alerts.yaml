@@ -664,7 +664,7 @@ spec:
             component: servarr
           annotations:
             summary: "Private torrent stopped before its hit-and-run rule (or the check failed)"
-            description: "The hourly torrent-hnr-check Job ({{ $labels.job_name }}) failed. Either a private torrent in a Cleanuparr category is stopped and meets neither its tracker's ratio nor its seed-time rule (2-k3s/08.servarr/qbittorrent/tracker-rules.json), a private torrent has a tracker host that only looks like a listed host or is unlisted next to a listed one, or the check could not run. Read the Job log for hash prefix, category and reason. Stopped early: resume the torrent in the qBittorrent WebUI. Lookalike or unknown host: add the host to tracker-rules.json or confirm which tracker it is. ERROR line: follow the logged error (qBittorrent read or rules file). REPORT ONLY."
+            description: "The hourly torrent-hnr-check Job ({{ $labels.job_name }}) failed. Either a private torrent in a Cleanuparr category is stopped or queued and meets neither its tracker's ratio nor its seed-time rule (2-k3s/08.servarr/qbittorrent/tracker-rules.json), a private torrent has a tracker host that only looks like a listed host or is unlisted next to a listed one, or the check could not run. Read the Job log for hash prefix, category and reason. Stopped early: resume the torrent in the qBittorrent WebUI. Queued: it is not seeding; raise max_active_torrents in qBittorrent or force-start it. Lookalike or unknown host: add the host to tracker-rules.json or confirm which tracker it is. ERROR line: follow the logged error (qBittorrent read or rules file). REPORT ONLY."
         - alert: TorrentTrackerNotWorking
           # The six newest Jobs must all have failed, so a success breaks the streak.
           # Deduplicated per Job so two kube-state-metrics replicas cannot double the count.
@@ -680,7 +680,7 @@ spec:
             component: servarr
           annotations:
             summary: "Six torrent-tracker-check runs in a row failed"
-            description: "The six newest hourly torrent-tracker-check Jobs all failed. Each failure means at least one private torrent in a Cleanuparr category had no working tracker and at least one failing (not working, error or unreachable), or the check could not run; different runs may name different torrents. While a tracker is not working the site counts no seed time. Read the Job logs for hash prefixes and reasons: for a tracker finding, check the tracker site and the torrent's trackers in the qBittorrent WebUI; for an ERROR line, follow the logged error (qBittorrent read or rules file). REPORT ONLY."
+            description: "The six newest hourly torrent-tracker-check Jobs all failed. Each failure means at least one active (not queued) private torrent in a Cleanuparr category had no working tracker and at least one failing (not working, error or unreachable), or the check could not run; different runs may name different torrents. While a tracker is not working the site counts no seed time. Read the Job logs for hash prefixes and reasons: for a tracker finding, check the tracker site and the torrent's trackers in the qBittorrent WebUI; for an ERROR line, follow the logged error (qBittorrent read or rules file). REPORT ONLY."
 
     - name: alertmanager
       interval: 60s
