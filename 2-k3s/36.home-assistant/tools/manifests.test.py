@@ -317,7 +317,12 @@ class ManifestTests(unittest.TestCase):
 
     def test_laundry_finished_on_tv(self):
         configmap = resource("home-assistant.yaml", "ConfigMap", "home-assistant-configuration")
-        automation = yaml.safe_load(configmap["data"]["laundry.yaml"])["automation"][0]
+        laundry = yaml.safe_load(configmap["data"]["laundry.yaml"])
+        automation = laundry["automation"][0]
+        tv_off = "Washer or dryer finished, show it on the TV: Error executing script. Error for call_service at pos 2: Could not show the notification on the TV: Could not launch the TV app: Cannot connect to host 192.0.2.1:8001"
+        (pattern,) = laundry["logger"]["filters"][f"homeassistant.components.automation.{automation['alias'].lower().replace(',', '').replace(' ', '_')}"]
+        self.assertTrue(re.search(pattern, tv_off))
+        self.assertFalse(re.search(pattern, "Could not show the notification on the TV: Cannot connect to host 192.0.2.1:8099"))
         self.assertEqual(
             [(t["entity_id"], t["to"], t["variables"]["appliance"]) for t in automation["triggers"]],
             [
@@ -325,11 +330,16 @@ class ManifestTests(unittest.TestCase):
                 ("sensor.samsung_dryer_da_wm_tp2_20_common_progress", "finish", "Dryer"),
             ],
         )
-        self.assertEqual(automation["actions"], [{
-            "action": "notify.send_message",
-            "target": {"entity_id": "notify.samsung_q80ba_65_tv"},
-            "data": {"title": "{{ appliance }}", "message": "Cycle finished"},
-        }])
+        message = {"title": "{{ appliance }}", "message": "Cycle finished"}
+        self.assertEqual(automation["actions"], [
+            {"action": "notify.mobile_app_pixel_8", "data": message},
+            {
+                "action": "notify.send_message",
+                "target": {"entity_id": "notify.samsung_q80ba_65_tv"},
+                "data": message,
+                "continue_on_error": True,
+            },
+        ])
 
     def egolf(self):
         configmap = resource("home-assistant.yaml", "ConfigMap", "home-assistant-configuration")

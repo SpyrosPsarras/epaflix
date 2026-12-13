@@ -239,6 +239,11 @@ data:
                 grid_options:
                   columns: full
   laundry.yaml: |
+    logger:
+      filters:
+        homeassistant.components.automation.washer_or_dryer_finished_show_it_on_the_tv:
+          - 'Could not launch the TV app'
+
     automation:
       - id: laundry_finished_on_tv
         alias: Washer or dryer finished, show it on the TV
@@ -255,12 +260,18 @@ data:
             variables:
               appliance: Dryer
         actions:
+          - action: notify.mobile_app_pixel_8
+            data:
+              title: "{{ appliance }}"
+              message: Cycle finished
+          # Home Assistant cannot wake the TV; when it is off, skip it and filter the log line above.
           - action: notify.send_message
             target:
               entity_id: notify.samsung_q80ba_65_tv
             data:
               title: "{{ appliance }}"
               message: Cycle finished
+            continue_on_error: true
   egolf.yaml: |
     logger:
       filters:
