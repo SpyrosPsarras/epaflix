@@ -9,6 +9,7 @@ Jellyfin's `/config` and Open WebUI's data were copied from TrueNAS once on 2026
 | App | Node directory | Container directory |
 | --- | --- | --- |
 | Jellyfin | `/srv/jellyfin/config` | `/config` |
+| Jellyfin | `/srv/llama-models/jellyfin` (SSD) | `/cache`, `/cache/transcodes`, `/config/transcodes` |
 | Open WebUI | none: `truenas-iscsi` volume `open-webui-data-pithari` | `/app/backend/data` |
 | llama-server | `/srv/llama-models` (see below) | `/models`, `/data` |
 
@@ -24,7 +25,7 @@ After 5 idle minutes (`idle-unload=300`) Strata unloads the model and frees the 
 
 Renovate proposes new `ghcr.io/niko1221/strata` tags with the same `-cuda13` suffix and waits for a review. GitHub runners have no GPU, so the first real test is the startup probe: it asks for 17 plus 25 and needs `42`. A release that fails it never becomes ready, and `LlamaServerDown` posts to Discord after 15 minutes. To roll back, revert the Renovate PR.
 
-The model files do not ship in Git. They live on a separate 128 GB disk of VM 1064 on shypowder's `local-zfs` (`scsi1`, `backup=0`), mounted at `/srv/llama-models` on `k3s-worker-64`. Every file there can be downloaded again. On an empty disk, as the `ubuntu` user (UID 1000):
+The model files do not ship in Git. They live on a separate 223 GB disk of VM 1064 on shypowder's `local-ssd` (`scsi1`, `backup=0`, see `1-proxmox/shypowder/README.md`), which also holds Jellyfin's cache in its `jellyfin` folder, mounted at `/srv/llama-models` on `k3s-worker-64`. Every file there can be downloaded again. On an empty disk, as the `ubuntu` user (UID 1000):
 
 ```sh
 install -d /srv/llama-models/qwen4 /srv/llama-models/strata-data/config/strata /srv/llama-models/strata-marks
@@ -55,7 +56,7 @@ Revert the switch PR. The previous setup, PrismML's Ternary Bonsai 2.5 27B `PTQ1
 
 Static local PVs retain this data and pin Jellyfin and llama-server to `k3s-worker-64`. They cannot fail over to another node. The `gpu-local` no-provisioner StorageClass is owned by servarr's `jellyfin/storage.yaml`. No app uses dynamic local-path provisioning. Local PV capacity is a binding declaration, not a disk quota.
 
-Jellyfin mounts `servarr-media` subdirectories for `/movies`, `/tvshows`, and `/animes`. Cache and transcodes use disk-backed `emptyDir` volumes. Valkey's `/data` is also `emptyDir`; its cache and sessions do not survive pod replacement.
+Jellyfin mounts `servarr-media` subdirectories for `/movies`, `/tvshows`, and `/animes`. Cache and transcodes use the `jellyfin-fast` claim, the `jellyfin` folder on the SSD at `/srv/llama-models`, which Strata's files share. Valkey's `/data` is also `emptyDir`; its cache and sessions do not survive pod replacement.
 
 Jellyfin and llama-server each request one NVIDIA time-sliced GPU allocation and require the `nvidia` RuntimeClass. Merge and deploy the separate GPU-node/device-plugin change first. It also makes Alloy and node-exporter tolerate the GPU taint and moves GPU monitoring off TrueNAS. Open WebUI requests no GPU and disables its image's embedded Ollama process.
 

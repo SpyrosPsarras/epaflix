@@ -9,6 +9,7 @@ Reinstall notes for `shypowder.epaflix.com`, `192.168.10.13`.
 - Mellanox ConnectX MT26448, one 10G port `enp8s0` with `mlx4_en`. The Realtek 1G port is unused.
 - Intenso 512 GB SATA SSD for Proxmox, single-disk ZFS `rpool`.
 - Seagate 10 TB disk with single-disk ZFS pool `hdd`. It holds `hdd/data` and the Proxmox storage `local-hdd`, which holds the k3s-worker-64 disk (VM 1064 `scsi0`, 200G) since 2026-12-08. The disk has no redundancy; the nightly 22:00 PBS backup is the way back (restore-tested 2026-12-08). llama-server needs about 80 s to load its model from it after a restart, against 20 s on the old SSDs.
+- Kingston HyperX Savage 240 GB SATA SSD (serial `50026B7265034244`), LVM volume group `ssd` and Proxmox storage `local-ssd`, since 2026-12-13. See [SSD for models and Jellyfin](#ssd-for-models-and-jellyfin).
 
 ## Unattended install and boot
 
@@ -63,10 +64,52 @@ Storage `local-zfs`, backed by `rpool/data`, allows `patroklos,shypowder`. The b
 
 shypowder runs only two guests:
 
-- VM 1064 k3s-worker-64: 4 vCPU, 24 GiB with `balloon 0`, the GPU, and its disk on `local-hdd`.
+- VM 1064 k3s-worker-64: 4 vCPU, 25,600 MiB with `balloon 0`, the GPU, its root disk `scsi0` on `local-hdd`, and `scsi1` on `local-ssd`.
 - CT 1034 Pi-hole `pihole-shypowder`.
 
 In December 2026, VM 1041 nick moved to takaros with a 21G disk and 8 GiB, and VM 1042 vidar moved to evanthoulaki.
+
+## SSD for models and Jellyfin
+
+The Savage is one 223G disk of VM 1064, `scsi1` on `local-ssd`, with `backup=0` because its contents can be rebuilt. The guest mounts it at `/srv/llama-models` by filesystem UUID with `nofail`. Strata's model files (`2-k3s/32.ai/README.md`) and Jellyfin's `/cache` and transcodes (PV `jellyfin-fast-pv`, folder `jellyfin`) share it.
+
+The volume group is plain LVM, not ZFS or LVM-thin: it uses no ARC on a host with little free memory, the volume cannot overfill the disk, and discards from the guest reach the SSD.
+
+Set up, with VM 1064 stopped. Check the serial first, because these commands erase the disk:
+
+```sh
+d=/dev/disk/by-id/ata-KINGSTON_SHSS37A240G_50026B7265034244
+smartctl -i "$d" | grep -i serial
+blkdiscard -f "$d"
+wipefs -a "$d"
+sgdisk --zap-all "$d"
+pvcreate "$d"
+vgcreate ssd "$d"
+pvesm add lvm local-ssd --vgname ssd --content images --nodes shypowder
+qm disk move 1064 scsi1 local-ssd --delete 0
+qm disk resize 1064 scsi1 223G
+```
+
+`qm disk move` keeps the old `local-zfs` copy as `unused0` until it is removed by hand. On 2026-12-13 the move of the 128G disk took 7 minutes. In the guest, as root, grow the filesystem and create Jellyfin's folders:
+
+```sh
+growpart /dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_drive-scsi1 1
+resize2fs /dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_drive-scsi1-part1
+install -d -o 568 -g 568 /srv/llama-models/jellyfin /srv/llama-models/jellyfin/cache /srv/llama-models/jellyfin/transcodes
+```
+
+The PV points at `/srv/llama-models/jellyfin`, which exists only on the SSD. Without the disk, Jellyfin does not start rather than write to the HDD root. Strata mounts only the `qwen4`, `strata-data` and `strata-marks` folders, so it does not see Jellyfin's. A full Jellyfin cache can fill the disk for both apps.
+
+`ShypowderFastSsdMissing` and `ShypowderFastSsdUnhealthy` watch the drive through the smartmon collector. The collector does not export the Savage's wear attribute (231 `SSD_Life_Left`, 88 on 2026-12-12), so check wear with `smartctl -A`.
+
+### Recovery when the SSD fails
+
+Proxmox does not start VM 1064 while `scsi1` is missing, so detach it first:
+
+1. `qm set 1064 --delete scsi1`, then `qm start 1064`. The guest boots because the mount is `nofail`. Jellyfin and llama-server stay pending; the other GPU apps run.
+2. `pvesm remove local-ssd`.
+3. If the old disk is still visible, clear it before pulling it: `vgchange -an ssd`, `vgremove -f ssd`, then `pvremove` on its by-id path. If it is gone, the volume group went with it and there is nothing to remove.
+4. On a replacement disk, repeat the setup with a new empty 223G `scsi1` instead of `qm disk move`: create a partition and ext4 filesystem, add its UUID to `/etc/fstab` at `/srv/llama-models` with `nofail`, and mount it. As root, create Strata's folders with `install -d -o 1000 -g 1000 /srv/llama-models/qwen4 /srv/llama-models/strata-data /srv/llama-models/strata-marks` and Jellyfin's as in the setup above. Do not chown `/srv/llama-models` recursively, because Jellyfin's folder is owned by 568. Then download the model files as UID 1000 (`2-k3s/32.ai/README.md`).
 
 ## Paperless storage
 
