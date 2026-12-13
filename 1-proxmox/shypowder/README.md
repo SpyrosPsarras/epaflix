@@ -174,7 +174,7 @@ On 2026-12-13 at 00:24 Oslo time, Debian's monthly cron (`/etc/cron.d/zfsutils-l
 Since then:
 
 - Scrubs use at most about 400 MiB of sort memory per pool (the `zfs.conf` lines above).
-- `hdd` is out of the Debian cron: `zfs set org.debian:periodic-scrub=disable hdd`. The cron scrubs only `rpool`. Automatic scrubbing of `hdd` is off, and no separate schedule exists yet; scrub `hdd` and `rpool` one at a time. With VM 1064 stopped, a full scrub takes about 5 minutes for `rpool` (60 GiB used) and about 15 minutes for `hdd` (160 GiB used), estimated from the measured rates of about 220 and 185 MB/s. The interrupted 2026-12-13 scrubs finished that morning with 0 errors.
+- `hdd` is out of the Debian cron: `zfs set org.debian:periodic-scrub=disable hdd`. The Debian cron scrubs only `rpool`, on the second Sunday. [`zfs-scrub-hdd`](zfs-scrub-hdd), installed as `/etc/cron.d/zfs-scrub-hdd` (mode 644), scrubs `hdd` on the third Sunday at 00:24. It skips the run while either pool is scrubbing or when their status cannot be read, so it never starts `hdd` next to an active `rpool` scrub. With VM 1064 stopped, a full scrub takes about 5 minutes for `rpool` (60 GiB used) and about 15 minutes for `hdd` (160 GiB used), estimated from the measured rates of about 220 and 185 MB/s. The interrupted 2026-12-13 scrubs finished that morning with 0 errors.
 
 The same morning the board would not POST until the DRAM voltage was raised in the BIOS, to at most 1.30 V. The memory is a mix of 4 x 8 GB: Kingston HyperX `KHX2400C15/8G` in A0 and B0, G.Skill `F4-3600C16-8GTZR` in A1 and B1, all running at 2133 MT/s. EDAC reports no ECC support (`ie31200: No ECC support`), so the kernel cannot report memory errors. No memory test has been run.
 
