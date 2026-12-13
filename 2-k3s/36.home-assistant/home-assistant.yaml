@@ -39,6 +39,11 @@ data:
     scene: !include scenes.yaml
 
     lovelace:
+      resource_mode: yaml
+      resources:
+        # HA caches /local for a month; the init container replaces "installed" with the start of the installed file's sha256.
+        - url: /local/samsung-ha-washer-card/samsung-ha-washer-card.js?v=installed
+          type: module
       dashboards:
         dashboard-home:
           mode: yaml
@@ -209,6 +214,28 @@ data:
                 features:
                   - type: vacuum-commands
                     commands: [start_pause, stop, return_home]
+      - title: Laundry
+        path: laundry
+        type: sections
+        max_columns: 2
+        sections:
+          - type: grid
+            cards:
+              - type: custom:samsung-washer-card
+                device_name: sensor.samsung_washer_da_wm_tp2_20_common_machine_state
+                icon: mdi:washing-machine
+                grid_options:
+                  columns: full
+          - type: grid
+            cards:
+              - type: custom:samsung-washer-card
+                device_name: sensor.samsung_dryer_da_wm_tp2_20_common_machine_state
+                appliance: dryer
+                icon: mdi:tumble-dryer
+                # The card looks for dry_level; LocalThings calls it dryer_dry_level.
+                dry_level_entity: select.samsung_dryer_da_wm_tp2_20_common_dry_level
+                grid_options:
+                  columns: full
       - title: Energy
         path: energy
         type: sections
@@ -523,6 +550,20 @@ spec:
               install_component samsung_tv_notify SpyrosPsarras/samsung-tv-notify samsung_tv_notify.zip "$SAMSUNG_TV_NOTIFY_VERSION" "$SAMSUNG_TV_NOTIFY_SHA256"
               install_component homeconnect_ws vemboy200/homeconnect_local_hass homeconnect_ws.zip "$HOMECONNECT_WS_VERSION" "$HOMECONNECT_WS_SHA256" ""
               install_component samsung_ac_drc SpyrosPsarras/samsung_ac_drc samsung_ac_drc.zip "$SAMSUNG_AC_DRC_VERSION" "$SAMSUNG_AC_DRC_SHA256" v "samsung_ac_drc-$SAMSUNG_AC_DRC_VERSION/custom_components/samsung_ac_drc"
+              install_card() {
+                target=/config/www/$1/$1.js
+                echo "$4  $target" | sha256sum -c - >/dev/null 2>&1 && return 0
+                if ! wget -q -T 30 -O "/tmp/$1.js" "https://github.com/$2/raw/v$3/dist/$1.js"; then
+                  echo "WARNING: could not download $1 $3, starting with the installed copy if any"
+                  return 0
+                fi
+                echo "$4  /tmp/$1.js" | sha256sum -c -
+                mkdir -p "/config/www/$1"
+                mv "/tmp/$1.js" "$target"
+              }
+              install_card samsung-ha-washer-card raulpetruta/samsung-ha-washer-card "$SAMSUNG_WASHER_CARD_VERSION" "$SAMSUNG_WASHER_CARD_SHA256"
+              card_version=$(sha256sum /config/www/samsung-ha-washer-card/samsung-ha-washer-card.js 2>/dev/null | cut -c1-8)
+              sed -i "s|samsung-ha-washer-card.js?v=installed|samsung-ha-washer-card.js?v=$card_version|" /config/configuration.yaml
           env:
             - name: TIBBER_PULSE_MQTT_VERSION
               # renovate: datasource=github-releases depName=mrhedstrom/ha-tibber-pulse-mqtt
@@ -554,6 +595,11 @@ spec:
               value: "0.1.8"
             - name: SAMSUNG_AC_DRC_SHA256
               value: "ba5ce7f5627cdc077a438840c3e78e70a5bf8f1af6c85e6f6bad4c64d2910d1b"
+            - name: SAMSUNG_WASHER_CARD_VERSION
+              # renovate: datasource=github-releases depName=raulpetruta/samsung-ha-washer-card
+              value: "2.1.0"
+            - name: SAMSUNG_WASHER_CARD_SHA256
+              value: "6e16f5cd7846654efc89646c2df9d7246d3fbf531da7688cc43c2463ed881cec"
           volumeMounts:
             - name: config
               mountPath: /config
