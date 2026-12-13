@@ -97,7 +97,11 @@ Home Assistant shows messages as a card in the top-right corner of the Samsung T
 
 ## Dashboard
 
-Dashboard `dashboard-home` (sidebar "House") comes from `dashboard.yaml` in the ConfigMap, copied to `/config` on every start, so change it in Git; the UI cannot edit it. It uses only built-in cards. View `now` shows alerts only when something needs attention, power, the e-Golf and charger, climate, and the washer, dryer and dishwasher only while they run. View `energy` graphs power and daily energy.
+Dashboard `dashboard-home` (sidebar "House") comes from `dashboard.yaml` in the ConfigMap, copied to `/config` on every start, so change it in Git; the UI cannot edit it. View `now` shows alerts only when something needs attention, power, the e-Golf and charger, climate, and the washer, dryer and dishwasher only while they run. View `laundry` shows the washer and dryer all the time with [samsung-ha-washer-card](https://github.com/raulpetruta/samsung-ha-washer-card) (`custom:samsung-washer-card`): state, cycle, finish time and the cycle settings. It only displays; it calls no services. View `energy` graphs power and daily energy.
+
+- The `configuration` init container downloads the card's `dist/samsung-ha-washer-card.js` at the tag pinned in `SAMSUNG_WASHER_CARD_VERSION` into `/config/www/samsung-ha-washer-card/`, checked against `SAMSUNG_WASHER_CARD_SHA256`, the same way as the custom integrations: a failed download keeps the installed copy, a wrong checksum stops the init container, and Renovate plus `tools/sync-checksums.sh` keep the pin and checksum in step.
+- `lovelace.resource_mode: yaml` loads it from `configuration.yaml`. Home Assistant tells browsers to cache `/local` for a month, so after the download the init container sets the resource URL's `?v=` to the first 8 characters of the installed file's sha256. A new file gets a new URL, and a failed download keeps the old file's URL. Dashboard resources therefore come from Git only; one added in the UI or the Marketplace does not load.
+- The card finds the LocalThings entities from `device_name`. It does not know LocalThings' `dryer_dry_level`, so the dryer card names the dry-level select in `dry_level_entity`.
 
 The Tibber entity IDs contained the street address and the Pulse device ID, so they were renamed in the UI to `sensor.meter_*` (local Pulse) and `sensor.meter_cloud_*` (Tibber cloud). Keep both out of Git; `test_no_device_id_in_plain_files` checks the Pulse ID.
 
