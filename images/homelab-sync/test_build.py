@@ -103,6 +103,14 @@ class Build(unittest.TestCase):
         items = by_name(build.build_items(fx.k8s(), {}, fx.repo(), set(), indexed=set()))
         self.assertEqual(items["app/forgejo"]["labels"]["indexed"], "no")
 
+    def test_offline_node_guest_without_name(self):
+        scans = fx.scans()
+        scans["takaros"]["pve"]["resources"] += [
+            {"type": "node", "node": "shypowder", "status": "offline"},
+            {"type": "qemu", "node": "shypowder", "vmid": 1064, "status": "unknown"}]
+        items = by_name(build.build_items(fx.k8s(), scans, self.repo, set(), indexed={"forgejo", "rackpeek"}))
+        self.assertIn("vm/k3s-worker-61", items)
+
     def test_host_labels(self):
         self.assertEqual(self.byname["hw/takaros"]["labels"]["model"], "HP ProLiant DL380 Gen9")
         l = self.byname["pve/takaros"]["labels"]

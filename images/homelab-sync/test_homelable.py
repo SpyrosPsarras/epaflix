@@ -33,7 +33,8 @@ class Homelable(unittest.TestCase):
         scans["takaros"]["pve"]["resources"] += [
             {"type": "lxc", "node": "takaros", "vmid": 1077, "name": "static"},
             {"type": "qemu", "node": "takaros", "vmid": 1078, "name": "dhcp"},
-            {"type": "qemu", "node": "takaros", "vmid": 1079, "name": "cloud"}]
+            {"type": "qemu", "node": "takaros", "vmid": 1079, "name": "cloud"},
+            {"type": "qemu", "node": "shypowder", "vmid": 1064, "status": "unknown"}]
         scans["takaros"]["pve"]["guests"].update({
             "1077": {"net0": "name=eth0,bridge=vmbr0,ip=192.168.10.77/24,gw=192.168.10.1"},
             "1078": {"net0": "virtio=AA:BB,bridge=vmbr0", "ipconfig0": "ip=dhcp"},

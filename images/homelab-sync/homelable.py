@@ -101,7 +101,8 @@ def ips(hosts, scans):
     for scan in scans.values():
         pve = (scan or {}).get("pve") or {}
         for r in pve.get("resources", []):
-            if r.get("type") not in ("qemu", "lxc"):
+            # A guest on an offline node has no name in /cluster/resources.
+            if r.get("type") not in ("qemu", "lxc") or not r.get("name"):
                 continue
             prefix = "vm" if r["type"] == "qemu" else "lxc"
             short = r["name"].split(".")[0]
