@@ -56,7 +56,7 @@ Revert the switch PR. The previous setup, PrismML's Ternary Bonsai 2.5 27B `PTQ1
 
 Static local PVs retain this data and pin Jellyfin and llama-server to `k3s-worker-64`. They cannot fail over to another node. The `gpu-local` no-provisioner StorageClass is owned by servarr's `jellyfin/storage.yaml`. No app uses dynamic local-path provisioning. Local PV capacity is a binding declaration, not a disk quota.
 
-Jellyfin mounts `servarr-media` subdirectories for `/movies`, `/tvshows`, and `/animes`. Cache and transcodes use disk-backed `emptyDir` volumes. Valkey's `/data` is also `emptyDir`; its cache and sessions do not survive pod replacement.
+Jellyfin mounts `servarr-media` subdirectories for `/movies`, `/tvshows`, and `/animes`. Cache and transcodes use the `jellyfin-fast` claim, the `jellyfin` folder on the SSD at `/srv/llama-models`, which Strata's files share. Valkey's `/data` is also `emptyDir`; its cache and sessions do not survive pod replacement.
 
 Jellyfin and llama-server each request one NVIDIA time-sliced GPU allocation and require the `nvidia` RuntimeClass. Merge and deploy the separate GPU-node/device-plugin change first. It also makes Alloy and node-exporter tolerate the GPU taint and moves GPU monitoring off TrueNAS. Open WebUI requests no GPU and disables its image's embedded Ollama process.
 

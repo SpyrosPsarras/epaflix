@@ -109,7 +109,7 @@ Proxmox does not start VM 1064 while `scsi1` is missing, so detach it first:
 1. `qm set 1064 --delete scsi1`, then `qm start 1064`. The guest boots because the mount is `nofail`. Jellyfin and llama-server stay pending; the other GPU apps run.
 2. `pvesm remove local-ssd`.
 3. If the old disk is still visible, clear it before pulling it: `vgchange -an ssd`, `vgremove -f ssd`, then `pvremove` on its by-id path. If it is gone, the volume group went with it and there is nothing to remove.
-4. On a replacement disk, repeat the setup with a new empty 223G `scsi1` instead of `qm disk move`: create a partition and ext4 filesystem, add its UUID to `/etc/fstab` at `/srv/llama-models` with `nofail`, download the model files (`2-k3s/32.ai/README.md`) and create Jellyfin's folders.
+4. On a replacement disk, repeat the setup with a new empty 223G `scsi1` instead of `qm disk move`: create a partition and ext4 filesystem, add its UUID to `/etc/fstab` at `/srv/llama-models` with `nofail`, and mount it. As root, create Strata's folders with `install -d -o 1000 -g 1000 /srv/llama-models/qwen4 /srv/llama-models/strata-data /srv/llama-models/strata-marks` and Jellyfin's as in the setup above. Do not chown `/srv/llama-models` recursively, because Jellyfin's folder is owned by 568. Then download the model files as UID 1000 (`2-k3s/32.ai/README.md`).
 
 ## Paperless storage
 
