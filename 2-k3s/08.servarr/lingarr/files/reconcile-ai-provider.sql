@@ -4,12 +4,8 @@
 -- settings are live-only DB state otherwise, and a rebuild or a stray UI edit
 -- silently repoints translations at whatever the UI last left behind.
 --
--- cliproxy-free serves or-free: Antigravity via main cliproxy, in order:
--- gemini-3.8-flash-tiered, gemini-3-flash,
--- then Groq and Gemini free as fallback. lingarr retries 429s
+-- cliproxy-free serves or-free from Groq and Gemini free. lingarr retries 429s
 -- client-side (max_retries, retry_delay), keeping ONE service, endpoint and model.
--- The Lingarr key must be in main cliproxy's live api-keys list via the
--- management API (not git-durable); if missing, Antigravity 401s and free tiers serve.
 --
 -- Secret handling: the key is read from the environment and echoed nowhere,
 -- so a failing statement cannot leak it into pod logs and on to Loki (#634,
@@ -136,6 +132,6 @@ BEGIN
     RAISE EXCEPTION 'AI provider pins incomplete: % of 5 settings hold the wanted values', n;
   END IF;
 
-  RAISE NOTICE 'AI provider pinned: or-free -> Antigravity gemini-3.8-flash-tiered, gemini-3-flash; Groq/Gemini free fallback';
+  RAISE NOTICE 'AI provider pinned: or-free -> Groq/Gemini free (cliproxy-free)';
 END
 $$;
