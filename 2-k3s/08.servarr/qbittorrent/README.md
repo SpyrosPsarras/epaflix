@@ -13,7 +13,7 @@ Seeding is done at ratio 5 or 90 days (129600 minutes), whichever comes first. E
 | `tv-sonarr`, `radarr`, `animes`, `holyarrs-trial` | Category limit with action "Remove torrent and its files". Their apps are retired. |
 | any other category | The global limit (same values) stops the torrent. |
 
-Removing a torrent with its files deletes only its download links. A file an app imported is a hardlink in the library and stays. A download no app imported is deleted completely, which the rule intends. The removal is immediate: it does not go through Lidarr's recycle bin or HolyArrs's holding folder.
+Removing a torrent with its files deletes only its download links. A file an app imported is a hardlink in the library and stays. A download no app imported is deleted completely, which the rule intends. The removal is immediate: it does not go through Lidarr's recycle bin or HolyArrs's holding folder. Two torrents that share one download path (a cross-seed) would lose their shared files when the first one reaches its limit; on 2026-12-13 no path was shared. Give a cross-seed its own hardlinked copy, or put both torrents in a category whose action only stops.
 
 The limits are safe for hit-and-run because ratio 5 is above every ratio rule and 90 days is above every seed-time rule in `tracker-rules.json`. A private tracker missing from that file falls back to `default_private`, a 1440-hour seed time that ratio 5 can reach first. Add every new private tracker to `tracker-rules.json` when it is added to Prowlarr. The public indexers in Prowlarr carry the same seed goals (ratio 5, 129600 minutes), and Prowlarr syncs them to the apps.
 
