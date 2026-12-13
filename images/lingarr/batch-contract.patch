@@ -1,8 +1,16 @@
 diff --git a/Lingarr.Server.Tests/Controllers/TranslateControllerContentTests.cs b/Lingarr.Server.Tests/Controllers/TranslateControllerContentTests.cs
-index 4883cab..fa56cb4 100644
+index 4883cab..a582e32 100644
 --- a/Lingarr.Server.Tests/Controllers/TranslateControllerContentTests.cs
 +++ b/Lingarr.Server.Tests/Controllers/TranslateControllerContentTests.cs
-@@ -55,7 +55,7 @@ public class TranslateControllerContentTests : IDisposable
+@@ -32,6 +32,7 @@ using Xunit;
+ 
+ namespace Lingarr.Server.Tests.Controllers;
+ 
++[Collection("ContentTranslationStatics")]
+ public class TranslateControllerContentTests : IDisposable
+ {
+     private const int RadarrMovieId = 77;
+@@ -55,7 +56,7 @@ public class TranslateControllerContentTests : IDisposable
  
      public TranslateControllerContentTests()
      {
@@ -11,7 +19,7 @@ index 4883cab..fa56cb4 100644
          _connection.Open();
  
          var options = new DbContextOptionsBuilder<LingarrDbContext>()
-@@ -212,7 +212,11 @@ public class TranslateControllerContentTests : IDisposable
+@@ -212,7 +213,11 @@ public class TranslateControllerContentTests : IDisposable
              _translationRequestService,
              _translationServiceInstanceServiceMock.Object,
              new LanguageCodeService(),
@@ -24,7 +32,7 @@ index 4883cab..fa56cb4 100644
      }
  
      public void Dispose()
-@@ -601,7 +605,7 @@ public class TranslateControllerContentTests : IDisposable
+@@ -601,7 +606,7 @@ public class TranslateControllerContentTests : IDisposable
      }
  
      [Fact]
@@ -33,7 +41,7 @@ index 4883cab..fa56cb4 100644
      {
          _context.TranslationRequests.Add(new TranslationRequest
          {
-@@ -615,13 +619,20 @@ public class TranslateControllerContentTests : IDisposable
+@@ -615,13 +620,20 @@ public class TranslateControllerContentTests : IDisposable
          });
          await _context.SaveChangesAsync();
  
@@ -58,7 +66,7 @@ index 4883cab..fa56cb4 100644
      }
  
      [Fact]
-@@ -695,14 +706,22 @@ public class TranslateControllerContentTests : IDisposable
+@@ -695,14 +707,22 @@ public class TranslateControllerContentTests : IDisposable
      [Theory]
      [InlineData(TranslationStatus.Pending)]
      [InlineData(TranslationStatus.InProgress)]
@@ -86,7 +94,7 @@ index 4883cab..fa56cb4 100644
          Assert.Equal(2, await _context.TranslationRequests.CountAsync());
          VerifyNoLineCall();
          VerifyNoBatchCall();
-@@ -789,7 +808,10 @@ public class TranslateControllerContentTests : IDisposable
+@@ -789,7 +809,10 @@ public class TranslateControllerContentTests : IDisposable
              _createTranslationRequestService(_progressService),
              _translationServiceInstanceServiceMock.Object,
              new LanguageCodeService(),
@@ -98,7 +106,7 @@ index 4883cab..fa56cb4 100644
          var content = NewContent("First line", "Second line");
          content.Lines.Reverse();
  
-@@ -816,7 +838,10 @@ public class TranslateControllerContentTests : IDisposable
+@@ -816,7 +839,10 @@ public class TranslateControllerContentTests : IDisposable
              _createTranslationRequestService(_progressService),
              _translationServiceInstanceServiceMock.Object,
              new LanguageCodeService(),
@@ -110,7 +118,7 @@ index 4883cab..fa56cb4 100644
          var content = NewContent("First line", "First line");
          content.Lines[1].Position = 0;
  
-@@ -908,6 +933,31 @@ public class TranslateControllerContentTests : IDisposable
+@@ -908,6 +934,31 @@ public class TranslateControllerContentTests : IDisposable
          Assert.NotNull(translationRequest.CompletedAt);
      }
  
@@ -142,6 +150,20 @@ index 4883cab..fa56cb4 100644
      [Fact]
      public async Task TranslateContent_UnsupportedLanguagePair_ReturnsServerErrorAndMarksRequestFailed()
      {
+diff --git a/Lingarr.Server.Tests/Services/ContentTranslationStaticsCollection.cs b/Lingarr.Server.Tests/Services/ContentTranslationStaticsCollection.cs
+new file mode 100644
+index 0000000..f08981c
+--- /dev/null
++++ b/Lingarr.Server.Tests/Services/ContentTranslationStaticsCollection.cs
+@@ -0,0 +1,8 @@
++using Xunit;
++
++namespace Lingarr.Server.Tests.Services;
++
++[CollectionDefinition("ContentTranslationStatics", DisableParallelization = true)]
++public class ContentTranslationStaticsCollection
++{
++}
 diff --git a/Lingarr.Server.Tests/Services/SubtitleTranslationServiceTests.cs b/Lingarr.Server.Tests/Services/SubtitleTranslationServiceTests.cs
 index c003f43..62d2cae 100644
 --- a/Lingarr.Server.Tests/Services/SubtitleTranslationServiceTests.cs
@@ -648,10 +670,10 @@ index ead4bfe..dc59118 100644
      private void VerifyRequestsSent(int count)
 diff --git a/Lingarr.Server.Tests/Services/TranslationRequestServiceTests.cs b/Lingarr.Server.Tests/Services/TranslationRequestServiceTests.cs
 new file mode 100644
-index 0000000..9c31b18
+index 0000000..2040ed4
 --- /dev/null
 +++ b/Lingarr.Server.Tests/Services/TranslationRequestServiceTests.cs
-@@ -0,0 +1,497 @@
+@@ -0,0 +1,606 @@
 +using System;
 +using System.Collections.Generic;
 +using System.Linq;
@@ -686,13 +708,15 @@ index 0000000..9c31b18
 +/// that is already translating or already translated must converge on the
 +/// existing request instead of starting a second translation.
 +/// </summary>
++[Collection("ContentTranslationStatics")]
 +public class TranslationRequestServiceTests
 +{
 +    static TranslationRequestServiceTests()
 +    {
 +        // The duplicate poll interval defaults to 15s; the tests drive it at
-+        // 1ms so the wait loop is exercised without real sleeping. Only this
-+        // test class touches the static.
++        // 1ms so the wait loop is exercised without real sleeping. The
++        // ContentTranslationStatics collection keeps the classes that touch
++        // this static and RunningContentLines from running in parallel.
 +        TranslationRequestService.DuplicatePollInterval = TimeSpan.FromMilliseconds(1);
 +    }
 +
@@ -761,7 +785,10 @@ index 0000000..9c31b18
 +                [SettingKeys.Translation.UseBatchTranslation] = "true",
 +                [SettingKeys.Translation.MaxBatchSize] = "25",
 +                [SettingKeys.Translation.StripSubtitleFormatting] = "false",
-+                [SettingKeys.Translation.PreserveLineBreaks] = "false"
++                [SettingKeys.Translation.PreserveLineBreaks] = "false",
++                [SettingKeys.Translation.AiContextBefore] = "0",
++                [SettingKeys.Translation.AiContextAfter] = "0",
++                [SettingKeys.Translation.AiContextUseTranslated] = "false"
 +            });
 +
 +        var mediaServiceMock = new Mock<IMediaService>();
@@ -896,6 +923,10 @@ index 0000000..9c31b18
 +        var harness = CreateHarness(items => items.ToDictionary(i => i.Position, i => $"νέο {i.Position}"));
 +        harness.DbContext.TranslationRequests.Add(StoredRequest(1, TranslationStatus.Completed));
 +        SeedLines(harness.DbContext, 1, (1, "η γάτα"), (2, "ο σκύλος"));
++        foreach (var line in harness.DbContext.TranslationRequestLines)
++        {
++            line.Source = $"changed {line.Position}";
++        }
 +        harness.DbContext.SaveChanges();
 +
 +        // Act
@@ -1118,24 +1149,124 @@ index 0000000..9c31b18
 +            Times.Once);
 +    }
 +
-+    [Fact]
-+    public async Task TranslateContentAsync_CompletedRequestsAreNotCarriedOver()
++    [Theory]
++    [InlineData(TranslationStatus.Completed)]
++    [InlineData(TranslationStatus.Failed)]
++    public async Task TranslateContentAsync_LargerEarlierRequest_CarriesOverTheSmallerReAsk(TranslationStatus status)
 +    {
++        // A client that timed out re-asks part of the same lines with a smaller
++        // chunk. The earlier request finished them; nothing is sent again.
 +        var sent = new List<int>();
 +        var harness = CreateHarness(items =>
 +        {
 +            sent.AddRange(items.Select(i => i.Position));
 +            return items.ToDictionary(i => i.Position, i => "νέο");
 +        });
-+        harness.DbContext.TranslationRequests.Add(StoredRequest(1, TranslationStatus.Completed));
-+        harness.DbContext.TranslationRequestLines.Add(
-+            new TranslationRequestLine { TranslationRequestId = 1, Position = 1, Source = "line 1", Target = "παλιό" });
-+        harness.DbContext.SaveChanges();
++        harness.DbContext.TranslationRequests.Add(StoredRequest(1, status));
++        SeedLines(harness.DbContext, 1, (1, "παλιό 1"), (2, "παλιό 2"), (3, "παλιό 3"), (4, "παλιό 4"));
 +
 +        var results = await harness.Service.TranslateContentAsync(Content(2), CancellationToken.None);
 +
-+        Assert.Equal(new[] { 1, 2 }, sent);
-+        Assert.All(results, r => Assert.Equal("νέο", r.Line));
++        Assert.Empty(sent);
++        Assert.Equal(new[] { "παλιό 1", "παλιό 2" }, results.Select(r => r.Line));
++        Assert.Empty(TranslationRequestService.RunningContentLines);
++    }
++
++    [Fact]
++    public async Task TranslateContentAsync_OneLineReAsk_IsCarriedOverWithoutAProviderCall()
++    {
++        // A chunk halved down to one line takes the individual-line path; the
++        // line a larger earlier request stored must still be reused.
++        var harness = CreateHarness(items => items.ToDictionary(i => i.Position, i => "νέο"));
++        harness.DbContext.TranslationRequests.Add(StoredRequest(1, TranslationStatus.Completed));
++        SeedLines(harness.DbContext, 1, (1, "παλιό 1"), (2, "παλιό 2"));
++
++        var results = await harness.Service.TranslateContentAsync(Content(1), CancellationToken.None);
++
++        Assert.Equal(new[] { "παλιό 1" }, results.Select(r => r.Line));
++        harness.BatchServiceMock.As<ITranslationService>().Verify(service => service.TranslateAsync(
++            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<List<string>?>(),
++            It.IsAny<List<string>?>(), It.IsAny<CancellationToken>()), Times.Never);
++        harness.BatchServiceMock.Verify(service => service.TranslateBatchAsync(
++            It.IsAny<List<BatchSubtitleItem>>(), It.IsAny<string>(), It.IsAny<string>(),
++            It.IsAny<CancellationToken>()), Times.Never);
++    }
++
++    [Fact]
++    public async Task TranslateContentAsync_LinesFromSeveralEarlierRequests_AreCombined()
++    {
++        var sent = new List<int>();
++        var harness = CreateHarness(items =>
++        {
++            sent.AddRange(items.Select(i => i.Position));
++            return items.ToDictionary(i => i.Position, i => $"νέο {i.Position}");
++        });
++        harness.DbContext.TranslationRequests.AddRange(
++            StoredRequest(1, TranslationStatus.Completed, DateTimeOffset.UtcNow.AddMinutes(-2)),
++            StoredRequest(2, TranslationStatus.Failed, DateTimeOffset.UtcNow.AddMinutes(-1)));
++        harness.DbContext.SaveChanges();
++        SeedLines(harness.DbContext, 1, (1, "πρώτο 1"), (2, "πρώτο 2"));
++        SeedLines(harness.DbContext, 2, (2, "δεύτερο 2"), (3, "δεύτερο 3"));
++
++        var results = await harness.Service.TranslateContentAsync(Content(4), CancellationToken.None);
++
++        Assert.Equal(new[] { 4 }, sent);
++        Assert.Equal(new[] { "πρώτο 1", "δεύτερο 2", "δεύτερο 3", "νέο 4" }, results.Select(r => r.Line));
++    }
++
++    [Fact]
++    public async Task TranslateContentAsync_RunningRequestWithOtherLines_DoesNotBlockAndLendsItsLines()
++    {
++        // The running request holds four lines; this one asks for two of them.
++        // It must not wait, and takes the lines the running one already stored.
++        var sent = new List<int>();
++        var harness = CreateHarness(items =>
++        {
++            sent.AddRange(items.Select(i => i.Position));
++            return items.ToDictionary(i => i.Position, i => $"νέο {i.Position}");
++        });
++        harness.DbContext.TranslationRequests.Add(StoredRequest(1, TranslationStatus.InProgress));
++        SeedLines(harness.DbContext, 1, (1, "παλιό 1"));
++        TranslationRequestService.RunningContentLines[1] = TranslationRequestService.ContentFingerprint(Content(4).Lines);
++        try
++        {
++            var results = await harness.Service.TranslateContentAsync(Content(2), CancellationToken.None)
++                .WaitAsync(TimeSpan.FromSeconds(15));
++
++            Assert.Equal(new[] { 2 }, sent);
++            Assert.Equal(new[] { "παλιό 1", "νέο 2" }, results.Select(r => r.Line));
++            Assert.Equal(TranslationStatus.InProgress, (await GetRowUnchecked(harness, 1)).Status);
++        }
++        finally
++        {
++            TranslationRequestService.RunningContentLines.TryRemove(1, out _);
++        }
++    }
++
++    [Fact]
++    public async Task TranslateContentAsync_RunningRequestWithSameLines_IsWaitedFor()
++    {
++        var harness = CreateHarness(items => items.ToDictionary(i => i.Position, _ => "fresh"));
++        harness.DbContext.TranslationRequests.Add(StoredRequest(1, TranslationStatus.InProgress));
++        harness.DbContext.SaveChanges();
++        TranslationRequestService.RunningContentLines[1] = TranslationRequestService.ContentFingerprint(Content(2).Lines);
++        try
++        {
++            using var waitingClient = new CancellationTokenSource();
++            var pending = harness.Service.TranslateContentAsync(Content(2), waitingClient.Token);
++            await Task.Delay(200);
++
++            Assert.False(pending.IsCompleted);
++            harness.BatchServiceMock.Verify(service => service.TranslateBatchAsync(
++                It.IsAny<List<BatchSubtitleItem>>(), It.IsAny<string>(), It.IsAny<string>(),
++                It.IsAny<CancellationToken>()), Times.Never);
++            waitingClient.Cancel();
++            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending.WaitAsync(TimeSpan.FromSeconds(15)));
++        }
++        finally
++        {
++            TranslationRequestService.RunningContentLines.TryRemove(1, out _);
++        }
 +    }
 +
 +    private static async Task<TranslationRequest> GetRowUnchecked(Harness harness, int id)
@@ -1458,10 +1589,26 @@ index a8f9b85..4f6b0a3 100644
          List<BatchSubtitleItem> subtitleBatch,
          CancellationToken cancellationToken)
 diff --git a/Lingarr.Server/Services/TranslationRequestService.cs b/Lingarr.Server/Services/TranslationRequestService.cs
-index c58d370..c60fe79 100644
+index c58d370..66f33b4 100644
 --- a/Lingarr.Server/Services/TranslationRequestService.cs
 +++ b/Lingarr.Server/Services/TranslationRequestService.cs
-@@ -793,8 +793,9 @@ public class TranslationRequestService : ITranslationRequestService
+@@ -2,6 +2,7 @@
+ using Hangfire;
+ using Lingarr.Contracts.Exceptions;
+ using Lingarr.Contracts.Models;
++using Lingarr.Contracts.Models.Batch;
+ using Lingarr.Contracts.Translation;
+ using Lingarr.Core.Data;
+ using Lingarr.Core.Entities;
+@@ -40,6 +41,7 @@ public class TranslationRequestService : ITranslationRequestService
+     private readonly ILogger<TranslationRequestService> _logger;
+     private const string ManualService = "manual";
+     private static readonly ConcurrentDictionary<int, CancellationTokenSource> _asyncTranslationJobs = new();
++    internal static readonly ConcurrentDictionary<int, string> RunningContentLines = new();
+ 
+     public TranslationRequestService(
+         LingarrDbContext dbContext,
+@@ -793,8 +795,9 @@ public class TranslationRequestService : ITranslationRequestService
      }
  
      /// <inheritdoc />
@@ -1473,7 +1620,7 @@ index c58d370..c60fe79 100644
      {
          // Resolve internal media id from the client's ArrMediaId
          var mediaId = await GetMediaId(translateAbleContent.ArrMediaId, translateAbleContent.MediaType);
-@@ -854,21 +855,7 @@ public class TranslationRequestService : ITranslationRequestService
+@@ -854,21 +857,8 @@ public class TranslationRequestService : ITranslationRequestService
                           && r.SourceLanguage == translationRequest.SourceLanguage
                           && r.TargetLanguage == translationRequest.TargetLanguage);
  
@@ -1492,20 +1639,34 @@ index c58d370..c60fe79 100644
 -                    translationRequest.SourceLanguage, translationRequest.TargetLanguage, existingId.Value);
 -                return null;
 -            }
-+            await AwaitDuplicateRequestAsync(matchingRequests, cancellationToken, pollCancellationToken);
++            var linesFingerprint = ContentFingerprint(translateAbleContent.Lines);
++            await AwaitDuplicateRequestAsync(matchingRequests, linesFingerprint, cancellationToken, pollCancellationToken);
  
              var latestRequest = await matchingRequests
                  .OrderByDescending(r => r.CreatedAt)
-@@ -939,6 +926,8 @@ public class TranslationRequestService : ITranslationRequestService
-                 _logger.LogDebug("Batch translation configuration: maxSize={maxSize}, stripFormatting={stripFormatting}, totalLines={totalLines}",
-                     maxSize, stripSubtitleFormatting, totalSize);
+@@ -913,6 +903,7 @@ public class TranslationRequestService : ITranslationRequestService
  
+             // Add translation as a async translation request with cancellation source
+             _asyncTranslationJobs.TryAdd(translationRequest.Id, cancellationTokenSource);
++            RunningContentLines[translationRequest.Id] = linesFingerprint;
+ 
+ 
+             var subtitleItems = translateAbleContent.Lines.Select(item => new SubtitleItem
+@@ -922,6 +913,13 @@ public class TranslationRequestService : ITranslationRequestService
+                 PlaintextLines = new List<string> { item.Line }
+             }).ToList();
+ 
++            // Also before a one-line request, which takes the individual-line path.
++            if (settings[SettingKeys.Translation.UseBatchTranslation] == "true"
++                && services.Any(e => e.Service is IBatchTranslationService))
++            {
 +                await CarryOverPriorLinesAsync(translationRequest, subtitleItems, cancellationToken);
++            }
 +
-                 await subtitleTranslator.TranslateSubtitlesBatch(
-                     subtitleItems,
-                     translationRequest,
-@@ -1015,6 +1004,10 @@ public class TranslationRequestService : ITranslationRequestService
+             // Process Translation
+             if (settings[SettingKeys.Translation.UseBatchTranslation] == "true"
+                 && translateAbleContent.Lines.Count > 1
+@@ -1015,6 +1013,10 @@ public class TranslationRequestService : ITranslationRequestService
          }
          catch (OperationCanceledException ex)
          {
@@ -1516,110 +1677,128 @@ index c58d370..c60fe79 100644
              // ExecuteUpdateAsync bypasses change-tracking so a concurrent write cannot abort this save.
              var now = DateTimeOffset.UtcNow;
              await _dbContext.TranslationRequests
-@@ -1060,6 +1053,126 @@ public class TranslationRequestService : ITranslationRequestService
-         }
-     }
- 
+@@ -1057,7 +1059,142 @@ public class TranslationRequestService : ITranslationRequestService
+         {
+             // Remove async translation from async translation jobs
+             _asyncTranslationJobs.TryRemove(translationRequest.Id, out _);
++            RunningContentLines.TryRemove(translationRequest.Id, out _);
++        }
++    }
++
 +    private static readonly TimeSpan StaleRequestAfter = TimeSpan.FromMinutes(60);
 +    internal static TimeSpan DuplicatePollInterval = TimeSpan.FromSeconds(15);
 +
++    internal static string ContentFingerprint(IEnumerable<BatchSubtitleLine> lines) =>
++        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(
++            string.Join("\n", lines.OrderBy(line => line.Position).Select(line => $"{line.Position}\t{line.Line}")))));
++
++    /// <summary>
++    /// Waits while a running request for the same content carries exactly these
++    /// lines, so a caller's retry converges on it. A running request with other
++    /// lines (a client that re-asks with a smaller chunk) does not block; its
++    /// finished lines reach this request through carry-over. A Pending or
++    /// InProgress row this process did not start is left over from before a
++    /// restart: it is waited for until it shows no line activity for
++    /// StaleRequestAfter, then reaped as Interrupted.
++    /// </summary>
 +    private async Task AwaitDuplicateRequestAsync(
 +        IQueryable<TranslationRequest> matchingRequests,
++        string linesFingerprint,
 +        CancellationToken dbCancellationToken,
 +        CancellationToken pollCancellationToken)
 +    {
 +        while (true)
 +        {
-+            var existing = await matchingRequests
++            var active = await matchingRequests
 +                .Where(r => r.Status == TranslationStatus.Pending || r.Status == TranslationStatus.InProgress)
 +                .OrderByDescending(r => r.CreatedAt)
 +                .ThenByDescending(r => r.Id)
 +                .Select(r => new { r.Id, r.Status, r.CreatedAt })
-+                .FirstOrDefaultAsync(dbCancellationToken);
-+            if (existing == null)
++                .ToListAsync(dbCancellationToken);
++
++            var wait = false;
++            foreach (var existing in active)
++            {
++                var lastActivity = await _dbContext.TranslationRequestLines
++                    .Where(l => l.TranslationRequestId == existing.Id)
++                    .OrderByDescending(l => l.CreatedAt)
++                    .Select(l => (DateTimeOffset?)l.CreatedAt)
++                    .FirstOrDefaultAsync(dbCancellationToken);
++                if ((lastActivity ?? existing.CreatedAt) < DateTimeOffset.UtcNow - StaleRequestAfter)
++                {
++                    _logger.LogWarning(
++                        "Content-translation request {Id} is {Status} but shows no line activity for {Hours:0}h - marking it Interrupted so the next request starts fresh.",
++                        existing.Id, existing.Status, StaleRequestAfter.TotalHours);
++                    var now = DateTimeOffset.UtcNow;
++                    await _dbContext.TranslationRequests
++                        .Where(r => r.Id == existing.Id)
++                        .ExecuteUpdateAsync(s => s
++                            .SetProperty(r => r.Status, TranslationStatus.Interrupted)
++                            .SetProperty(r => r.ErrorMessage, $"stale: no line activity for {StaleRequestAfter.TotalHours:0}h")
++                            .SetProperty(r => r.CompletedAt, now)
++                            .SetProperty(r => r.UpdatedAt, now), CancellationToken.None);
++                    await _eventService.LogEvent(existing.Id, TranslationStatus.Interrupted, "stale: no line activity");
++                    await UpdateActiveCount();
++                    continue;
++                }
++                if (!RunningContentLines.TryGetValue(existing.Id, out var running) || running == linesFingerprint)
++                {
++                    wait = true;
++                }
++            }
++            if (!wait)
 +            {
 +                return;
-+            }
-+
-+            var lastActivity = await _dbContext.TranslationRequestLines
-+                .Where(l => l.TranslationRequestId == existing.Id)
-+                .OrderByDescending(l => l.CreatedAt)
-+                .Select(l => (DateTimeOffset?)l.CreatedAt)
-+                .FirstOrDefaultAsync(dbCancellationToken);
-+            if ((lastActivity ?? existing.CreatedAt) < DateTimeOffset.UtcNow - StaleRequestAfter)
-+            {
-+                _logger.LogWarning(
-+                    "Content-translation request {Id} is {Status} but shows no line activity for {Hours:0}h - marking it Interrupted so the next request starts fresh.",
-+                    existing.Id, existing.Status, StaleRequestAfter.TotalHours);
-+                var now = DateTimeOffset.UtcNow;
-+                await _dbContext.TranslationRequests
-+                    .Where(r => r.Id == existing.Id)
-+                    .ExecuteUpdateAsync(s => s
-+                        .SetProperty(r => r.Status, TranslationStatus.Interrupted)
-+                        .SetProperty(r => r.ErrorMessage, $"stale: no line activity for {StaleRequestAfter.TotalHours:0}h")
-+                        .SetProperty(r => r.CompletedAt, now)
-+                        .SetProperty(r => r.UpdatedAt, now), CancellationToken.None);
-+                await _eventService.LogEvent(existing.Id, TranslationStatus.Interrupted, "stale: no line activity");
-+                await UpdateActiveCount();
-+                continue;
 +            }
 +            await Task.Delay(DuplicatePollInterval, pollCancellationToken);
 +        }
 +    }
 +
 +    /// <summary>
-+    /// The caller re-POSTs content after a failed attempt as a new request
-+    /// that would start again from line 1. On a quota-limited provider every
-+    /// retry then re-spends the budget on the same opening batches and long
-+    /// files never finish. Seed the new request with the newest failed,
-+    /// interrupted or cancelled attempt's lines whose position and source
-+    /// text still match and whose target is neither empty nor the source
-+    /// copied through; the batch loop skips items that already carry a
-+    /// translation. The carried lines are stored on the new request as well,
-+    /// so the next retry and the completed-reuse count both see them.
++    /// A caller re-POSTs content after a failed attempt, or re-asks part of it
++    /// with a smaller chunk after its own timeout, as a new request that would
++    /// translate every line again. On a quota-limited provider that re-spends
++    /// the budget on lines already done and long files never finish. Seed the
++    /// new request with the newest stored translation of each line from any
++    /// earlier request for the same content, running or finished, whose
++    /// position and source text still match and whose target is neither empty
++    /// nor the source copied through; the batch loop skips items that already
++    /// carry a translation. The carried lines are stored on the new request as
++    /// well, so the next retry and the completed-reuse count both see them.
 +    /// </summary>
 +    private async Task CarryOverPriorLinesAsync(
 +        TranslationRequest translationRequest,
 +        List<SubtitleItem> subtitleItems,
 +        CancellationToken cancellationToken)
 +    {
-+        var priorId = await _dbContext.TranslationRequests
-+            .Where(r => r.Id != translationRequest.Id
-+                     && r.MediaId == translationRequest.MediaId
-+                     && r.MediaType == translationRequest.MediaType
-+                     && r.Title == translationRequest.Title
-+                     && r.SourceLanguage == translationRequest.SourceLanguage
-+                     && r.TargetLanguage == translationRequest.TargetLanguage
-+                     && (r.Status == TranslationStatus.Failed
-+                         || r.Status == TranslationStatus.Interrupted
-+                         || r.Status == TranslationStatus.Cancelled))
-+            .OrderByDescending(r => r.Id)
-+            .Select(r => (int?)r.Id)
-+            .FirstOrDefaultAsync(cancellationToken);
-+        if (priorId == null)
-+        {
-+            return;
-+        }
-+
-+        var priorByPosition = (await _dbContext.TranslationRequestLines
-+                .Where(l => l.TranslationRequestId == priorId)
-+                .OrderBy(l => l.Id)
-+                .Select(l => new { l.Position, l.Source, l.Target, l.Service })
-+                .ToListAsync(cancellationToken))
-+            .GroupBy(l => l.Position)
++        var positions = subtitleItems.Select(item => item.Position).ToList();
++        var priorLines = await _dbContext.TranslationRequestLines
++            .Where(l => l.TranslationRequestId != translationRequest.Id
++                     && positions.Contains(l.Position)
++                     && _dbContext.TranslationRequests.Any(r => r.Id == l.TranslationRequestId
++                         && r.MediaId == translationRequest.MediaId
++                         && r.MediaType == translationRequest.MediaType
++                         && r.Title == translationRequest.Title
++                         && r.SourceLanguage == translationRequest.SourceLanguage
++                         && r.TargetLanguage == translationRequest.TargetLanguage))
++            .OrderBy(l => l.Id)
++            .Select(l => new { l.TranslationRequestId, l.Position, l.Source, l.Target, l.Service })
++            .ToListAsync(cancellationToken);
++        var priorByLine = priorLines
++            .Where(l => !string.IsNullOrWhiteSpace(l.Target) && l.Target != l.Source)
++            .GroupBy(l => (l.Position, l.Source))
 +            .ToDictionary(g => g.Key, g => g.Last());
 +
 +        var carried = new List<TranslatedLineData>();
++        var fromRequests = new HashSet<int>();
 +        foreach (var item in subtitleItems)
 +        {
-+            var source = item.Lines[0];
-+            if (!priorByPosition.TryGetValue(item.Position, out var prior)
-+                || prior.Source != source
-+                || (!string.IsNullOrWhiteSpace(source)
-+                    && (string.IsNullOrWhiteSpace(prior.Target) || prior.Target == source)))
++            if (string.IsNullOrWhiteSpace(item.Lines[0])
++                || !priorByLine.TryGetValue((item.Position, item.Lines[0]), out var prior))
 +            {
 +                continue;
 +            }
++            fromRequests.Add(prior.TranslationRequestId);
 +            item.TranslatedLines = [prior.Target];
 +            carried.Add(new TranslatedLineData
 +            {
@@ -1628,7 +1807,7 @@ index c58d370..c60fe79 100644
 +                Target = prior.Target,
 +                Service = prior.Service
 +            });
-+        }
+         }
 +        if (carried.Count == 0)
 +        {
 +            return;
@@ -1636,10 +1815,8 @@ index c58d370..c60fe79 100644
 +
 +        await _progressService.EmitLines(translationRequest, carried);
 +        _logger.LogInformation(
-+            "Request {Id} carries over {Carried}/{Total} translated lines from request {PriorId}.",
-+            translationRequest.Id, carried.Count, subtitleItems.Count, priorId);
-+    }
-+
++            "Request {Id} carries over {Carried}/{Total} translated lines from {Requests} earlier request(s).",
++            translationRequest.Id, carried.Count, subtitleItems.Count, fromRequests.Count);
+     }
+ 
      /// <summary>
-     /// Get the Lingarr's media id for the Episode or the Show
-     /// </summary>

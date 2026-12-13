@@ -68,14 +68,13 @@ spec:
                      WHERE CASE WHEN settings.value ~ '^[0-9]+\$'
                                 THEN settings.value::int < 10 ELSE true END;
                     -- max_retries counts ATTEMPTS (LocalAiService: attempt 1..N, no
-                    -- wait after the last), so N attempts = N-1 waits. At 5 the waits
-                    -- total 150s, but cliproxy-free cools a saturated upstream for up
-                    -- to ~17 min (gemini 503 high demand, groq 8K TPM); with both
-                    -- cooling at once every batch failed. Floor 8 -> 7 waits, 1270s.
-                    INSERT INTO settings (key, value) VALUES ('max_retries', '8')
-                    ON CONFLICT (key) DO UPDATE SET value = '8'
+                    -- wait after the last), so N attempts = N-1 waits. HolyArrs gives
+                    -- each call 10 minutes and halves its chunk on a timeout; a 40-line
+                    -- chunk is up to 2 batches. Floor 5 -> 4 waits, 150s per batch.
+                    INSERT INTO settings (key, value) VALUES ('max_retries', '5')
+                    ON CONFLICT (key) DO UPDATE SET value = '5'
                      WHERE CASE WHEN settings.value ~ '^[0-9]+\$'
-                                THEN settings.value::int < 8 ELSE true END;
+                                THEN settings.value::int < 5 ELSE true END;
                     INSERT INTO settings (key, value) VALUES ('strip_subtitle_formatting', 'true')
                     ON CONFLICT (key) DO UPDATE SET value = 'true';
                   END IF;

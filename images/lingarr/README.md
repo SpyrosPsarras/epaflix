@@ -32,10 +32,15 @@ made big files untranslatable through Bazarr:
    position and source line matches. The overlay keeps both. Upstream returns
    409 for an active duplicate, which Bazarr treats as failure after its
    1920s HTTP timeout.
-   The overlay instead waits for the running request
-   (`AwaitDuplicateRequestAsync`), then uses upstream's completed-request
-   check or starts fresh. A disconnecting waiter stops polling without
-   cancelling the running translation. A Pending/InProgress request with no
+   The overlay instead waits for a running request that carries exactly the
+   same lines (`AwaitDuplicateRequestAsync`), then uses upstream's
+   completed-request check or starts fresh. A running request with other lines
+   does not block: HolyArrs re-asks a smaller chunk of the same lines after its
+   10-minute call timeout, and waiting behind the abandoned chunk made the
+   re-ask time out again. Running requests are tracked in memory by a hash of
+   their lines; a Pending/InProgress row this process did not start (left over
+   from a restart) is waited for as before. A disconnecting waiter stops
+   polling without cancelling the running translation. A Pending/InProgress request with no
    line activity for 60 minutes is reaped as Interrupted so the next POST
    starts fresh. This completes the retry convergence endorsed in
    lingarr-translate/lingarr#542, maintainer option 3.
@@ -45,16 +50,20 @@ made big files untranslatable through Bazarr:
    failed the batch on attempt 1. groq's shared free-tier TPM window 429s
    with a "try again in ~8s" hint; 429/503 now surface as
    `HttpRequestException` and the existing 1/2/4/8/16s backoff retries them.
-6. Bazarr re-POSTs a failed file as a new request, and `TranslateContentAsync`
+6. Callers re-POST content as a new request (Bazarr after a failure, HolyArrs
+   with a smaller chunk after its own timeout), and `TranslateContentAsync`
    started every request from line 1. With the free pool out of daily quota
    most of the day, each retry re-spent its few successful batches on the same
    opening lines: 1 file completed between 2026-09-27 and 2026-10-05, ~200
-   failed per day, one episode retried 62 times in a day. A new batch request
-   now carries over the lines of the newest Failed/Interrupted/Cancelled
-   request for the same content whose position and source text still match
-   and whose target is neither empty nor the source copied through
-   (`CarryOverPriorLinesAsync`), stores them on the new request, and sends only
-   the rest to the provider.
+   failed per day, one episode retried 62 times in a day. Under HolyArrs, 58%
+   of the lines translated between 2026-12-10 and 2026-12-13 were lines Lingarr
+   had already stored. A new batch request now carries over, for each line, the
+   newest stored translation from any earlier request for the same content
+   (running, completed, failed, interrupted or cancelled) whose position and
+   source text still match and whose target is neither empty nor the source
+   copied through (`CarryOverPriorLinesAsync`), stores them on the new request,
+   and sends only the rest to the provider. With batch translation on, this also
+   runs before a one-line request, which takes the individual-line path.
 7. `TranslateSubtitlesBatch` sent every untranslated subtitle, so a sign or
    karaoke track paid for the same text thousands of times. It now sends each
    distinct source text once per request and gives every repeat the same
@@ -68,7 +77,7 @@ by the overlay. Upstream's individual-line content path and translated context
 remain intact. The upstream test asserting behaviour 3 is deleted; the controller
 tests for active duplicates are adapted to behaviour 4; upstream disconnect
 and API cancellation tests remain.
-The patched suite passes all 503 tests, including TranslationRequestServiceTests
+The patched suite passes all 508 tests, including TranslationRequestServiceTests
 for behaviours 4 and 6, the rate-limit retry tests for behaviour 5 and the
 `TranslateSubtitlesBatch_*` tests for behaviour 7.
 
