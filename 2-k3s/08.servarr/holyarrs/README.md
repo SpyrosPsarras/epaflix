@@ -14,7 +14,8 @@ HolyArrs matches a returning person by the Authentik user UUID (`sub_mode: user_
 
 ## Safety settings
 
-- Remove failed downloads is off and nothing is removed after seeding, because HolyArrs removes a failed torrent with no private-tracker check. Torrents stay in qBittorrent category `holyarrs` until someone removes them.
+- Remove failed downloads is off, because HolyArrs removes a failed torrent with no private-tracker check.
+- After seeding, downloader `qBittorrent` removes a torrent and its download files at ratio 5.0 or 90 days (`after_seeding`: `remove`, `ratio` 5.0, `minutes` 129600, `delete_files`), set on 2026-12-13. It acts only when a new download finishes, so torrents that finished before then stay until someone removes them. The delete removes only the download link: the imported library file is a hardlink and stays, as tested on 2026-12-13 (inode 3006 kept, links 2 to 1). Ratio 5 is above every hit-and-run ratio in `qbittorrent/tracker-rules.json`, but a private tracker missing from that file has a time-only rule (1440 hours) that ratio 5 can reach first.
 - The qBittorrent Downloader only sees its own category (`own_only`), with every per-type category set to `holyarrs` so it never adopts the old apps' categories.
 - `HOLYARRS_TRACKER_CHECK=off`: the seeder check would scrape trackers from the home address, outside qBittorrent's VPN.
 - Every Jellyfin notification ends in a full library refresh.
