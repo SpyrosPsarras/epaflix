@@ -8,6 +8,8 @@ Apply them after a merge with `bash 1-proxmox/pihole/push.sh`. It copies the fil
 
 Change those settings only here, never in the Pi-hole UI. Change blocklists, groups, allow and deny rules and clients only in the UI of the primary, `https://192.168.10.32/admin`. Upgrade Pi-hole by hand on all four the same day, replicas first.
 
+Every fixed IP in an `address=` line also needs a reverse record in `dnsmasq.d/16-ptr.conf`, because `address=` answers forward lookups only. Without the PTR, systemd-resolved clients wait about 7.5 s on mDNS for each reverse lookup. Use one of the IP's own names, the `.epaflix.lan` one when there are several. `python3 1-proxmox/pihole/ptr.test.py` fails when an IP has no PTR.
+
 `pihole reloaddns` only flushes the cache: dnsmasq reads `address=` lines at startup, not on reload. `pihole restartdns` on v6.4.2 fails silently (`utils.sh: FTL_PID_FILE: readonly variable`). Check that it took with `ps -o lstart= -C pihole-FTL` and `dig +short @127.0.0.1 <name>`.
 
 ## Shared address

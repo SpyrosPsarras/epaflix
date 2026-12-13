@@ -495,6 +495,7 @@ jobs:
           python3 2-k3s/13.t3code/env/files/idle-rollout.test.py
           python3 2-k3s/13.t3code/env/files/pi-setup.test.py
           bash 1-proxmox/pihole/push.test.sh
+          python3 1-proxmox/pihole/ptr.test.py
           bash 1-proxmox/pihole/keepalived/check-dns.test.sh
           bash 1-proxmox/pihole/aaaa-tripwire.test.sh
           bash 1-proxmox/auto-update/pve-auto-update.test.sh
