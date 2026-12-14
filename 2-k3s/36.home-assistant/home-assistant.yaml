@@ -224,12 +224,12 @@ data:
             cards:
               - type: custom:samsung-laundry-card
                 appliances:
-                  - entity: sensor.samsung_washer_da_wm_tp2_20_common_machine_state
-                    name: Washer
-                    panel_label: WASHER
                   - entity: sensor.samsung_dryer_da_wm_tp2_20_common_machine_state
                     name: Dryer
                     panel_label: DRYER
+                  - entity: sensor.samsung_washer_da_wm_tp2_20_common_machine_state
+                    name: Washer
+                    panel_label: WASHER
                 grid_options:
                   columns: full
       - title: Energy
