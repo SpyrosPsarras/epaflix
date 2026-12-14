@@ -10,6 +10,7 @@ import ssl
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -19,6 +20,7 @@ import homelable as hl
 import topology
 
 HERE = pathlib.Path(__file__).resolve().parent
+nap = time.sleep
 SCANNER = next(p for p in (HERE / "homelab_scan.py", HERE.parent.parent / "1-proxmox/homelab-scan/homelab-scan.py") if p.exists())
 _spec = importlib.util.spec_from_file_location("homelab_scan", SCANNER)
 scanner = importlib.util.module_from_spec(_spec)
@@ -299,11 +301,20 @@ def read_switches(io, targets, log):
 def run(io, hosts, today, log, targets=None):
     targets = targets or {}
     exit_code = 0
-    try:
-        design, canvas, stored = read_stored(io)
-    except Exception as exc:
-        log(f"homelable: read failed: {type(exc).__name__}: {exc}")
-        return 1
+    # A new pod's first connection can be refused while the network policy catches up
+    # (2026-12-14), so retry connection errors up to five attempts with 30 s total backoff.
+    # HTTP errors mean Homelable answered. A connect timeout also retries, at 300 s per attempt.
+    for wait in (2, 4, 8, 16, None):
+        try:
+            design, canvas, stored = read_stored(io)
+            break
+        except Exception as exc:
+            retry = isinstance(exc, urllib.error.URLError) and not isinstance(exc, urllib.error.HTTPError)
+            if not retry or wait is None:
+                log(f"homelable: read failed: {type(exc).__name__}: {exc}")
+                return 1
+            log(f"homelable: read failed, retrying in {wait} s: {exc}")
+            nap(wait)
     work = tempfile.mkdtemp()
     repo = os.path.join(work, "repo")
     os.makedirs(repo)
