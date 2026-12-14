@@ -10,6 +10,12 @@ Token clients skip Authentik. Route `forgejo-token-https` sends Git smart-HTTP r
 
 T3 Code reaches Forgejo through `tea`. The homelab and work pods sign in as `skills-homelab-bot` and `skills-work-bot` with a second token each, and the laptop signs in as `spypsarras`. The pod tokens come from `13.t3code/env/tools/forgejo-grant.py`, see the [Forgejo grant](../13.t3code/env/isolated-runtime.md#forgejo-grant).
 
+## Registry and runner access
+
+On the internal entrypoint, Forgejo handles OCI requests under `/v2/` and runner RPCs sent by POST under `/api/actions/`. A browser login redirect breaks both protocols. The web UI still uses forward auth. Keep `REQUIRE_SIGNIN_VIEW` enabled so anonymous registry requests get a Bearer challenge instead of package data.
+
+After a reviewed sync, check `/v2/` without credentials. Expect HTTP 401 with `WWW-Authenticate: Bearer`, not a login redirect. Test an authenticated pull from a disposable client before changing image pins. Register runners separately and keep publishing disabled until a read-only job passes in isolation. Revert the additional route if browser authentication changes or anonymous package reads succeed.
+
 ## Agent instructions
 
 `AGENTS.md` at the root of `spypsarras/skills` and `spypsarras/skills-work` holds the T3 runtimes' agent rules and the owner's preferences. The pods load a push within about a minute, see [Instructions from Forgejo](../13.t3code/env/isolated-runtime.md#instructions-from-forgejo). Each bot pushes `AGENTS.md` changes to its own repo directly. That is the owner's choice. The agent can change its own rules, and Forgejo's commit history shows who changed what. To require owner review of `AGENTS.md` while bots keep pushing skills, give `main` this branch protection rule:
