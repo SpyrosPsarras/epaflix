@@ -58,7 +58,8 @@ def main():
     probe(secret, 'immutable context')
     probe(dict(secret, immutable=False), 'mutable context', 'private-build-input')
     probe(dict(secret, data={'other': 'YQ=='}), 'wrong key', 'private-build-input')
-    for size in (870400, 870401):
+    # The limit and the next two lengths encode to the same number of characters.
+    for size in (870399, 870400, 870401, 870402, 870403):
         data = {'context.tar.gz': base64.b64encode(bytes(size)).decode()}
         probe(dict(secret, data=data), f'context {size}', 'private-build-input' if size > 870400 else None)
     control = deepcopy(secret)
