@@ -14,7 +14,7 @@ assert calls, "no install_component calls"
 for kind, call in calls:
     args = shlex.split(call)
     if kind == "install_card":
-        args = [args[0], args[1], None, args[2], args[3]]
+        args = [args[0], args[1], None, args[2], args[3], ""]
     repo, asset, version_var, sha_var = args[1], args[2], args[3].lstrip("$"), args[4].lstrip("$")
     prefix = args[5] if len(args) > 5 else "v"
     [version] = re.findall(rf"- name: {version_var}\n(?:\s*#.*\n)?\s*value: \"([^\"]+)\"", text)
