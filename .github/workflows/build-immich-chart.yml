@@ -1,0 +1,82 @@
+name: build-immich-chart
+
+# Helm 4.3.3 refuses the external $ref in the upstream immich chart's values.schema.json
+# (immich-app/immich-charts#428, GHSA-93vf-7wpc-3qjq). This publishes the same chart, with
+# that schema bundled from its own package, to oci://ghcr.io/spyrospsarras/charts. The
+# version is the one in 2-k3s/39.immich/kustomization.yaml. A published version is never
+# overwritten. See 2-k3s/39.immich/README.md.
+on:
+  push:
+    branches: [main]
+    paths: ['2-k3s/39.immich/chart/**', '2-k3s/39.immich/kustomization.yaml', '.github/workflows/build-immich-chart.yml']
+  pull_request:
+    paths: ['2-k3s/39.immich/chart/**', '2-k3s/39.immich/kustomization.yaml', '.github/workflows/build-immich-chart.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  HELM_VERSION: 4.3.3  # renovate: datasource=github-releases depName=helm/helm
+
+jobs:
+  build:
+    if: >-
+      github.event_name != 'pull_request' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+       github.event.pull_request.user.login != 'homelab-windmill-bot[bot]' &&
+       !startsWith(github.head_ref, 'bots/'))
+    runs-on: ubuntu-latest
+    # One publisher at a time, so two runs cannot both find a version missing and push it.
+    concurrency:
+      group: ${{ github.event_name == 'pull_request' && format('build-immich-chart-{0}', github.ref) || 'build-immich-chart-publish' }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install helm
+        run: bash .github/scripts/install-ci-tools.sh helm
+
+      - name: Test the bundling script
+        run: python3 2-k3s/39.immich/chart/bundle_schema.test.py
+
+      - name: Build the bundled chart
+        id: build
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^    version: "\([^"]*\)"$/\1/p' 2-k3s/39.immich/kustomization.yaml)
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::expected one immich chart version, got '$version'"; exit 1; }
+          echo "version=$version" >>"$GITHUB_OUTPUT"
+          mkdir build
+          helm pull oci://ghcr.io/immich-app/immich-charts/immich --version "$version" --untar -d build
+          python3 2-k3s/39.immich/chart/bundle_schema.py build/immich
+          # This Helm validates the bundled schema against our values, without network access to the schema.
+          helm template immich build/immich --namespace immich -f 2-k3s/39.immich/values.yaml >/dev/null
+          helm package build/immich -d build
+
+      - name: Publish once per version
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          chart=oci://ghcr.io/spyrospsarras/charts/immich
+          printf '%s' "$GH_TOKEN" | helm registry login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          # Push only when the registry says the version does not exist; any other lookup error fails.
+          if out=$(helm show chart "$chart" --version "$VERSION" 2>&1); then
+            echo "immich $VERSION is already published; not overwriting it."
+          elif grep -qE ': not found$|name unknown|status code 404' <<<"$out"; then
+            helm push "build/immich-$VERSION.tgz" oci://ghcr.io/spyrospsarras/charts
+          else
+            echo "::error::Could not check whether immich $VERSION is published: $out"
+            exit 1
+          fi
+          helm registry logout ghcr.io
+          # Argo CD and CI pull anonymously, so the package must be public.
+          if helm pull "$chart" --version "$VERSION" -d "$RUNNER_TEMP"; then
+            echo "Anonymous pull works."
+          else
+            echo "::warning::Anonymous pull of $chart $VERSION failed: make the ghcr package charts/immich public."
+          fi
