@@ -680,7 +680,7 @@ def test_short_validation_and_tracking_hold_for_the_swing_period():
     assert trade["holding_days"] == 38 and trade["beta"] is None
     tracked = ss.track_signals(bars, series, ["rally_rejection"], 60, CFG, {bars.dates[t]: "bearish"})
     first = [x for x in tracked if x["signal_date"] == bars.dates[t].isoformat()][0]
-    assert first["action"] == "bear_put_spread" and first["status"] == "time_exit" and first["direction"] == "short" and first["fill"] == 153.39
+    assert first["action"] == "watch" and first["status"] == "time_exit" and first["direction"] == "short" and first["fill"] == 153.39
     assert first["holding_days"] == 38 and first["bars_held"] == 38
 
 
@@ -1781,7 +1781,8 @@ def test_market_phase_switches_and_advice():
     # in a bounce inside a decline only pullbacks become (tight) longs, whatever the regime
     assert ss.action_for("long", "bearish", "down", "pullback", "bear", True) == "long"
     assert ss.action_for("long", "bearish", None, "breakout", "bear", True) == "no_trade"
-    assert ss.action_for("short", "bearish", None, "rally_rejection", "bear", True) == "bear_put_spread"
+    assert ss.action_for("short", "bearish", None, "dead_cat", "bear", True) == "bear_put_spread"
+    assert ss.action_for("short", "bearish", None, "rally_rejection", "bear", True) == "watch"  # it lost as a spread
     assert ss.phase_advice(at(263), CFG).startswith(f"Phase pullback since {bars.dates[262].isoformat()} (after uptrend)")
     assert ss.phase_advice(None) .startswith("Market phase unknown")
     # a bearish regime is a decline whatever the drawdown; no run and no extension means no correction
@@ -1798,17 +1799,30 @@ def test_bear_put_debit_spread_plan_and_recommendation():
     assert plan["expiry_after"] == "2026-03-02" and plan["exit_by"] == "2026-02-23" and plan["take_profit"] == 0.5
     index = ss.put_spread_plan(100.0, date(2026, 2, 16), "bear", False, CFG, CFG["index_put_spread_days"])
     assert index["sessions"] == 10 and index["exit_by"] == "2026-03-02" and index["expiry_after"] == "2026-03-09"
-    q = {"ticker": "RALY", "strategy": "rally_rejection", "direction": "short", "action": "bear_put_spread", "regime": "neutral",
+    q = {"ticker": "RALY", "strategy": "breakdown", "direction": "short", "action": "bear_put_spread", "regime": "neutral",
          "levels": {"entry": 99.0, "stop": 104.0, "target": 90.0, "reward_risk": 1.8}, "scoring": [], "indicators": {},
          "holding_days": 38, "time_exit": "2026-02-23", "put_spread": plan}
     text = ss.recommendation(q)
-    assert text.startswith("RALY: PROPOSED BEAR PUT DEBIT SPREAD (bear put debit spread trigger: -0.08 / -0.08")
+    assert text.startswith("RALY: PROPOSED BEAR PUT DEBIT SPREAD (bear put debit spread trigger: +0.01 / -0.10")
     assert "buy the 100.0 put and sell the 95.0 put, expiry after 2026-03-02" in text and "short-dated debit spread" in text
     assert "worth 50% of the strike width, else close by 2026-02-23; the most you can lose is the debit" in text
     assert "deep in the decline, the worst case" in text and "stop 104.0" not in text
 
 
-def test_main_proposes_bear_put_debit_spreads_in_a_correction(offline):
+def test_main_keeps_rally_rejection_watch_only_in_a_correction(offline):
+    offline["QQQ"] = uptrend(289, 200, 0.5) + [(343 - 1.8 * k, 344 - 1.8 * k, 341 - 1.8 * k, 342 - 1.8 * k, 1_000_000) for k in range(12)]
+    result = ss.main(tickers="RALY,PULL", strategy="all")
+    market = result["market"]
+    assert market["short_setups"] == "bear_put_spread" and market["actions"]["rally_rejection"] == "watch"
+    assert "rally_rejection" not in market["favoured"] and "dead_cat" in market["favoured"]
+    (q,) = result["results"]["rally_rejection"]["qualified"]
+    assert q["action"] == "watch" and q["put_spread"] is None
+    row = [c for c in result["candidates"] if c["ticker"] == "RALY"][0]
+    assert "RALY: WATCH ONLY, no put spread on this setup (it lost in the backtest)" in row["recommendation"]
+
+
+def test_main_proposes_bear_put_debit_spreads_in_a_correction(offline, monkeypatch):
+    monkeypatch.setattr(ss, "NO_SPREAD_STRATEGIES", frozenset())  # the spread path, on the rally rejection fixture
     offline["QQQ"] = uptrend(289, 200, 0.5) + [(343 - 1.8 * k, 344 - 1.8 * k, 341 - 1.8 * k, 342 - 1.8 * k, 1_000_000) for k in range(12)]
     result = ss.main(tickers="RALY,PULL", strategy="all", settings={"compact_report": 0}, email="trader@example.com")
     market = result["market"]
@@ -1882,7 +1896,7 @@ def test_market_phase_dead_cat_alert_and_overextended_bull():
     assert "Overextended bull market (benchmark +33% vs its SMA200, minimum 15%)" in ss.phase_advice(info, CFG)
     assert not ss.market_phase(hot, {}, {**CFG, "overextended_bull": 0.5})[hot.dates[-1]]["overextended"]
     # in an overextended bull market SHORT setups become debit spreads; LONG setups keep the regime's action
-    assert ss.action_for("short", "bullish", "up", "rally_rejection", ss.spread_context(info)) == "bear_put_spread"
+    assert ss.action_for("short", "bullish", "up", "dead_cat", ss.spread_context(info)) == "bear_put_spread"
     assert ss.action_for("long", "bullish", "up", "breakout", ss.spread_context(info)) == "long"
     assert ss.spread_context(None) is None and ss.spread_context({"decline": "bear", "overextended": False}) == "bear"
 
@@ -1951,7 +1965,7 @@ def test_long_setups_are_watch_only_in_a_pullback_right_after_an_overextended_ma
         assert ss.action_for("long", "bullish", "up", strategy, None, False, True) == "watch"
         assert ss.action_for("long", "bullish", "up", strategy, None, False, False) == "long"
     # still 15%+ above the SMA200: SHORT setups stay put debit spreads
-    assert ss.action_for("short", "bullish", "up", "rally_rejection", ss.spread_context(last), False, True) == "bear_put_spread"
+    assert ss.action_for("short", "bullish", "up", "dead_cat", ss.spread_context(last), False, True) == "bear_put_spread"
     q = {"action": "watch", "regime": "bullish", "direction": "long", "strategy": "breakout", "after_overextended": True}
     assert ss._verdict(q) == "WATCH ONLY, pullback right after an overextended market"
 
@@ -1962,7 +1976,7 @@ def test_main_keeps_longs_watch_only_right_after_an_overextended_market(offline)
     market = result["market"]
     assert market["phase"]["after_overextended"] and market["phase"]["advice"].startswith("Phase pullback")
     assert market["actions"]["pullback"] == "watch" and market["actions"]["breakout"] == "watch"
-    assert not {"pullback", "breakout", "squeeze"} & set(market["favoured"]) and "rally_rejection" in market["favoured"]
+    assert not {"pullback", "breakout", "squeeze"} & set(market["favoured"]) and "dead_cat" in market["favoured"]
     rows = [c for c in result["candidates"] if c["direction"] == "long"]
     assert rows and all(c["action"] == "watch" for c in rows)
     assert all("WATCH ONLY, pullback right after an overextended market" in c["recommendation"] for c in rows)

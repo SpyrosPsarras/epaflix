@@ -101,6 +101,11 @@ ACTIONS = {"bullish": "long", "neutral": "watch", "bearish": "no_trade", "unknow
 # or correction) or an overextended bull market (see market_phase, spread_context) they time a bear put debit spread
 # instead, so the loss is capped at the debit (the chosen strategy for now; it lost too, see STRATEGY_PRIORITY).
 SHORT_ACTIONS = {"bullish": "countertrend_watch", "neutral": "watch", "bearish": "bear_put_spread", "unknown": "watch"}
+# SHORT setups that never become a bear put spread card on a stock, only watch: rally rejection lost with every stop and
+# target (600 stocks, 2016-2026: the short -1.2% per trade with the rule's levels, -0.6% with a 1 ATR stop and 2R) and
+# its short-dated spread lost 0.15 of the debit per trade on the days it was a card, in both periods and universe halves.
+# The ETF spreads (etf_watch) keep their own rule.
+NO_SPREAD_STRATEGIES = frozenset({"rally_rejection"})
 # Squeezes also happen in bear-market rallies, so a bearish regime makes them countertrend, not forbidden.
 SQUEEZE_ACTIONS = {"bullish": "long", "neutral": "watch", "bearish": "countertrend_watch", "unknown": "watch"}
 ACTIONS_BY_DIRECTION = {"long": ACTIONS, "short": SHORT_ACTIONS}
@@ -2057,12 +2062,13 @@ def after_overextended(phase):
 def action_for(direction, regime_label, sector_trend=None, strategy=None, decline=None, bounce=False, cooling=False):
     """What to do with a qualified setup. The market regime decides; a sector ETF trending against the trade turns
     long/short into watch. A SHORT setup in a decline (bear regime or correction) or an overextended bull market
-    (`decline` from spread_context) becomes a bear put debit spread whatever the sector does. A pullback in a bounce
+    (`decline` from spread_context) becomes a bear put debit spread whatever the sector does, except the
+    NO_SPREAD_STRATEGIES, which are watch only there. A pullback in a bounce
     inside a decline (`bounce`, see bounce_long) is a tight long whatever the regime and sector. A LONG setup in a
     pullback right after an overextended market (`cooling`, see after_overextended) is watch only. Nothing here changes
     qualification."""
     if direction == "short" and (decline or regime_label == "bearish"):
-        return "bear_put_spread"
+        return "watch" if strategy in NO_SPREAD_STRATEGIES else "bear_put_spread"
     if bounce and direction == "long" and strategy == "pullback":
         return "long"
     if cooling and direction == "long":
@@ -2292,7 +2298,8 @@ def market_summary(name, bars, breadth_by_date, regime, sector_bars, cfg, contex
             "sector_leaders": [k for k, _ in ranked[:3]], "sector_laggards": [k for k, _ in ranked[::-1][:3]],
             "rules": "bullish: benchmark above a rising SMA200 and breadth >= {:g}; bearish: below the SMA200 and the SMA200 falling or "
                      "breadth <= {:g}; otherwise neutral. LONG setups: bullish -> long, neutral -> watch, bearish -> no_trade. "
-                     "SHORT setups: in a decline (bearish regime or correction) or an overextended bull market (see phase) -> bear_put_spread, otherwise neutral -> watch, "
+                     "SHORT setups: in a decline (bearish regime or correction) or an overextended bull market (see phase) -> bear_put_spread "
+                     "(rally rejection: watch, it lost as a spread), otherwise neutral -> watch, "
                      "bullish -> countertrend_watch. Pullback in a bounce inside a decline -> long for bounce_long_days. LONG setups in a "
                      "pullback right after an overextended market -> watch. Squeeze: bullish -> long, neutral -> watch, "
                      "bearish -> countertrend_watch. Bonds (TLT, HYG) are context only, not part of the rules. A sector ETF trending against "
@@ -3013,7 +3020,8 @@ STRATEGY_PRIORITY = {
     # SHORT setups as bear put debit spread triggers in a decline (bear backtest: ATM / -10% spread, take profit at 80% of
     # the width, else the time exit; return on the debit, before / after 2022-07). All three lost on average.
     # short-dated spread (ATM / -5%, 5 sessions, take profit at 50% of the width), stocks, before / after 2022-07
-    "rally_rejection": (1, "bear put debit spread trigger: -0.08 / -0.08 of the debit per trade in the bear backtest, half won"),
+    "rally_rejection": (1, "watch only, no put spread: the spread lost 0.15 of the debit per trade before and after "
+                           "2022-07 (43% won), and the short lost with every stop and target"),
     "breakdown": (2, "bear put debit spread trigger: +0.01 / -0.10 of the debit per trade in the bear backtest, 53% won"),
     "dead_cat": (3, "bear put debit spread trigger: -0.13 / -0.18 of the debit per trade in the bear backtest, 43% won"),
     "run_break": (4, "bear put debit spread trigger: -0.23 / -0.13 of the debit per trade in the bear backtest, 44% won"),
@@ -3040,6 +3048,8 @@ def _verdict(q):
         return f"PROPOSED {action.upper()}"
     if action == "no_trade":
         return f"NO TRADE, market {regime}"
+    if action == "watch" and q.get("strategy") in NO_SPREAD_STRATEGIES:
+        return "WATCH ONLY, no put spread on this setup (it lost in the backtest)"
     if action == "watch" and q.get("after_overextended"):
         return "WATCH ONLY, pullback right after an overextended market"
     if action == "countertrend_watch":
