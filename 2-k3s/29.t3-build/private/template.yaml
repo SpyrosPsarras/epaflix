@@ -1,0 +1,75 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: sandbox
+automountServiceAccountToken: false
+---
+# A typed admission parameter. Jobs are submitted individually, never on a schedule.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: image-build
+spec:
+  suspend: true
+  schedule: '0 0 1 1 *'
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      parallelism: 1
+      completions: 1
+      backoffLimit: 0
+      activeDeadlineSeconds: 1800
+      ttlSecondsAfterFinished: 300
+      template:
+        spec:
+          serviceAccountName: sandbox
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          restartPolicy: Never
+          nodeSelector: {kubernetes.io/arch: amd64}
+          securityContext:
+            fsGroup: 1000
+            seccompProfile: {type: RuntimeDefault}
+          initContainers:
+            - name: build
+              image: gcr.io/kaniko-project/executor:v1.24.0@sha256:4e7a52dd1f14872430652bb3b027405b8dfd17c4538751c620ac005741ef9698
+              args:
+                - --context=tar:///context/context.tar.gz
+                - --dockerfile=Dockerfile
+                - --no-push
+                - --oci-layout-path=/out
+                - --verbosity=error
+              securityContext:
+                allowPrivilegeEscalation: false
+              resources:
+                requests: {cpu: 500m, memory: 1Gi, ephemeral-storage: 2Gi}
+                limits: {cpu: '2', memory: 4Gi, ephemeral-storage: 20Gi}
+              volumeMounts:
+                - {name: context, mountPath: /context, readOnly: true}
+                - {name: image, mountPath: /out}
+          containers:
+            - name: export
+              image: python:3.13-alpine@sha256:b47659d21a60135f52f162f9a9234784dcef99bdbaf6cd57c8486bfd0eddb29d
+              command: [python3, -I, -B, /tools/export.py]
+              securityContext:
+                runAsUser: 1000
+                runAsGroup: 1000
+                runAsNonRoot: true
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: [ALL]}
+              resources:
+                requests: {cpu: 100m, memory: 128Mi, ephemeral-storage: 32Mi}
+                limits: {cpu: '1', memory: 512Mi, ephemeral-storage: 128Mi}
+              volumeMounts:
+                - {name: image, mountPath: /out, readOnly: true}
+                - {name: tools, mountPath: /tools, readOnly: true}
+          volumes:
+            - name: context
+              secret:
+                secretName: image-context
+                items: [{key: context.tar.gz, path: context.tar.gz}]
+            - name: image
+              emptyDir: {sizeLimit: 1Gi}
+            - name: tools
+              configMap: {name: export-image}

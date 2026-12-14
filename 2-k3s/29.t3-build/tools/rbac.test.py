@@ -94,18 +94,57 @@ class BuilderRbacTest(unittest.TestCase):
                                          ('ServiceAccount', ACCOUNT)])
                 (account,) = (doc for doc in docs if doc['kind'] == 'ServiceAccount')
                 self.assertIs(account['automountServiceAccountToken'], False)
-        self.assertEqual(len(self.docs), 9)
+        original = list(yaml.safe_load_all(subprocess.check_output(['kustomize', 'build', ROOT / 'homelab'])))
+        self.assertEqual([d for d in self.docs if d['metadata'].get('namespace', d['metadata']['name'])
+                          in BUILDERS], original)
+
+    def test_private_build_has_no_grant_or_active_workload(self):
+        private = [d for d in self.docs if d['metadata'].get('namespace') == 'private-build']
+        self.assertEqual(sorted(d['kind'] for d in private), ['ConfigMap', 'CronJob', 'LimitRange',
+                         'NetworkPolicy', 'NetworkPolicy', 'ResourceQuota', 'ServiceAccount'])
+        self.assertFalse(any(d['kind'] in ('RoleBinding', 'ClusterRoleBinding', 'Job', 'Pod', 'Service')
+                             for d in self.docs if d['metadata'].get('namespace') not in BUILDERS))
+        cron, = [d for d in private if d['kind'] == 'CronJob']
+        self.assertTrue(cron['spec']['suspend'])
+        pod = cron['spec']['jobTemplate']['spec']['template']['spec']
+        self.assertEqual(pod['serviceAccountName'], 'sandbox')
+        self.assertFalse(pod['automountServiceAccountToken'])
+        build, = pod['initContainers']
+        export, = pod['containers']
+        self.assertIn('--no-push', build['args'])
+        self.assertIn('--oci-layout-path=/out', build['args'])
+        self.assertTrue(export['securityContext']['runAsNonRoot'])
+        self.assertTrue(all(m['readOnly'] for m in export['volumeMounts']))
+        for c in (build, export):
+            self.assertRegex(c['image'], r'@sha256:[0-9a-f]{64}$')
+        for ns in ['private-build', 'private-build-control']:
+            self.assertFalse(allowed(self.docs, BUILDERS[0], 'create', 'batch', 'jobs', ns))
+
+    def test_admission_is_scoped_and_fails_closed(self):
+        policies = {d['metadata']['name']: d['spec'] for d in self.docs if d['kind'] == 'ValidatingAdmissionPolicy'}
+        bindings = {d['metadata']['name']: d['spec'] for d in self.docs if d['kind'] == 'ValidatingAdmissionPolicyBinding'}
+        self.assertEqual(set(policies), {'private-build-job', 'private-build-input'})
+        self.assertEqual(set(bindings), set(policies))
+        selector = {'matchLabels': {'kubernetes.io/metadata.name': 'private-build'}}
+        for name, policy in policies.items():
+            self.assertEqual(policy['failurePolicy'], 'Fail')
+            self.assertEqual(policy['matchConstraints']['namespaceSelector'], selector)
+            self.assertEqual(bindings[name]['matchResources']['namespaceSelector'], selector)
+            self.assertEqual(bindings[name]['validationActions'], ['Deny'])
+            self.assertEqual(bindings[name]['policyName'], name)
+        self.assertEqual(bindings['private-build-job']['paramRef']['parameterNotFoundAction'], 'Deny')
 
     def test_namespaces_enforce_baseline_pod_security(self):
         namespaces = {doc['metadata']['name']: doc['metadata'].get('labels', {})
                       for doc in self.docs if doc['kind'] == 'Namespace'}
-        self.assertEqual(set(namespaces), set(BUILDERS))
+        self.assertEqual(set(namespaces), {*BUILDERS, 'private-build', 'private-build-control'})
         for name, labels in namespaces.items():
             with self.subTest(namespace=name):
-                self.assertLessEqual(PSA.items(), labels.items())
+                level = 'restricted' if name == 'private-build-control' else 'baseline'
+                self.assertTrue(all(labels[k] == level for k in PSA))
 
     def test_kaniko_template_is_pinned_and_baseline_compatible(self):
-        for doc in (doc for doc in self.docs if doc['kind'] == 'ConfigMap'):
+        for doc in (doc for doc in self.docs if doc['kind'] == 'ConfigMap' and doc['metadata']['namespace'] in BUILDERS):
             job = yaml.safe_load(doc['data']['kaniko-job.yaml'])
             spec = job['spec']['template']['spec']
             self.assertRegex(spec['containers'][0]['image'],
@@ -120,7 +159,7 @@ class BuilderRbacTest(unittest.TestCase):
     def test_network_policy_denies_lan_and_allows_public_egress(self):
         work = next(doc for doc in yaml.safe_load_all((ROOT.parent / '13.t3code-work/network-policy.yaml').read_text())
                     if doc['metadata']['name'] == 't3code-runtime')
-        for namespace in BUILDERS:
+        for namespace in (*BUILDERS, 'private-build'):
             with self.subTest(namespace=namespace):
                 policies = {doc['metadata']['name']: doc['spec'] for doc in self.docs
                             if doc['kind'] == 'NetworkPolicy' and doc['metadata']['namespace'] == namespace}

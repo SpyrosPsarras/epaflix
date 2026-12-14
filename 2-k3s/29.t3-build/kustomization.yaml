@@ -4,3 +4,6 @@ kind: Kustomization
 # Builds and one-shot containers for the homelab T3 pod. See README.md.
 resources:
   - homelab
+  - private
+  - private-control.yaml
+  - private-admission.yaml
