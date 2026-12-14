@@ -12,9 +12,12 @@ resources:
 generators:
   - ksops-generator.yaml
 
+# Our copy of the upstream chart with its values schema bundled for Helm 4.3.3+, published by
+# .github/workflows/build-immich-chart.yml (README.md, Chart). The renovate line tracks upstream tags.
 helmCharts:
   - name: immich
-    repo: oci://ghcr.io/immich-app/immich-charts
+    repo: oci://ghcr.io/spyrospsarras/charts
+    # renovate: datasource=docker depName=ghcr.io/immich-app/immich-charts/immich
     version: "0.13.4"
     releaseName: immich
     namespace: immich

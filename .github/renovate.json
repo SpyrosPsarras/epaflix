@@ -336,6 +336,18 @@
       "matchDepNames": ["@jangmanj/pi-mcp-ext"],
       "matchDepTypes": ["pi-mcp-ext-npm"],
       "enabled": false
+    },
+    {
+      "description": "Temporary (immich-app/immich-charts#428): 2-k3s/39.immich uses our copy of the immich chart from oci://ghcr.io/spyrospsarras/charts, with the bjw-s common schema bundled because the upstream schema's external $ref fails on Helm 4.3.3+. This tracks upstream chart tags and never auto-merges: a new chart is an Immich upgrade. Follow 2-k3s/39.immich/README.md (Chart): if the new release has no external $ref, switch back to the upstream chart; otherwise merging publishes our bundled copy of it first.",
+      "matchPackageNames": ["ghcr.io/immich-app/immich-charts/immich"],
+      "automerge": false,
+      "prBodyNotes": ["Upstream released a new immich chart. 2-k3s/39.immich uses our bundled copy; follow 2-k3s/39.immich/README.md (Chart) before merging."]
+    },
+    {
+      "description": "Temporary (immich-app/immich-charts#428): the kustomize manager must not update our bundled immich chart copy on its own. A version we publish exists only after the reminder above starts an upgrade, and that reminder is the reviewed update path.",
+      "matchManagers": ["kustomize"],
+      "matchPackageNames": ["ghcr.io/spyrospsarras/charts/immich"],
+      "enabled": false
     }
   ],
   "customManagers": [
@@ -488,6 +500,13 @@
       "datasourceTemplate": "custom.pi-mcp-ext-skill-prs",
       "versioningTemplate": "npm",
       "autoReplaceStringTemplate": "\"{{{depName}}}\": \"{{{newValue}}}\""
+    },
+    {
+      "description": "Upstream tags of the immich chart that 2-k3s/39.immich uses as our bundled copy. See the packageRule for ghcr.io/immich-app/immich-charts/immich.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^2-k3s/39\\.immich/kustomization\\.yaml$/"],
+      "matchStrings": ["#\\s*renovate:\\s*datasource=(?<datasource>\\S+)\\s+depName=(?<depName>\\S+)\\s*\\n\\s*version:\\s*\"(?<currentValue>[^\"]+)\""],
+      "versioningTemplate": "semver"
     }
   ],
   "customDatasources": {
