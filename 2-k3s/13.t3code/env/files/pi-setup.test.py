@@ -10,7 +10,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 from urllib.error import HTTPError
 
 
@@ -46,8 +46,15 @@ class SetupTests(unittest.TestCase):
         fetch = patch('urllib.request.urlopen')
         self.urlopen = fetch.start()
         self.addCleanup(fetch.stop)
-        self.model_response = self.urlopen.return_value.__enter__.return_value
-        self.model_response.read.return_value = b'{"data": []}'
+        self.model_response = MagicMock(**{'read.return_value': b'{"data": []}'})
+        self.limits_response = MagicMock(**{'read.return_value': b'{"models": []}'})
+        self.urlopen.side_effect = self.respond
+
+    def respond(self, request, timeout):
+        response = MagicMock()
+        response.__enter__.return_value = (self.limits_response if request.full_url.endswith('/v1beta/models')
+                                           else self.model_response)
+        return response
 
     def write(self, base_url='http://proxy.test', instance='homelab'):
         with patch.dict(os.environ, {'ANTHROPIC_BASE_URL': base_url, 'MCP_HUB_INSTANCE': instance,
@@ -91,17 +98,48 @@ class SetupTests(unittest.TestCase):
             'team/claude-fable-5-2': {'name': 'Team Fable 5.2'},
             'acme/claude-haiku-5-5': {'name': 'Acme Haiku 5.5', 'contextWindow': 100000}})
 
+    def test_proxy_limits_become_overrides_under_local_choices(self):
+        self.model_response.read.return_value = b'{"data": [{"id": "acme/claude-haiku-5-5"}]}'
+        self.limits_response.read.return_value = json.dumps({'models': [
+            {'name': 'models/gpt-6.3-astra', 'inputTokenLimit': 272000, 'outputTokenLimit': 128000,
+             'supportedInputModalities': ['text', 'image', 'audio']},
+            {'name': 'models/acme/claude-haiku-5-5', 'inputTokenLimit': 1000000, 'outputTokenLimit': 128000,
+             'supportedInputModalities': ['text', 'image']},
+            {'name': 'models/claude-haiku-5-5', 'inputTokenLimit': 1000000},
+            {'name': 'models/text-only', 'supportedInputModalities': ['text']},
+            {'name': 'models/gpt-image-2'},
+            {'name': 'models/bad', 'inputTokenLimit': '272000', 'outputTokenLimit': True},
+            {'name': 'no-prefix', 'inputTokenLimit': 1}, 'junk']}).encode()
+        path = self.agent / 'models.json'
+        self.write()
+        expected = {
+            'gpt-6.3-astra': {'contextWindow': 272000, 'maxTokens': 128000, 'input': ['text', 'image']},
+            'acme/claude-haiku-5-5': {'name': 'Acme Haiku 5.5', 'contextWindow': 100000, 'maxTokens': 128000,
+                                      'input': ['text', 'image']},
+            'claude-haiku-5-5': {'contextWindow': 100000},
+            'text-only': {'input': ['text']},
+            'local-qwen4-35b-a3b': {'contextWindow': 94208}}
+        self.assertEqual(json.loads(path.read_text())['providers']['cliproxy']['modelOverrides'], expected)
+        self.limits_response.read.return_value = b'{broken'
+        with contextlib.redirect_stderr(io.StringIO()) as errors:
+            self.write()
+        self.assertEqual(errors.getvalue(), 'pi-setup: proxy model limits unavailable; previous limits kept\n')
+        overrides = json.loads(path.read_text())['providers']['cliproxy']['modelOverrides']
+        self.assertEqual(overrides['gpt-6.3-astra'], expected['gpt-6.3-astra'])
+        self.assertEqual(overrides['acme/claude-haiku-5-5'], {'name': 'Acme Haiku 5.5', 'contextWindow': 100000})
+
     def test_model_request_uses_proxy_endpoint_and_anthropic_token_once(self):
         token = 'fixture-key'
         with patch.dict(os.environ, {'ANTHROPIC_AUTH_TOKEN': token,
                                      'ANTHROPIC_BASE_URL': 'http://proxy.test///'}):
             self.setup.write(self.home, self.safety, self.ssh)
-        self.urlopen.assert_called_once()
-        request = self.urlopen.call_args.args[0]
-        self.assertEqual(request.full_url, 'http://proxy.test/v1/models')
-        self.assertEqual(request.get_method(), 'GET')
-        self.assertEqual(request.get_header('Authorization'), f'Bearer {token}')
-        self.assertEqual(self.urlopen.call_args.kwargs['timeout'], 5)
+        requests = [call.args[0] for call in self.urlopen.call_args_list]
+        self.assertEqual([request.full_url for request in requests],
+                         ['http://proxy.test/v1/models', 'http://proxy.test/v1beta/models'])
+        for request, call in zip(requests, self.urlopen.call_args_list):
+            self.assertEqual(request.get_method(), 'GET')
+            self.assertEqual(request.get_header('Authorization'), f'Bearer {token}')
+            self.assertEqual(call.kwargs['timeout'], 5)
 
     def test_missing_anthropic_token_skips_model_request(self):
         with patch.dict(os.environ), contextlib.redirect_stderr(io.StringIO()) as errors:
@@ -109,7 +147,8 @@ class SetupTests(unittest.TestCase):
             self.setup.write(self.home, self.safety, self.ssh)
         self.urlopen.assert_not_called()
         self.assertEqual(errors.getvalue(),
-                         'pi-setup: proxy model list unavailable; account model entries skipped\n')
+                         'pi-setup: proxy model list unavailable; account model entries skipped\n'
+                         'pi-setup: proxy model limits unavailable; previous limits kept\n')
 
     def test_model_fetch_failures_warn_without_secrets_and_keep_static_config(self):
         token = 'fixture-key'
@@ -126,14 +165,14 @@ class SetupTests(unittest.TestCase):
                     'old/claude-haiku-5-5': {'name': 'Old Haiku 5.5', 'contextWindow': 100000},
                     'old/claude-opus-4-6-thinking': {'name': 'Custom Thinking'},
                     'claude-haiku-5-5': {'contextWindow': 100000}}}}}))
-                self.urlopen.side_effect = error
+                self.urlopen.side_effect = error or self.respond
                 self.model_response.read.return_value = response
                 with patch.dict(os.environ, {'ANTHROPIC_AUTH_TOKEN': token}), \
                         contextlib.redirect_stderr(io.StringIO()) as errors:
                     self.setup.write(self.home, self.safety, self.ssh)
                 self.assertNotIn(token, errors.getvalue())
-                self.assertEqual(errors.getvalue(),
-                                 'pi-setup: proxy model list unavailable; account model entries skipped\n')
+                self.assertIn('pi-setup: proxy model list unavailable; account model entries skipped\n',
+                              errors.getvalue())
                 config = json.loads((self.agent / 'pi-cliproxyapi-provider/config.json').read_text())
                 self.assertEqual(config['modelAliases'], self.setup.ALIASES)
                 models = json.loads(path.read_text())

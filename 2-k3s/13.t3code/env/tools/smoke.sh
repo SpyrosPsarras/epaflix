@@ -133,7 +133,9 @@ if [[ $round == first ]]; then
   git -C "$HOME/projects/$variant" remote add origin "https://github.com/$variant/fixture.git"
 fi
 node -e 'require("node:http").createServer((q,s)=>{s.writeHead(200,{"content-type":"application/json"});
-s.end(JSON.stringify({data:["gpt-6-sol","claude-opus-5-5"].map(id=>({id,context_window:200000}))}));}).listen(18317,"127.0.0.1")' &
+s.end(JSON.stringify({data:["gpt-6-sol","claude-opus-5-5"].map(id=>({id,context_window:200000})),
+models:[{name:"models/gpt-6-sol",inputTokenLimit:500000,outputTokenLimit:64000,supportedInputModalities:["text"]}]}));
+}).listen(18317,"127.0.0.1")' &
 pids+=("$!")
 bash /scripts/entrypoint.sh >/tmp/entrypoint.log 2>&1 &
 sup=$!; pids+=("$sup")
