@@ -5,6 +5,11 @@
 # auto-merge merges the next one when its checks pass. While a job is running
 # the API only marks that job, which then misses this push or aborts on it, so
 # this retries until it queues a new job. A newer push cancels the wait.
+# Renovate CE runs one pod with the Recreate strategy, so a push that changes
+# 2-k3s/12.renovate restarts it and the API refuses connections for about two
+# minutes; that is retried too. If Renovate stays busy or unreachable for the
+# whole loop, this only warns: the hourly job picks up the push. Every other
+# error (HTTP errors, DNS, timeouts) still fails.
 name: renovate-kick
 
 on:
@@ -27,13 +32,23 @@ jobs:
           RENOVATE_API_SECRET: ${{ secrets.RENOVATE_CE_API_SECRET }}
         run: |
           set -euo pipefail
-          for attempt in $(seq 1 64); do
+          # A deadline, not a count: curl's own retries add up to 7 s per refused call.
+          # The last round starts before 32 min and ends within the 35 min job timeout.
+          deadline=$((SECONDS + 32 * 60))
+          while (( SECONDS < deadline )); do
+            rc=0
             response=$(curl -fsS --retry 3 --retry-all-errors --max-time 15 -X POST \
               -H "Authorization: $RENOVATE_API_SECRET" -H 'Content-Type: application/json' -d '{}' \
-              http://renovate.renovate.svc.cluster.local/api/v1/repos/SpyrosPsarras%2Fepaflix/-/jobs/run)
+              http://renovate.renovate.svc.cluster.local/api/v1/repos/SpyrosPsarras%2Fepaflix/-/jobs/run) || rc=$?
+            if (( rc == 7 )); then
+              echo "Renovate CE refused the connection (restarting?); retrying"
+              sleep 30
+              continue
+            fi
+            (( rc == 0 )) || exit "$rc"
             echo "$response"
             [[ $response == *'"status":"running"'* ]] || exit 0
             sleep 30
           done
-          echo "::error::Renovate kept running one job for 32 minutes; the hourly job picks up this push."
-          exit 1
+          echo "::warning::Renovate stayed busy or unreachable for 32 minutes; the hourly job picks up this push."
+          exit 0
