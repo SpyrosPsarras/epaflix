@@ -3709,7 +3709,7 @@ def proposal_card(i, r, top=False):
     if spread:
         leg = spread["legs"][0]
         title, color = f"{i}. {r['ticker']}: BEAR PUT SPREAD", RED
-        cells = [("Buy put", _n(leg["buy"])), ("Sell put", _n(leg["sell"])), ("Expiry after", spread["expiry_after"]),
+        cells = [("Score", score_text(r)), ("Entry-stop", _entry_stop(r)), ("Buy put", _n(leg["buy"])), ("Sell put", _n(leg["sell"])), ("Expiry after", spread["expiry_after"]),
                  ("Take profit", f"{spread['take_profit']:.0%} of width"), ("Close by", spread["exit_by"]),
                  ("Hold", f"{spread['sessions']} sessions"), ("Size", "small")]
         plan = (f"a bet on a fall; the most you can lose is the debit. Stock {_n(r['entry'])}: the idea fails above "
@@ -3725,6 +3725,11 @@ def proposal_card(i, r, top=False):
                  [_line("Why", _why(r, 3 if top else 2)), _line("Plan", plan), _line("Score", score_breakdown(r)),
                   _line("Note", "" if notes == "-" else notes)],
                  subtitle)
+
+
+def _entry_stop(r, entry="entry"):
+    """The stock's entry and stop levels in one short cell."""
+    return f"{_n(r.get(entry))}-{_n(r.get('stop'))}"
 
 
 def _watch_reason(r):
@@ -3745,8 +3750,8 @@ def proposals_html(rows):
     parts += [proposal_card(i, r, top=i == 1) for i, r in enumerate(proposed, 1)]
     if watch:
         parts.append("<div style='font-size:13px;color:#444444;margin-top:6px'><b>Watch only</b> (no trade now)</div>" + _table(
-            ["Ticker", "Setup", "Why not now", "Price", "Stop", "Target", "Notes"],
-            [[r["ticker"], SETUP_NAMES.get(r["strategy"], r["strategy"]), _watch_reason(r), _n(r.get("entry")), _n(r.get("stop")),
+            ["Ticker", "Setup", "Why not now", "Score", "Entry-stop", "Target", "Notes"],
+            [[r["ticker"], SETUP_NAMES.get(r["strategy"], r["strategy"]), _watch_reason(r), score_text(r), _entry_stop(r),
               _n(r.get("target")), _notes_cell(r)] for r in watch]))
     return "".join(parts)
 
@@ -3917,7 +3922,8 @@ def etf_watch_html(watch):
         setups = " + ".join(SETUP_NAMES.get(k, k) for k in x.get("setups") or [x["strategy"]])
         parts.append(_card(f"{x['ticker']}: {side} SPREAD \u00b7 {setups}",
                            GREEN if x["spread"] == "call" else RED, [
-            ("Score", "n/a" if x["score"] is None else f"{x['score']:g}"), (f"Buy {x['spread']}", _n(x["buy"])),
+            ("Score", "n/a" if x["score"] is None else f"{x['score']:g}"), ("Entry-stop", _entry_stop(x, "close")),
+            (f"Buy {x['spread']}", _n(x["buy"])),
             (f"Sell {x['spread']}", _n(x["sell"])), ("Expiry after", x["expiry_after"]), ("Close by", x["exit_by"])],
             [f"<span style='color:{color[0]}'><b>{escape(label.upper())}</b></span>: {escape(x['sector_etf'])}"
              f"{escape(dots)}",
