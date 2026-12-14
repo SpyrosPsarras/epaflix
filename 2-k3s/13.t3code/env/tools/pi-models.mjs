@@ -30,4 +30,7 @@ assert.equal(rows.filter(row => row[0] === 'cliproxy-textgen' && row[1] === 'cla
 for (const model of ['gpt-6-sol', 'claude-opus-5-5']) {
   assert.ok(rows.some(row => row[1] === model), `missing ${model}: ${result.stdout}`)
 }
+const sol = rows.find(row => row[0] === 'cliproxy' && row[1] === 'gpt-6-sol')
+assert.deepEqual([sol[2], sol[3], sol[5]], ['500K', '64K', 'no'], `gpt-6-sol ignores the proxy limits: ${result.stdout}`)
 console.log('smoke: --list-models lists only cliproxy and the single cliproxy-textgen Haiku model, with both mock models PASS')
+console.log('smoke: gpt-6-sol uses the context, output and input limits the proxy publishes PASS')

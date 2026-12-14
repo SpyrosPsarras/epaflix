@@ -27,6 +27,7 @@ HAIKU_CONTEXT_WINDOW = 100000
 LOCAL_MODEL_CONTEXT_WINDOW = 94208
 # A cold 90K-token prompt on llama-server reads for about 311 s before the first byte; Pi's default is 300 s.
 HTTP_IDLE_TIMEOUT_MS = 600000
+PROXY_ERRORS = (HTTPException, OSError, ValueError, RecursionError)
 
 
 def atomic_write(path, content):
@@ -44,25 +45,30 @@ def write_json(path, data):
     atomic_write(path, json.dumps(data, indent=2) + '\n')
 
 
+def proxy_list(base_url, path, key):
+    token = os.environ.get('ANTHROPIC_AUTH_TOKEN')
+    if not token:
+        raise ValueError
+    request = urllib.request.Request(base_url + path)
+    request.add_unredirected_header('Authorization', f'Bearer {token}')
+    with urllib.request.urlopen(request, timeout=5) as response:
+        payload = json.load(response)
+    if not isinstance(payload, dict) or not isinstance(payload.get(key), list):
+        raise ValueError
+    return payload[key]
+
+
 def fetch_account_models(base_url):
     aliases, overrides = {}, {}
     if not base_url:
         return aliases, overrides
     try:
-        token = os.environ.get('ANTHROPIC_AUTH_TOKEN')
-        if not token:
-            raise ValueError
-        request = urllib.request.Request(base_url + '/v1/models')
-        request.add_unredirected_header('Authorization', f'Bearer {token}')
-        with urllib.request.urlopen(request, timeout=5) as response:
-            payload = json.load(response)
-        if not isinstance(payload, dict) or not isinstance(payload.get('data'), list):
-            raise ValueError
-    except (HTTPException, OSError, ValueError, RecursionError):
+        models = proxy_list(base_url, '/v1/models', 'data')
+    except PROXY_ERRORS:
         print('pi-setup: proxy model list unavailable; account model entries skipped', file=sys.stderr)
         return aliases, overrides
 
-    for model in payload['data']:
+    for model in models:
         model_id = model.get('id') if isinstance(model, dict) else None
         match = ACCOUNT_CLAUDE_ID.fullmatch(model_id) if isinstance(model_id, str) else None
         if not match:
@@ -76,6 +82,34 @@ def fetch_account_models(base_url):
     return aliases, overrides
 
 
+# The OpenAI-format model list carries no limits; the Gemini-format list has CLIProxyAPI's own registry values.
+def fetch_model_limits(base_url):
+    if not base_url:
+        return {}
+    try:
+        models = proxy_list(base_url, '/v1beta/models', 'models')
+    except PROXY_ERRORS:
+        print('pi-setup: proxy model limits unavailable; previous limits kept', file=sys.stderr)
+        return {}
+
+    limits = {}
+    for model in models:
+        name = model.get('name') if isinstance(model, dict) else None
+        if not isinstance(name, str) or not name.startswith('models/'):
+            continue
+        entry = {}
+        for source, field in (('inputTokenLimit', 'contextWindow'), ('outputTokenLimit', 'maxTokens')):
+            value = model.get(source)
+            if type(value) is int and value > 0:
+                entry[field] = value
+        modalities = model.get('supportedInputModalities')
+        if isinstance(modalities, list):
+            entry['input'] = ['text', 'image'] if 'image' in modalities else ['text']
+        if entry:
+            limits[name.removeprefix('models/')] = entry
+    return limits
+
+
 def write_provider(home, base_url, account_aliases):
     if not base_url:
         print('pi-setup: ANTHROPIC_BASE_URL is empty; previous provider config kept', file=sys.stderr)
@@ -84,7 +118,7 @@ def write_provider(home, base_url, account_aliases):
         'providerName': 'cliproxy', 'baseUrl': base_url + '/v1', 'modelAliases': {**ALIASES, **account_aliases}})
 
 
-def write_models(home, base_url, account_overrides):
+def write_models(home, base_url, account_overrides, model_limits):
     if not base_url:
         print('pi-setup: ANTHROPIC_BASE_URL is empty; previous models.json kept', file=sys.stderr)
         return
@@ -95,9 +129,11 @@ def write_models(home, base_url, account_overrides):
     for model_id in tuple(overrides):
         if ACCOUNT_CLAUDE_ID.fullmatch(model_id):
             del overrides[model_id]
-    overrides['claude-haiku-5-5'] = {'contextWindow': HAIKU_CONTEXT_WINDOW}
-    overrides['local-qwen4-35b-a3b'] = {'contextWindow': LOCAL_MODEL_CONTEXT_WINDOW}
-    overrides.update(account_overrides)
+    fixed = {'claude-haiku-5-5': {'contextWindow': HAIKU_CONTEXT_WINDOW},
+             'local-qwen4-35b-a3b': {'contextWindow': LOCAL_MODEL_CONTEXT_WINDOW}}
+    for source in (model_limits, fixed, account_overrides):
+        for model_id, override in source.items():
+            overrides.setdefault(model_id, {}).update(override)
     providers['cliproxy-textgen'] = {
         'baseUrl': base_url, 'api': 'anthropic-messages', 'apiKey': '$CLIPROXYAPI_API_KEY',
         'models': [{'id': 'claude-haiku-5-5', 'name': 'Claude Haiku 5.5 (text generation)',
@@ -130,7 +166,7 @@ def write(home, safety_entry, ssh_path=Path('/scripts/homelab-ssh.md')):
     write_json(settings_path, settings)
     base_url = os.environ.get('ANTHROPIC_BASE_URL', '').rstrip('/')
     account_aliases, account_overrides = fetch_account_models(base_url)
-    write_models(home, base_url, account_overrides)
+    write_models(home, base_url, account_overrides, fetch_model_limits(base_url))
     write_provider(home, base_url, account_aliases)
     try:
         instructions = (home / '.claude/AGENTS.md').read_text() + '\n' + ssh_path.read_text()
