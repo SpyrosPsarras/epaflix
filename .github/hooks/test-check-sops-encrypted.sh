@@ -7,21 +7,7 @@ tmp="$(mktemp -d)"
 output="$(mktemp)"
 trap 'rm -rf "$tmp"; rm -f "$output"' EXIT
 
-pass_count=0
-fail_count=0
-
-pass() {
-  pass_count=$((pass_count + 1))
-  printf 'ok - %s\n' "$1"
-}
-
-fail() {
-  fail_count=$((fail_count + 1))
-  printf 'not ok - %s\n' "$1" >&2
-  if [ -s "$output" ]; then
-    sed 's/^/  /' "$output" >&2
-  fi
-}
+source "$(dirname "${BASH_SOURCE[0]}")/fixture-results.sh"
 
 expect_pass() {
   local name=$1
@@ -193,36 +179,28 @@ expect_pass "new safe template keys do not require a policy update"
 
 reset_repo
 mkdir -p "$tmp/fixtures"
-cat >"$tmp/fixtures/concrete-secret.yaml" <<'YAML'
-apiVersion: v1
-kind: Secret
-metadata:
-  name: synthetic-concrete
-stringData:
+write_secret() {
+  {
+    printf 'apiVersion: v1\nkind: Secret\nmetadata:\n  name: %s\nstringData:\n' "$2"
+    cat
+  } >"$tmp/fixtures/$1.yaml"
+}
+
+write_secret concrete-secret synthetic-concrete <<'YAML'
   username: "github_pat_SYNTHETIC_NOT_A_REAL_TOKEN_000000000000"
 YAML
 git -C "$tmp" add fixtures/concrete-secret.yaml
 expect_fail "credential-shaped plaintext under a non-sensitive key fails"
 
 reset_repo
-cat >"$tmp/fixtures/punctuation-entropy.yaml" <<'YAML'
-apiVersion: v1
-kind: Secret
-metadata:
-  name: synthetic-punctuation-entropy
-stringData:
+write_secret punctuation-entropy synthetic-punctuation-entropy <<'YAML'
   username: 'V7!mQ2@xR9#kL4$zN8%pT6^w'
 YAML
 git -C "$tmp" add fixtures/punctuation-entropy.yaml
 expect_fail "punctuation-heavy high entropy under a non-sensitive key fails"
 
 reset_repo
-cat >"$tmp/fixtures/short-high-entropy.yaml" <<'YAML'
-apiVersion: v1
-kind: Secret
-metadata:
-  name: synthetic-short-high-entropy
-stringData:
+write_secret short-high-entropy synthetic-short-high-entropy <<'YAML'
   value: 'aB3$dE5&gH7*jK9!mN'
 YAML
 git -C "$tmp" add fixtures/short-high-entropy.yaml
@@ -242,12 +220,7 @@ git -C "$tmp" add fixtures/short-mixed-class.yaml
 expect_fail "short mixed-class value under a non-sensitive key fails"
 
 reset_repo
-cat >"$tmp/fixtures/short-lowercase.yaml" <<'YAML'
-apiVersion: v1
-kind: Secret
-metadata:
-  name: short-lowercase-fixture
-stringData:
+write_secret short-lowercase short-lowercase-fixture <<'YAML'
   optional-database: "jellyseerr"
   optional-user: "prowlarr"
   optional-instance: "radarr-database"
@@ -256,24 +229,14 @@ git -C "$tmp" add fixtures/short-lowercase.yaml
 expect_pass "short lowercase template identifiers still pass the new band"
 
 reset_repo
-cat >"$tmp/fixtures/credential-key.yaml" <<'YAML'
-apiVersion: v1
-kind: Secret
-metadata:
-  name: synthetic-credential-key
-stringData:
+write_secret credential-key synthetic-credential-key <<'YAML'
   ghp_SYNTHETIC0000000000000000000000000000: <SYNTHETIC_TOKEN>
 YAML
 git -C "$tmp" add fixtures/credential-key.yaml
 expect_fail_with "credential-shaped mapping key is rejected and redacted" '<redacted-key>'
 
 reset_repo
-cat >"$tmp/fixtures/ordinary-keys.yaml" <<'YAML'
-apiVersion: v1
-kind: Secret
-metadata:
-  name: synthetic-ordinary-keys
-stringData:
+write_secret ordinary-keys synthetic-ordinary-keys <<'YAML'
   admin-user: <ADMIN_USER>
   sonarr-database: <SONARR_DATABASE>
   AUTHENTIK_EMAIL__HOST: <AUTHENTIK_EMAIL_HOST>
@@ -282,12 +245,7 @@ git -C "$tmp" add fixtures/ordinary-keys.yaml
 expect_pass "ordinary Secret field names still pass"
 
 reset_repo
-cat >"$tmp/fixtures/ordinary-key-failing-value.yaml" <<'YAML'
-apiVersion: v1
-kind: Secret
-metadata:
-  name: synthetic-ordinary-key-failing-value
-stringData:
+write_secret ordinary-key-failing-value synthetic-ordinary-key-failing-value <<'YAML'
   AUTHENTIK_EMAIL__HOST: github_pat_SYNTHETIC_NOT_A_REAL_TOKEN_000000000000
 YAML
 git -C "$tmp" add fixtures/ordinary-key-failing-value.yaml
@@ -334,12 +292,7 @@ git -C "$tmp" add fixtures/bounded-scalar.yaml
 expect_pass "opaque plaintext scalar at the length limit is analysed and passes"
 
 reset_repo
-cat >"$tmp/fixtures/whitespace-unicode-entropy.yaml" <<'YAML'
-apiVersion: v1
-kind: Secret
-metadata:
-  name: synthetic-whitespace-unicode-entropy
-stringData:
+write_secret whitespace-unicode-entropy synthetic-whitespace-unicode-entropy <<'YAML'
   spaced-label: 'V7!mQ2@xR9# kL4$zN8%pT6^w'
   unicode-label: 'αβγδεζηθικλμνξοπρστυφχψω'
 YAML
@@ -362,24 +315,14 @@ git -C "$tmp" add fixtures/secret-list.yaml
 expect_fail "Secret nested inside a Kubernetes List cannot bypass validation"
 
 reset_repo
-cat >"$tmp/fixtures/scalar-password-ref.yaml" <<'YAML'
-apiVersion: v1
-kind: Secret
-metadata:
-  name: synthetic-scalar-reference
-stringData:
+write_secret scalar-password-ref synthetic-scalar-reference <<'YAML'
   password-ref: violet-violet-violet-violet
 YAML
 git -C "$tmp" add fixtures/scalar-password-ref.yaml
 expect_fail "scalar password-ref is not exempt from placeholder enforcement"
 
 reset_repo
-cat >"$tmp/fixtures/passphrase-placeholder.yaml" <<'YAML'
-apiVersion: v1
-kind: Secret
-metadata:
-  name: synthetic-passphrase-placeholder
-stringData:
+write_secret passphrase-placeholder synthetic-passphrase-placeholder <<'YAML'
   password: <violet-violet-violet-violet>
 YAML
 git -C "$tmp" add fixtures/passphrase-placeholder.yaml
@@ -402,12 +345,7 @@ git -C "$tmp" add "$pve"
 expect_fail "credential-shaped value hidden in embedded pve.yml fails"
 
 reset_repo
-cat >"$tmp/fixtures/one-line-embedded.yaml" <<'YAML'
-apiVersion: v1
-kind: Secret
-metadata:
-  name: synthetic-one-line-embedded
-stringData:
+write_secret one-line-embedded synthetic-one-line-embedded <<'YAML'
   config: |-
     password: SYNTHETIC-NOT-A-CREDENTIAL
 YAML
@@ -415,12 +353,7 @@ git -C "$tmp" add fixtures/one-line-embedded.yaml
 expect_fail "one-line embedded YAML with a sensitive field fails"
 
 reset_repo
-cat >"$tmp/fixtures/partial-placeholder.yaml" <<'YAML'
-apiVersion: v1
-kind: Secret
-metadata:
-  name: synthetic-partial-placeholder
-stringData:
+write_secret partial-placeholder synthetic-partial-placeholder <<'YAML'
   password: "<PASSWORD>-SYNTHETIC-CONCRETE"
 YAML
 git -C "$tmp" add fixtures/partial-placeholder.yaml
@@ -432,12 +365,7 @@ git -C "$tmp" add fixtures/encrypted.enc.yaml
 expect_pass "genuinely SOPS-generated document-local encrypted Secret passes"
 
 reset_repo
-cat >"$tmp/fixtures/bare-enc.enc.yaml" <<'YAML'
-apiVersion: v1
-kind: Secret
-metadata:
-  name: synthetic-bare-enc
-stringData:
+write_secret bare-enc.enc synthetic-bare-enc <<'YAML'
   password: ENC[SYNTHETIC-PLAINTEXT-PASSWORD]
 sops:
   marker: synthetic
@@ -503,12 +431,7 @@ expect_fail "force-added chart Secret is not exempt by path"
 
 reset_repo
 mkdir -p "$tmp/fixtures"
-cat >"$tmp/fixtures/bypassed.yaml" <<'YAML'
-apiVersion: v1
-kind: Secret
-metadata:
-  name: synthetic-bypassed
-stringData:
+write_secret bypassed synthetic-bypassed <<'YAML'
   token: "SYNTHETIC_CONCRETE_NOT_A_REAL_TOKEN"
 YAML
 git -C "$tmp" add fixtures/bypassed.yaml
@@ -532,12 +455,7 @@ git -C "$tmp" add fixtures/esphome-device.yaml
 expect_pass "ESPHome !secret and !lambda tags parse as plain strings"
 
 reset_repo
-cat >"$tmp/fixtures/tagged-secret.yaml" <<'YAML'
-apiVersion: v1
-kind: Secret
-metadata:
-  name: synthetic-tagged
-stringData:
+write_secret tagged-secret synthetic-tagged <<'YAML'
   username: !lambda 'V7!mQ2@xR9#kL4$zN8%pT6^w'
 YAML
 git -C "$tmp" add fixtures/tagged-secret.yaml
@@ -550,9 +468,4 @@ YAML
 git -C "$tmp" add fixtures/other-tag.yaml
 expect_fail_with "other unknown YAML tags still fail to parse" "could not be safely parsed"
 
-printf '%s\n' "1..$((pass_count + fail_count))"
-if [ "$fail_count" -ne 0 ]; then
-  printf '%s fixture test(s) failed\n' "$fail_count" >&2
-  exit 1
-fi
-printf 'All %s fixture tests passed.\n' "$pass_count"
+finish_fixtures

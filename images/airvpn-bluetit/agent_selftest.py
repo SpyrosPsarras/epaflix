@@ -237,7 +237,6 @@ def test_stale_ranking_is_absent(tmp):
     assert agent.read_ranking() == []
     assert agent.cached == [], "a stale read updated the cache"
     assert not os.path.exists(agent.cfg.cache_path), "a stale read wrote the cache file"
-    print("ok  stale ranking: absent past TTL, good at the TTL, never cached")
 
 
 def _ranking_schema_rejections(now_epoch):
@@ -303,14 +302,7 @@ def _ranking_schema_rejections(now_epoch):
 
 
 def test_ranking_schema_and_time_bounds():
-    """Only a complete, finite schema-1 document can become a ranking.
-
-    These are syntactically valid JSON. Before the review fix, string/null/name-
-    less rows survived parse_ranking() and raised later in in_band() or
-    candidate_names(); ttl_seconds was coerced with int(); and a timestamp ten
-    years ahead made a one-second lease usable for roughly ten years. Reject at
-    the one parser every snapshot/cache path shares instead.
-    """
+    """Only complete, finite schema-1 rankings are valid."""
     now = GENERATED_EPOCH + 60
     payload = json.dumps(RANKING).encode()
     servers, age = ag.parse_ranking(payload, now)
@@ -336,18 +328,11 @@ def test_ranking_schema_and_time_bounds():
     )
     accepted, future_age = ag.parse_ranking(json.dumps(near_future).encode(), now)
     assert accepted and future_age == -300, future_age
-    print("ok  #792 ranking validation: complete rows, bounded TTL and future skew")
 
 
 @with_tmp
 def test_invalid_shared_and_cached_rankings_fail_open(tmp):
-    """Every invalid-but-JSON document is absent before snapshot/cache adoption.
-
-    Shared storage must leave the last good finite cache untouched. The same
-    bytes found in the local cache must be discarded and fall open to `quick`.
-    This pins the two independently dangerous paths from review rather than only
-    unit-testing parse_ranking().
-    """
+    """Reject invalid JSON values before adopting a snapshot or cache."""
     shared = os.path.join(tmp, "shared")
     cache_only = os.path.join(tmp, "cache-only")
     os.makedirs(shared)
@@ -390,7 +375,6 @@ def test_invalid_shared_and_cached_rankings_fail_open(tmp):
             "invalid local ranking cache was retained: %s" % label
     assert cached.candidates() == ([], "none"), \
         "invalid cache did not fail open to quick"
-    print("ok  #792 ranking validation: invalid shared/cache documents fail open")
 
 
 def metric(agent, name):
@@ -403,15 +387,7 @@ def metric(agent, name):
 
 @with_tmp
 def test_ranking_age_is_measured_at_scrape_time(tmp):
-    """#686: the age must not be pinned to whatever some earlier read left.
-
-    `read_ranking()` runs at boot and when a switch is being decided. A healthy
-    pod does neither again, so an age cached by that path never moves - the live
-    pod reported 266 s for its entire life while the real ranking aged past
-    11 minutes. Read the ranking once, then move ONLY the wall clock: no probe,
-    no trip, no switch, which is exactly the steady state that froze it. The
-    number has to follow.
-    """
+    """#686: Measure age at scrape time, not at the last read."""
     agent, _, clock = build(tmp)
 
     assert len(agent.read_ranking()) == 4      # the one read the old code had
@@ -440,7 +416,6 @@ def test_ranking_age_is_measured_at_scrape_time(tmp):
     assert metric(agent, "vpn_agent_ranking_age_seconds") is None, \
         "a missing ranking must not report an age"
     assert metric(agent, "vpn_agent_dry_run") == 0.0
-    print("ok  ranking age: measured at scrape time, absent when the file is not usable")
 
 
 class CaptureLog(logging.Handler):
@@ -467,13 +442,7 @@ class CaptureLog(logging.Handler):
 
 @with_tmp
 def test_tunnel_device_is_measured_at_scrape_time(tmp):
-    """#690: a `1` nothing ever measured is worse than a stale measurement.
-
-    `vpn_agent_tunnel_device_ok` was a field initialised True and written only on
-    the switch path, so a pod that never switched published a green it had never
-    looked at. Here the device goes away with NO switch, NO probe and NO trip -
-    exactly the steady state that hid it - and the metric has to notice.
-    """
+    """#690: Check the bound tunnel device at every scrape."""
     agent, _, _ = build(tmp)                  # build() points tun_device at `lo`
     assert metric(agent, "vpn_agent_tunnel_device_ok") == 1.0, \
         "`lo` exists, so a real read must pass"
@@ -498,20 +467,11 @@ def test_tunnel_device_is_measured_at_scrape_time(tmp):
         assert agent.bluetit.tun_ok() is False
         assert any("MISSING" in m for m in caught.messages()), \
             "tun_ok() stopped saying the device is missing: %s" % caught.messages()
-    print("ok  tun device: measured at scrape time, silent there, still loud on a switch")
 
 
 @with_tmp
 def test_switch_in_progress_marks_the_device_rebuild(tmp):
-    """The mid-switch transient, made readable instead of fudged.
-
-    WireGuardClient::stop() calls wg_del_device() on every disconnect, so a
-    scrape landing inside a switch honestly sees no tunnel device. Without a
-    second series a reader cannot tell that true 0 from a taken tun0 slot - which
-    is the silent failure vpn_agent_tunnel_device_ok exists to catch. Suppressing
-    the device metric during a switch was the alternative and is worse: absent is
-    the one state that cannot be told apart from "the agent stopped answering".
-    """
+    """Report a missing tunnel during teardown separately from a failed switch."""
     agent, _, _ = build(tmp, server="Aspidiske")
     inner = agent.probe
     during = []
@@ -550,21 +510,11 @@ def test_switch_in_progress_marks_the_device_rebuild(tmp):
         raise AssertionError("the fixture did not raise")
     assert metric(agent, "vpn_agent_switch_in_progress") == 0.0, \
         "a crash inside the switch left switch_in_progress stuck at 1"
-    print("ok  switch window: flagged while the device is rebuilt, cleared even on a crash")
 
 
 @with_tmp
 def test_current_server_is_refreshed_every_window(tmp):
-    """#690: the label must not stay on whatever boot found.
-
-    `--bluetit-status` used to be called only AFTER the loss threshold tripped,
-    below the clean-window early return, so a healthy pod refreshed it exactly
-    never. The tunnel does move under the agent: the `airvpn` sidecar restarts on
-    its own liveness probe and `airconnectatboot quick` picks again, while this
-    process keeps running - so the metric names a server we are not on.
-
-    The window below is entirely clean: no loss, no trip, no switch.
-    """
+    """#690: Refresh the current server label after boot and remove it on disconnect."""
     agent, fake, _ = build(tmp, server="Menkent")     # in band, so boot stays put
     agent.probe = scripted_probe(0.0)
 
@@ -600,7 +550,6 @@ def test_current_server_is_refreshed_every_window(tmp):
     assert agent.current_server is None, agent.current_server
     assert b"vpn_agent_current_server" not in ag.render_metrics(agent), \
         "kept naming a server while Bluetit reports not connected"
-    print("ok  current server: bracketed around every window, none per scrape")
 
 
 @with_tmp
@@ -620,7 +569,6 @@ def test_boot_in_band_stays_put(tmp):
     assert not ag.in_band("Aspidiske", RANKING["servers"], 5)
     assert not ag.in_band(None, RANKING["servers"], 5)
     assert not ag.in_band("Ashlesha", RANKING["servers"], 2)
-    print("ok  boot: in-band stays put, band test is case-insensitive and bounded")
 
 
 @with_tmp
@@ -634,7 +582,6 @@ def test_boot_out_of_band_upgrades(tmp):
     assert agent.switches["boot_upgrade"] == 1
     order = [c[0] for c in fake.calls if c[0] in ("--disconnect", "--air-connect")]
     assert order == ["--disconnect", "--air-connect"], order
-    print("ok  boot: out-of-band upgrades, disconnect strictly before connect")
 
 
 @with_tmp
@@ -643,7 +590,6 @@ def test_boot_without_a_ranking_stays_on_quick(tmp):
     agent.boot_check()
     assert fake.connects() == [], "switched with no ranking to switch to"
     assert fake.server == "Aspidiske"
-    print("ok  boot: no ranking means stay on quick's pick")
 
 
 @with_tmp
@@ -670,7 +616,6 @@ def test_degradation_counting(tmp):
         agent2.watch_once()
     assert agent2.consecutive_bad == 0, "counted a window under the threshold"
     assert fake2.connects() == []
-    print("ok  degradation: 3 consecutive trips, a good window resets, 4.99% is clean")
 
 
 @with_tmp
@@ -725,7 +670,6 @@ def test_home_side_windows_do_not_blame_the_server(tmp):
     assert agent.watch_once() is False
     assert agent.consecutive_bad == 0, "bad LAN prevented a clean tunnel window resetting the streak"
     assert metric(agent, "vpn_agent_home_side_windows_total") == 6.0
-    print("ok  home-side loss: no streak change, verdict or switch; clean/unavailable LAN counts normally")
 
 
 @with_tmp
@@ -755,7 +699,6 @@ def test_router_discovery_retries_until_cached(tmp):
             assert len(attempts) == 3, "cached router was rediscovered"
     finally:
         ag.log.setLevel(level)
-    print("ok  router discovery: eth0 TTL probe, retry on failure, one info log, cached success")
 
 
 @with_tmp
@@ -808,25 +751,11 @@ def test_lan_and_tunnel_probes_share_a_window(tmp):
     assert metric(agent, "vpn_agent_lan_loss_pct") is None
     assert metric(agent, "vpn_agent_current_loss_pct") is None
     assert metric(agent, "vpn_agent_home_side_windows_total") == 1.0
-    print("ok  LAN probe: concurrent window, eth0 binding, shared settings, failures absent, session changes discarded")
 
 
 @with_tmp
 def test_high_loss_counts_on_a_busy_tunnel_too(tmp):
-    """#771: throughput does not excuse loss. It is a metric, not a veto.
-
-    PR #764 gated the verdict on tun0 being busy, on the theory that loaded
-    seeding puts a 15-20% ICMP floor under every window. Measured 2026-08-04,
-    same probe and same code, that is not so: Dedalus carried 13.66 MB/s at 0.0%
-    loss and 3.49 MB/s at 0.0%, while Dalim had read 15% at ~4.2 MB/s the day
-    before. Load is not the variable, so a busy tunnel at 15% is a real signal -
-    and the gate suppressed it, on a server that was delivering 3.8 MiB/s while
-    an alternative delivered 13.7.
-
-    Worse than a wrong verdict, it was an unreachable one: a seeding box is
-    almost never under 64 KiB/s, so the loss path was effectively never
-    consulted while the detector reported itself armed.
-    """
+    """#771: Throughput is diagnostic and must never excuse packet loss."""
     def sub(name):
         path = os.path.join(tmp, name)
         os.makedirs(path)
@@ -866,19 +795,11 @@ def test_high_loss_counts_on_a_busy_tunnel_too(tmp):
         "vpn_agent_healthy_by_throughput_windows_total is still published; " \
         "nothing increments it, so it can only ever read 0 (#691/#729 precedent: " \
         "delete it, do not merely stop reading it)"
-    print("ok  #771: loss decides on a busy tunnel too, no gate, no dead counter")
 
 
 @with_tmp
 def test_throughput_is_measured_not_assumed(tmp):
-    """The real /sys read and the real delta arithmetic, no fixture in the way.
-
-    build() models `throughput_since()`, so without this test the gate would be
-    tested against a stub of its own input. Here the counters are real files
-    (`lo`, which always exists) and a fake device, and the arithmetic runs for
-    real - including the reset case, which is NOT an edge: tun0 is deleted and
-    rebuilt on every switch (wg_del_device) so its counters restart at 0.
-    """
+    """Exercise sysfs reads and delta arithmetic together."""
     agent, fake, clock = build(tmp)             # build() points tun_device at `lo`
     del agent.throughput_since                  # drop the stub, use the real method
 
@@ -909,23 +830,11 @@ def test_throughput_is_measured_not_assumed(tmp):
         "would count the window as bad on loss alone"
     assert agent.throughput_since(0, clock()) is None
     assert agent.throughput_since(4096, clock() - 10) == 2048.0
-    print("ok  throughput: real /sys read, silent, resets and gaps are no-number not zero")
 
 
 @with_tmp
 def test_a_window_too_short_to_measure_is_no_measurement(tmp):
-    """#768: a millisecond interval is not a rate, in either direction.
-
-    Drives the REAL `throughput_since()`, stub deleted. Every other test that
-    drives a window goes through build()'s stub - the fake clock does not advance
-    during a scripted probe - so the arithmetic's resolution was masked everywhere.
-
-    Measured on the live pod 2026-08-04 with the probe stubbed to return
-    instantly: the same tunnel, in the same second, moving several MB/s, read
-    `0.0 B/s` in two windows and `11.5 MB/s` in a third. `0.0 B/s` is the worse of
-    the two - it reads as a measured idle tunnel and it never measured one
-    (#686/#690).
-    """
+    """#768: A short interval gives neither a valid rate nor proof of idleness."""
     agent, fake, clock = build(tmp)
     del agent.throughput_since                  # drop the stub, use the real method
     agent.bluetit.tun_bytes = lambda: 1500000
@@ -964,18 +873,11 @@ def test_a_window_too_short_to_measure_is_no_measurement(tmp):
         "the floor is %r, which a real ~10 s probe window cannot reliably clear - " \
         "that would delete the metric in normal operation" \
         % (ag.MIN_THROUGHPUT_INTERVAL_SECONDS,)
-    print("ok  #768: a window too short to measure publishes no rate, not a zero")
 
 
 @with_tmp
 def test_throughput_metrics_are_measurements(tmp):
-    """#686/#690 again: nothing published that nothing refreshes.
-
-    `vpn_agent_tunnel_bytes_total` is read from /sys at scrape time, so it has to
-    disappear when the device does. `vpn_agent_tunnel_throughput_bytes_per_sec` is
-    last window's number, so it has to disappear when a window cannot produce one -
-    stale here would be the exact #686 defect.
-    """
+    """Omit throughput when the last window has no valid measurement."""
     agent, _, _ = build(tmp, throughput=1024.0 * 1024.0)
     agent.probe = scripted_probe(15.0)
 
@@ -998,7 +900,6 @@ def test_throughput_metrics_are_measurements(tmp):
     assert metric(agent, "vpn_agent_tunnel_bytes_total") is None, \
         "the byte counter kept publishing with no device - it is not being read " \
         "at scrape time (#690)"
-    print("ok  throughput metrics: measured at scrape time, absent instead of stale")
 
 
 @with_tmp
@@ -1010,7 +911,6 @@ def test_dead_tunnel_is_the_liveness_probes_job(tmp):
         assert agent.watch_once() is False
     assert agent.consecutive_bad == 0, "counted windows against a disconnected daemon"
     assert fake.connects() == [], "tried to switch a tunnel that is not up"
-    print("ok  dead tunnel: exempt, never counted, never switched")
 
 
 @with_tmp
@@ -1052,24 +952,11 @@ def test_cooldown_and_daily_cap(tmp):
 
     clock.sleep(86401)
     assert trip() is True, "the daily cap never rolls off"
-    print("ok  cooldown: holds for the full 6 h, daily cap of 3 holds past it and rolls")
 
 
 @with_tmp
 def test_an_escape_switch_passes_cap_and_cooldown(tmp):
-    """#1031. The 2026-09-14 lockout, replayed.
-
-    The live sequence: a verified degradation switch at 06:13 armed the full
-    21600 s as switch 3/3; the server it landed on tripped at 07:37, 5047 s
-    after placement; `degradation switch suppressed: cooldown, 16553s left`
-    and the pod held a tunnel it had measured at up to 18% loss for another
-    4.6 h. The escape slot is the answer to exactly that shape: the refusal is
-    real, but the server it protects measured bad 5047 s after arriving, so one
-    switch goes through anyway - once per rolling 24 h, whatever the outcome.
-
-    600 s of placement age stands in for the live 5047 s: the same side of the
-    7200 s window, far inside the cooldown that is doing the refusing.
-    """
+    """#1031: A newly placed bad server can escape both cooldown and daily cap once."""
     agent, fake, clock = build(tmp, server="Aspidiske")
     agent.probe = scripted_probe(9.0)
     agent.candidates = lambda exclude=None: (
@@ -1109,15 +996,11 @@ def test_an_escape_switch_passes_cap_and_cooldown(tmp):
 
     clock.sleep(86401)
     assert trip() is True, "the escape slot never came back"
-    print("ok  escape: one switch past cooldown and cap when the server tripped "
-          "young, once per window, back the next day")
 
 
 @with_tmp
 def test_an_escape_needs_a_recent_placement(tmp):
-    """The escape is for a server that tripped YOUNG. A server the agent has
-    been on for hours is the accepted trade-off (#1031): the cooldown and cap
-    then mean what they usually mean, and no hatch opens."""
+    """An old placement cannot bypass the switch budget."""
     agent, fake, clock = build(tmp, server="Aspidiske")
     agent.probe = scripted_probe(9.0)
     agent.candidates = lambda exclude=None: (
@@ -1146,18 +1029,11 @@ def test_an_escape_needs_a_recent_placement(tmp):
     assert agent.switches["degradation"] == 3, agent.switches
     assert metric(agent, "vpn_agent_switch_escapes_used") == 0
     assert all(e[2] == "switch" for e in agent.budget.history), agent.budget.history
-    print("ok  escape scope: refuses placements older than the window, capped "
-          "pods stay capped")
 
 
 @with_tmp
 def test_an_escape_fires_for_a_capped_short_cooldown_placement(tmp):
-    """The hatch is not only for placements on the full cooldown. A boot pick
-    (short retry cooldown) on a pod whose cap is already full would otherwise
-    sit measured-bad until entries age out - up to a day - so the escape covers
-    it too. The uncapped twin of this case is
-    test_a_boot_upgrade_does_not_lock_out_the_degradation_watch: there the
-    front door opens after 300 s and the hatch must stay shut."""
+    """A short boot cooldown still permits escape from a bad placement."""
     agent, fake, clock = build(tmp, server="Aspidiske")
     agent.probe = scripted_probe(0.0)         # a clean boot pick
     agent.boot_check()
@@ -1176,15 +1052,11 @@ def test_an_escape_fires_for_a_capped_short_cooldown_placement(tmp):
     assert agent.switches["degradation"] == 1, agent.switches
     assert agent.budget.history[-1][2] == "escape", agent.budget.history[-1]
     assert metric(agent, "vpn_agent_switch_escapes_used") == 1
-    print("ok  escape scope: a capped short-cooldown placement escapes too")
 
 
 @with_tmp
 def test_budget_adopts_the_old_two_field_file(tmp):
-    """#1031. The escape marker added a third field to the budget file; the
-    file on an emptyDir was written by the previous process with two. Adoption
-    must normalize, not fail safe to an empty history - that would let a
-    restart walk straight through the cooldown the file exists to enforce."""
+    """#1031: Read budgets written before the escape marker was added."""
     path = os.path.join(tmp, "switches.json")
     clock = FakeClock()
     when = clock() - 100
@@ -1209,8 +1081,6 @@ def test_budget_adopts_the_old_two_field_file(tmp):
     allowed, why, is_escape = escaped.allowed_or_escape(7200)
     assert allowed is False and is_escape is False and "already spent" in why, \
         "an escape marker on disk did not survive a restart: %s" % why
-    print("ok  budget file: two-field entries load as plain switches, the escape "
-          "marker survives a restart")
 
 
 @with_tmp
@@ -1228,7 +1098,6 @@ def test_failed_connect_walks_the_pool(tmp):
     assert agent.switches["fallback"] == 0
     assert clock() - started <= agent.cfg.recovery_budget, \
         "the walk ran past the recovery budget"
-    print("ok  failed connect: 2 attempts each, walks to the next candidate, in budget")
 
 
 @with_tmp
@@ -1253,17 +1122,11 @@ def test_every_candidate_fails_ends_on_quick(tmp):
         "a boot_upgrade that ended on quick armed %ds - quick's pick is the least " \
         "considered destination there is, and 6 h of it blocks the degradation " \
         "watch (#789)" % agent.budget.history[-1][1]
-    print("ok  total failure: ends on quick inside the budget, then holds the cooldown")
 
 
 @with_tmp
 def test_recovery_never_spends_the_quick_reserve(tmp):
-    """A long walk must still leave a verify window for the fallback.
-
-    This is the sharp part of Component 7: a kubelet restart is a SIGTERM and
-    SIGTERM drops the network lock, so the supervisor must never become the
-    recovery path.
-    """
+    """Reserve time to verify the fallback even after a long candidate search."""
     ranking = dict(RANKING, servers=[
         {"name": "S%d" % i, "entry_ip": "198.51.100.%d" % (i + 1),
          "loss_pct": 0.0, "rtt_ms": 20.0 + i, "load": 20,
@@ -1281,13 +1144,11 @@ def test_recovery_never_spends_the_quick_reserve(tmp):
         "is tunnel-less waiting for a SIGTERM that drops the network lock"
     assert agent.switches["fallback"] == 1
     assert clock() - started <= 60 + agent.cfg.verify_seconds, clock() - started
-    print("ok  budget: the walk is cut short so the quick fallback always runs")
 
 
 @with_tmp
 def test_wrong_tunnel_device_fails_the_switch(tmp):
-    """tun0 is destroyed and rebuilt on every switch. If it comes back as
-    anything else, qBittorrent has no listen socket at all."""
+    """A switch must restore the device the client is bound to."""
     agent, fake, _ = build(tmp, server="Aspidiske", tun_device="tun-nope-0")
     agent.boot_check()
 
@@ -1297,20 +1158,11 @@ def test_wrong_tunnel_device_fails_the_switch(tmp):
     assert b"vpn_agent_tunnel_device_ok 0" in ag.render_metrics(agent), \
         "the missing device is invisible in metrics"
     assert b"vpn_agent_switch_in_progress 0" in ag.render_metrics(agent)
-    print("ok  tun device: not tun0 means the switch failed, and it says so in metrics")
 
 
 @with_tmp
 def test_verification_rejects_a_lying_status_string(tmp):
-    """#627 fix 1. `Connected to AirVPN server X` is PROVEN to lie.
-
-    On 2026-08-02 it said exactly that for 13 minutes over a WireGuard
-    interface that never completed a handshake - 0 B transferred, 100% ICMP
-    loss, no AirVPN session for the device key - and it was reproduced
-    deliberately by blackholing only the handshake port. The string was the
-    agent's only success criterion, so the agent declared the switch a success
-    and went to sleep. A switch is only successful when a packet comes back.
-    """
+    """#627: A connected status alone does not prove the tunnel passes traffic."""
     agent, fake, _ = build(tmp, server="Aspidiske", dead=("Dalim",))
     agent.boot_check()
 
@@ -1328,18 +1180,11 @@ def test_verification_rejects_a_lying_status_string(tmp):
         "a boot_upgrade armed %ds after walking onto a server it knows nothing " \
         "about - see test_a_boot_upgrade_does_not_lock_out_the_degradation_watch " \
         "(#789)" % agent.budget.history[-1][1]
-    print("ok  verification: a connected-but-silent tunnel fails the switch")
 
 
 @with_tmp
 def test_a_failed_candidate_is_dropped_not_redialled(tmp):
-    """#627 fix 3. Never re-dial a name that failed verification.
-
-    Re-dialling the same dead peer is precisely what Bluetit's internal
-    reconnect already does, and that was measured doing it four times over a
-    verified-clean path with zero handshakes. A refused connect still gets its
-    two attempts (that is a different failure); a silent tunnel gets one.
-    """
+    """#627: Do not retry a server after verification fails."""
     agent, fake, _ = build(tmp, server="Aspidiske", dead=("Dalim", "Piautos"))
     agent.boot_check()
 
@@ -1347,20 +1192,11 @@ def test_a_failed_candidate_is_dropped_not_redialled(tmp):
     assert fake.connects().count("Dalim") == 1, \
         "re-dialled a candidate that had already proven it passes no traffic"
     assert fake.server == "Menkent", fake.server
-    print("ok  walk: a candidate that fails verification is dropped, never re-dialled")
 
 
 @with_tmp
 def test_recovery_is_disconnect_plus_connect_never_a_signal(tmp):
-    """#627 fix 4. Every attempt is a FRESH --disconnect + --air-connect.
-
-    Only a fresh connect re-authenticates with AirVPN ("Logging in AirVPN user
-    ... successfully logged in ... Selected user key"). Bluetit's internal
-    reconnect - what SIGUSR2 triggers - rebuilds tun0 from the cached profile
-    with no login at all, so it can never get a dropped peer back. Bluetit also
-    refuses a connect while it believes it is connected, so the disconnect
-    after a failed verification is load-bearing, not tidiness.
-    """
+    """#627: Each attempt must disconnect before dialing again."""
     agent, fake, _ = build(tmp, server="Aspidiske", dead=("Dalim",))
     agent.boot_check()
 
@@ -1369,16 +1205,10 @@ def test_recovery_is_disconnect_plus_connect_never_a_signal(tmp):
                      "--disconnect", "--air-connect"], pairs
     assert all(c[0] in ("--bluetit-status", "--disconnect", "--air-connect")
                for c in fake.calls), fake.calls
-    print("ok  recovery: fresh disconnect + connect for every attempt, no signal")
 
 
 def test_no_signal_path_survives_in_the_source():
-    """#611. The `kill -USR2` degradation watcher must not come back.
-
-    A grep, because this is the one regression that reads as harmless in a
-    diff. `kill -0` is fine and stays - it sends no signal, it only asks
-    whether Bluetit is still alive.
-    """
+    """#611: Keep the retired signal-based degradation watcher out of the source."""
     forbidden = ("kill -USR2", "kill -SIG", "os.kill", "pkill",
                  "import signal", "signal.SIG")
     here = os.path.dirname(os.path.abspath(__file__))
@@ -1396,20 +1226,11 @@ def test_no_signal_path_survives_in_the_source():
         assert any("USR2" in l for l in lines), \
             "%s lost the comment saying WHY there is no USR2 path - the next " \
             "person will re-add it" % name
-    print("ok  #611: no USR2 watcher in agent.py or entrypoint.sh, and both say why")
 
 
 @with_tmp
 def test_a_failed_switch_does_not_arm_the_full_cooldown(tmp):
-    """#627 fix 2. The 2026-08-02 lockout, in one test.
-
-    `_finish()` used to record unconditionally, so the boot upgrade onto a
-    tunnel that never handshook armed the full 21600 s. Three minutes later the
-    agent's own degradation watch reached bad_windows=3, called
-    budget.allowed(), was told "cooldown, ~21400s left", logged `degradation
-    switch suppressed` and did nothing for six hours. A switch that produced no
-    working tunnel must never lock out recovery from itself.
-    """
+    """#627: A failed switch must not lock out the next recovery attempt."""
     agent, fake, clock = build(
         tmp, server="Aspidiske",
         dead=("Dalim", "Piautos", "Menkent", "Ashlesha", "QuickPick"))
@@ -1436,31 +1257,11 @@ def test_a_failed_switch_does_not_arm_the_full_cooldown(tmp):
     assert allowed is False and "daily cap" in why, \
         "failed switches do not count against the daily cap: %s" % why
 
-    print("ok  cooldown: a failed switch arms the short one, still costs a daily slot")
 
 
 @with_tmp
 def test_a_boot_upgrade_does_not_lock_out_the_degradation_watch(tmp):
-    """#789. The 2026-08-04 lockout - #627's principle, one costume over.
-
-    that lands on a working but LOSSY server still armed the full 21600 s, and
-    then blocked the only instrument that can see the fault. Measured live: the
-    PR #786 recreate ran boot_upgrade onto Dalim, verified it at loss=0.0%, and
-    nine minutes later the degradation watch counted 3/3 at 6-8% loss and was
-    refused with `degradation switch suppressed: cooldown, 21034s left`. Dalim
-    read 6.0% at 1.39 MB/s where Dedalus read 0.0% at 3.49 MB/s, so load is ruled
-    out and the detector was right (#775).
-
-    The scorer cannot arbitrate this: it probes each server's ENTRY IP from a LAN
-    node and read Dalim clean the same day, which is why #767 was closed as
-    disproved. In-tunnel monitoring is the only instrument that sees it, so it
-    must not be the thing that gets suppressed.
-
-    Asserts on the cooldown ACTUALLY armed (the budget entry the switch wrote)
-    and on a real trip afterwards, never on a log string. The clock is advanced
-    by hand between windows because the fake one does not move during a scripted
-    probe (#768) - which is also what makes the timing arithmetic real here.
-    """
+    """#789: A successful boot upgrade must not block recovery from a bad pick."""
     agent, fake, clock = build(tmp, server="Aspidiske")
     agent.probe = scripted_probe(0.0)         # a clean boot pick, like Dalim's
     agent.boot_check()
@@ -1501,6 +1302,7 @@ def test_a_boot_upgrade_does_not_lock_out_the_degradation_watch(tmp):
         "inside the %ds cooldown, the next one through"
         % (windows, 2 * agent.cfg.bad_windows, agent.cfg.failed_cooldown_seconds))
     elapsed = agent.budget.clock() - armed_at
+    print(f"#789 boot upgrade corrected in {elapsed:.0f}s, {windows} windows")
     assert agent.cfg.failed_cooldown_seconds < elapsed < 600, (
         "corrected %.0fs after the boot pick - expected between the %ds cooldown "
         "and ~10 min" % (elapsed, agent.cfg.failed_cooldown_seconds))
@@ -1515,23 +1317,11 @@ def test_a_boot_upgrade_does_not_lock_out_the_degradation_watch(tmp):
             % agent.cfg.max_switches_per_day
     allowed, why = agent.budget.allowed()
     assert allowed is False and "daily cap" in why, why
-    print("ok  #789: a boot_upgrade arms the short cooldown (corrected in %.0fs, "
-          "%d windows), cap still 1 placement + 2 corrections" % (elapsed, windows))
 
 
 @with_tmp
 def test_a_blocked_ranking_open_cannot_delay_live_degradation_switch(tmp):
-    """#792 follow-up: the candidate read is not allowed back onto hard NFS.
-
-    PR #810 moved verdict writes off the watch loop, but after the third bad
-    window watch_once() still called candidates() -> read_ranking() -> open() on
-    the same hard-mounted NFS volume. A wedged read therefore stopped the
-    independently budgeted switch before the local cache fallback could run.
-
-    Seed only the local emptyDir cache, wedge the ranking open, then drive the
-    exact 3/3 degradation path. The switch must finish inside a small wall-clock
-    bound while the one ranking reader remains asleep in the simulated kernel.
-    """
+    """#792: Degradation must not wait for a hard-mounted ranking file."""
     agent, fake, _ = build(tmp, server="Aspidiske", start_ranking_reader=False)
     with open(agent.cfg.ranking_path, "rb") as fh:
         payload = fh.read()
@@ -1597,19 +1387,11 @@ def test_a_blocked_ranking_open_cannot_delay_live_degradation_switch(tmp):
         if caller.is_alive():
             caller.join(2.0)
         builtins.open = real_open
-    print("ok  #792 ranking NFS: a wedged open cannot delay the 3/3 degradation switch")
 
 
 @with_tmp
 def test_boot_metrics_and_shutdown_do_not_wait_for_blocked_ranking_nfs(tmp):
-    """Every non-reader path remains finite when the first NFS open wedges.
-
-    Boot is the only consumer allowed a wait at all, and that wait is a bounded
-    Condition wait so a healthy first read preserves the existing workflow. A
-    valid local emptyDir cache must still drive the band upgrade while the NFS
-    worker sleeps. Metrics/candidates start no replacement readers, and close()
-    never joins the wedged daemon.
-    """
+    """Only the background reader may block on the initial NFS open."""
     agent, fake, _ = build(
         tmp, server="Aspidiske", start_ranking_reader=False,
         ranking_initial_wait_seconds=0.05)
@@ -1676,7 +1458,6 @@ def test_boot_metrics_and_shutdown_do_not_wait_for_blocked_ranking_nfs(tmp):
     if worker is not None:
         worker.join(2.0)
         assert not worker.is_alive(), "the released reader ignored shutdown"
-    print("ok  #792 ranking boot: cache fail-open, metrics and shutdown stay non-blocking, one daemon")
 
 
 @with_tmp
@@ -1723,19 +1504,11 @@ def test_ranking_reader_refreshes_atomic_replacements_without_busy_looping(tmp):
         agent.candidates()
     assert reader._thread is worker
     assert sum(1 for t in threading.enumerate() if t.name == worker.name) == 1
-    print("ok  #792 ranking refresh: atomic replacement observed promptly by one sleeping daemon")
 
 
 @with_tmp
 def test_fresh_cache_adoption_cannot_be_erased_by_stale_discard(tmp):
-    """A stale consumer cannot unlink a concurrently adopted fresh cache.
-
-    Reproduce the exact lost-update interleaving from review: cached_ranking()
-    parses the old payload as expired and pauses before _discard_cache(); the
-    reader callback then tries to adopt a fresh replacement. Without one cache
-    critical section, adoption completes first and the resumed stale consumer
-    clears the fresh in-memory bytes and unlinks the newly written file.
-    """
+    """Discarding a stale cache must not unlink a concurrent replacement."""
     agent, _, _ = build(tmp, start_ranking_reader=False)
     old_doc = dict(RANKING)
     old_doc["ttl_seconds"] = 1
@@ -1819,7 +1592,6 @@ def test_fresh_cache_adoption_cannot_be_erased_by_stale_discard(tmp):
         agent.cached = ()
     assert agent.load_cache()[0]["name"] == "Dalim"
     assert agent.cached_payload == fresh_payload
-    print("ok  #792 cache race: stale discard cannot erase a fresh reader adoption")
 
 
 @with_tmp
@@ -1846,7 +1618,6 @@ def test_malformed_snapshot_fails_open_to_cache_then_quick(tmp):
     assert (names, source) == ([], "none"), (names, source)
     assert not os.path.exists(agent.cfg.cache_path), \
         "expired cache survived malformed shared storage"
-    print("ok  #792 malformed ranking: finite cache fallback, then quick at document TTL")
 
 
 @with_tmp
@@ -1885,19 +1656,11 @@ def test_wedged_reader_snapshot_and_cache_expire_on_original_ttl(tmp):
     finally:
         release_reader.set()
         builtins.open = real_open
-    print("ok  #792 ranking lease: wedged snapshot and cache expire to quick on original TTL")
 
 
 @with_tmp
 def test_a_blocked_verdict_writer_cannot_delay_switching(tmp):
-    """#792 hardening: a hard-mounted NFS write may never return.
-
-    The live servarr-media PVC is NFSv4.2 mounted `hard`. mkdir/open/write/fsync/
-    replace therefore need not raise when storage disappears; any one of them can
-    sleep in the kernel indefinitely. The third bad window must still reach the
-    independently budgeted switch decision promptly, with exactly one daemon
-    writer and one latest-useful pending publication behind a wedged write.
-    """
+    """#792: A stalled NFS verdict write must not delay a switch."""
     verdict_dir = os.path.join(tmp, "hard-nfs", "verdicts")
     agent, fake, clock = build(
         tmp, server="Aspidiske", verdict_dir=verdict_dir,
@@ -2004,7 +1767,6 @@ def test_a_blocked_verdict_writer_cannot_delay_switching(tmp):
         if close is not None:
             close()
         builtins.open = real_open
-    print("ok  #792 NFS: blocked writer is bounded, per-server evidence preserved, switch budget independent")
 
 
 @with_tmp
@@ -2054,7 +1816,6 @@ def test_verdict_pending_set_has_a_hard_bound(tmp):
     if worker is not None:
         worker.join(2.0)
         assert not worker.is_alive(), "the bounded-set worker did not stop"
-    print("ok  #792 queue bound: reject a new destination, never erase accepted evidence")
 
 
 @with_tmp
@@ -2104,24 +1865,11 @@ def test_a_wedged_verdict_worker_cannot_hold_process_shutdown(tmp):
     assert not worker.is_alive(), "the released daemon did not observe shutdown"
     assert not os.path.exists(agent.verdict_path("Piautos")), \
         "shutdown processed a pending verdict after it was told to stop"
-    print("ok  #792 shutdown: a wedged daemon is never joined and queued work is discarded")
 
 
 @with_tmp
 def test_shutdown_claims_stop_before_waiting_for_completion_log(tmp):
-    """Shutdown must discard queued storage work before waiting on a log.
-
-    A completion log is allowed to finish so shutdown cannot return while the
-    daemon still touches stdout. But `_logging` is outside the Condition while
-    the handler runs. If shutdown waits for it BEFORE setting `_stopping` and
-    clearing `_pending`, the worker can finish the log, reacquire the Condition
-    first, pop a second destination, and enter a new hard-NFS syscall while
-    teardown is trying to stop it. The race reproduced 200/200 times in review.
-
-    Block the first completion log, queue a second destination behind it, and
-    instrument shutdown's Condition.wait(). At the instant shutdown starts
-    waiting, acceptance must already be stopped and pending storage work gone.
-    """
+    """Discard queued writes before waiting on a blocked shutdown log."""
     written = []
     second_write_started = threading.Event()
 
@@ -2216,20 +1964,11 @@ def test_shutdown_claims_stop_before_waiting_for_completion_log(tmp):
     assert second_write_started.is_set() is False and written == ["Dalim"], (
         "shutdown let the queued destination enter storage after teardown "
         "started: %s" % written)
-    print("ok  #792 shutdown order: stop and discard pending before waiting for completion log")
 
 
 @with_tmp
 def test_verdict_completion_and_shutdown_cannot_race_logging(tmp):
-    """A completed write cannot log after shutdown starts finalization.
-
-    The worker used to mark itself idle and snapshot `_stopping` before the log
-    call. shutdown() could then set `_stopping=True` and return while the daemon
-    was about to touch stdout. This fixture blocks inside the completion handler
-    to make that completion-versus-shutdown interleaving deterministic. Shutdown
-    now claims stopping before it waits, but still must not return until this
-    already-started non-storage phase finishes.
-    """
+    """A completed write cannot log after shutdown starts finalization."""
     verdict_dir = os.path.join(tmp, "completion-race", "verdicts")
     agent, _, _ = build(
         tmp, verdict_dir=verdict_dir, verdict_producer_id="cluster-default")
@@ -2285,19 +2024,11 @@ def test_verdict_completion_and_shutdown_cannot_race_logging(tmp):
     worker = publisher._thread
     worker.join(2.0)
     assert not worker.is_alive(), "the completion-race worker did not stop cleanly"
-    print("ok  #792 completion/shutdown: logging finishes before idle or shutdown returns")
 
 
 @with_tmp
 def test_degradation_publishes_a_durable_shared_verdict(tmp):
-    """#792: the in-tunnel verdict must outlive this pod and this producer.
-
-    The scorer's entry-IP probe read Dalim clean while this exact path measured
-    6-24% loss through the tunnel. The agent is therefore the authority for the
-    verdict. Publish it as soon as bad_windows is reached, even when the switch
-    budget refuses the switch: a recreate must not erase the only measurement
-    that can stop the ranking putting us straight back on the server.
-    """
+    """#792: Shared verdicts must outlive the producer pod."""
     verdict_dir = os.path.join(tmp, "shared", "verdicts")
     agent, fake, _ = build(
         tmp, server="Aspidiske", verdict_dir=verdict_dir,
@@ -2396,20 +2127,11 @@ def test_degradation_publishes_a_durable_shared_verdict(tmp):
         verdict_producer_id="cluster-default", verdict_ttl_seconds=21600)
     assert os.path.exists(recreated.verdict_path("Aspidiske")), \
         "a pod recreation forgot the lossy-server verdict"
-    print("ok  #792: degradation publishes atomic per-producer/server verdicts on shared storage")
 
 
 @with_tmp
 def test_bad_windows_are_bound_to_one_unchanged_session(tmp):
-    """#792 reviews: never carry loss evidence across a tunnel session.
-
-    The AirVPN sidecar can reconnect independently while this process stays up.
-    Two bad Dalim windows followed by one Dedalus window must not become a 3/3
-    verdict against Dedalus, and a reconnect during the probe makes that whole
-    window unattributable. A six-hour shared ejection needs three windows from
-    one unchanged server, not three windows from whatever names were observed
-    after each probe.
-    """
+    """#792: Never carry probe losses across tunnel sessions, even on the same server."""
     def sub(name):
         path = os.path.join(tmp, name)
         os.makedirs(path)
@@ -2514,19 +2236,11 @@ def test_bad_windows_are_bound_to_one_unchanged_session(tmp):
         "tripped a false ejection (#792 review)")
     assert agent.consecutive_bad == 1, agent.consecutive_bad
     assert glob.glob(os.path.join(verdict_dir, "*.json")) == []
-    print("ok  #792 race: bad windows belong to one unchanged tunnel session; reconnects discard or reset attribution")
 
 
 @with_tmp
 def test_cache_is_the_fallback_when_the_file_goes_away(tmp):
-    """Fresh ranking > still-fresh cache > quick after the original TTL.
-
-    The cache carries the same measured generation as ranking.json; it is not a
-    new lease. If the scorer stays down after publishing an ejected ranking,
-    keeping that filtered list forever makes a six-hour verdict permanent. Once
-    restoration information is unavailable and the original ranking expires,
-    fail open to `quick` instead of inventing a hidden pre-ejection base.
-    """
+    """Use the cache only until the original ranking expires, then fall back to quick."""
     agent, fake, clock = build(tmp, server="Aspidiske")
     assert agent.read_ranking(), "the fresh read failed"
     assert os.path.exists(agent.cfg.cache_path)
@@ -2556,13 +2270,11 @@ def test_cache_is_the_fallback_when_the_file_goes_away(tmp):
     agent.cached_payload = None
     names, source = agent.candidates()
     assert (names, source) == ([], "none"), (names, source)
-    print("ok  #792 fail-open cache: fresh > finite cache > quick after scorer outage")
 
 
 @with_tmp
 def test_budget_survives_a_restart(tmp):
-    """The launcher restarts a crashed agent.py. An in-memory budget would let a
-    crash loop switch every restart, straight through the 6 h cooldown."""
+    """Restarting the agent must not reset the switch budget."""
     agent, _, clock = build(tmp, server="Aspidiske")
     agent.probe = scripted_probe(9.0)
     for _ in range(agent.cfg.bad_windows):
@@ -2582,26 +2294,11 @@ def test_budget_survives_a_restart(tmp):
     clock.sleep(cfg.cooldown_seconds + 1)
     allowed, _ = fresh.budget.allowed()
     assert allowed is True, "the restored cooldown never expires"
-    print("ok  budget: the cooldown and the daily cap survive an agent restart")
 
 
 @with_tmp
 def test_switch_budget_is_exported_at_scrape_time(tmp):
-    """#783. The alert has to read the number the agent ENFORCES.
-
-    vpn_agent_switches_total cannot express the cap: _finish() calls
-    budget.record() unconditionally but increments switches[] only `if connected
-    and counted_as`, and the counter has no window while the budget prunes on a
-    rolling 24 h. So the two cases here are the two the counter gets wrong - a
-    switch that ends with NO tunnel, and entries ageing out - plus the cooldown,
-    which is the other half of allowed() and the thing that made the 2026-08-02
-    and 2026-08-04 lockouts invisible (#627, #789).
-
-    Every number below comes out of a real ag.render_metrics() call against the
-    real SwitchBudget - build() stubs probe() and throughput_since() only - and is
-    cross-checked against allowed() and against the on-disk switches.json, which
-    is the same cross-check the live verification does.
-    """
+    """#783: Scrapes must report the enforced budget without modifying it."""
     agent, fake, clock = build(tmp, server="Aspidiske",
                                refused=("Dalim", "Piautos", "Menkent", "Ashlesha"),
                                silent=("QuickPick",))
@@ -2683,8 +2380,6 @@ def test_switch_budget_is_exported_at_scrape_time(tmp):
     assert agent.budget.history == [], "allowed() is the path that prunes"
     assert metric(agent, "vpn_agent_switch_escapes_used") == 0, \
         "no switch in this test went past the budget, yet the escape gauge moved"
-    print("ok  #783: the budget is exported at scrape time - a no-tunnel switch "
-          "counts, the cooldown counts down, exhausted tracks allowed()")
 
 
 def _intake_env_off():
@@ -2727,12 +2422,7 @@ class FakeIntake:
 
 
 def test_intake_config_requires_a_token():
-    """#817: VPN_AGENT_INTAKE_URL without a token must fail at startup.
-
-    The scorer's intake answers 503 to a bearer-less POST by design, so an
-    agent in that state could measure faults and silently publish nothing -
-    the exact lie-detect-later failure the rest of this agent refuses.
-    """
+    """#817: Reject an intake URL without authentication at startup."""
     _intake_env_off()
     try:
         os.environ["VPN_AGENT_INTAKE_URL"] = "http://relay:8080/verdict"
@@ -2747,17 +2437,11 @@ def test_intake_config_requires_a_token():
         assert cfg.intake_token == "secret"
     finally:
         _intake_env_off()
-    print("ok  #817 intake config: URL without a token refuses to start")
 
 
 @with_tmp
 def test_intake_verdicts_are_posted_not_written(tmp):
-    """#817: in intake mode the same verdict goes out as a POST, not a file.
-
-    Same publish_bad_server() gate, same document, same producer identity -
-    only the transport changes. Nothing may appear in the verdict directory,
-    because on Nick's VM that path is not the shared store the scorer reads.
-    """
+    """#817: HTTP intake replaces file publication."""
     _intake_env_off()
     try:
         intake = FakeIntake()
@@ -2795,17 +2479,11 @@ def test_intake_verdicts_are_posted_not_written(tmp):
             "intake mode still wrote verdict files"
     finally:
         _intake_env_off()
-    print("ok  #817 intake transport: verdict POSTed with bearer, no file written")
 
 
 @with_tmp
 def test_intake_http_failures_raise_and_the_worker_survives(tmp):
-    """#817: a failed POST behaves like a failed write, and the worker lives on.
-
-    The publisher is best-effort by design (#792): an intake outage must log
-    and drop the verdict, never crash the worker or delay the budgeted switch.
-    A later verdict must still go out once the intake recovers.
-    """
+    """#817: A failed POST must not stop the publisher."""
     import urllib.error
     _intake_env_off()
     try:
@@ -2842,17 +2520,11 @@ def test_intake_http_failures_raise_and_the_worker_survives(tmp):
         assert len(intake.requests) == 3
     finally:
         _intake_env_off()
-    print("ok  #817 intake failures: raise like a failed write, worker survives, retry works")
 
 
 @with_tmp
 def test_ranking_reader_adopts_http_documents(tmp):
-    """#817: fetch mode runs the same validation, snapshot and cache pipeline.
-
-    The only difference from file mode is where the bytes come from. A valid
-    document must be adopted into memory AND the local cache; a failing fetch
-    publishes an absent snapshot the same way an unreadable file does.
-    """
+    """#817: HTTP rankings use the same validation and cache as file rankings."""
     _intake_env_off()
     try:
         agent, _, _ = build(
@@ -2875,11 +2547,7 @@ def test_ranking_reader_adopts_http_documents(tmp):
 
 @with_tmp
 def test_ranking_fetch_failure_fails_open(tmp):
-    """#817: an unreachable ranking source behaves like an unreadable file.
-
-    No snapshot, empty fresh read, cache fallback still works, and the worker
-    keeps polling for recovery.
-    """
+    """#817: An unreachable HTTP source behaves like an unreadable ranking file."""
     import urllib.error
     _intake_env_off()
     try:
@@ -2921,12 +2589,10 @@ def test_dry_run_takes_no_action(tmp):
         "dry-run published a verdict and changed the shared ranking"
     assert agent.verdict_publisher._thread is None, \
         "dry-run started a verdict writer even though it must publish nothing"
-    print("ok  dry run: logs the switch and verdict, starts no writer, touches nothing")
 
 
 def test_goldcrest_is_bounded_by_bytes():
-    """The 673 MB prompt loop. `head -n` does not save you, the prompt has no
-    newline, and `< /dev/null` does not stop it either."""
+    """Bound prompt output by bytes because it may contain no newlines."""
     tmp = tempfile.mkdtemp()
     try:
         fake = os.path.join(tmp, "goldcrest")
@@ -2966,7 +2632,6 @@ def test_parse_status():
     assert ag.parse_status(connected) == "Aspidiske"
     assert ag.parse_status("Bluetit is not connected") is None
     assert ag.parse_status("") is None
-    print("ok  parse_status: exact name out, 'is not connected' is not a match")
 
 
 def test_parse_router():
@@ -2974,7 +2639,6 @@ def test_parse_router():
     assert ag.parse_router("From 192.168.10.1 icmp_seq=1 Destination Host Unreachable\n") is None
     assert ag.parse_router("From 999.168.10.1 icmp_seq=1 Time to live exceeded\n") is None
     assert ag.parse_router("") is None
-    print("ok  parse_router: only a valid TTL-exceeded IPv4 router is accepted")
 
 
 def test_parse_ping():
@@ -2987,7 +2651,6 @@ rtt min/avg/max/mdev = 26.0/27.0/28.0/1.0 ms
     dead = "50 packets transmitted, 0 received, 100% packet loss, time 9800ms\n"
     loss, rtt = ag.parse_ping(dead)
     assert loss == 100.0 and rtt == float("inf"), (loss, rtt)
-    print("ok  parse_ping: exact loss from the counts")
 
 
 if __name__ == "__main__":
@@ -2997,64 +2660,9 @@ if __name__ == "__main__":
     if sys.argv[1:]:
         raise SystemExit("unknown arguments: %s" % " ".join(sys.argv[1:]))
 
-    test_parse_status()
-    test_parse_ping()
-    test_goldcrest_is_bounded_by_bytes()
-    test_stale_ranking_is_absent()
-    test_ranking_schema_and_time_bounds()
-    test_invalid_shared_and_cached_rankings_fail_open()
-    test_ranking_age_is_measured_at_scrape_time()
-    test_tunnel_device_is_measured_at_scrape_time()
-    test_switch_in_progress_marks_the_device_rebuild()
-    test_current_server_is_refreshed_every_window()
-    test_boot_in_band_stays_put()
-    test_boot_out_of_band_upgrades()
-    test_boot_without_a_ranking_stays_on_quick()
-    test_degradation_counting()
-    test_home_side_windows_do_not_blame_the_server()
-    test_parse_router()
-    test_router_discovery_retries_until_cached()
-    test_lan_and_tunnel_probes_share_a_window()
-    test_high_loss_counts_on_a_busy_tunnel_too()
-    test_throughput_is_measured_not_assumed()
-    test_a_window_too_short_to_measure_is_no_measurement()
-    test_throughput_metrics_are_measurements()
-    test_dead_tunnel_is_the_liveness_probes_job()
-    test_cooldown_and_daily_cap()
-    test_an_escape_switch_passes_cap_and_cooldown()
-    test_an_escape_needs_a_recent_placement()
-    test_an_escape_fires_for_a_capped_short_cooldown_placement()
-    test_budget_adopts_the_old_two_field_file()
-    test_failed_connect_walks_the_pool()
-    test_every_candidate_fails_ends_on_quick()
-    test_recovery_never_spends_the_quick_reserve()
-    test_wrong_tunnel_device_fails_the_switch()
-    test_verification_rejects_a_lying_status_string()
-    test_a_failed_candidate_is_dropped_not_redialled()
-    test_recovery_is_disconnect_plus_connect_never_a_signal()
-    test_no_signal_path_survives_in_the_source()
-    test_a_failed_switch_does_not_arm_the_full_cooldown()
-    test_a_boot_upgrade_does_not_lock_out_the_degradation_watch()
-    test_a_blocked_ranking_open_cannot_delay_live_degradation_switch()
-    test_boot_metrics_and_shutdown_do_not_wait_for_blocked_ranking_nfs()
-    test_ranking_reader_refreshes_atomic_replacements_without_busy_looping()
-    test_fresh_cache_adoption_cannot_be_erased_by_stale_discard()
-    test_malformed_snapshot_fails_open_to_cache_then_quick()
-    test_wedged_reader_snapshot_and_cache_expire_on_original_ttl()
-    test_a_blocked_verdict_writer_cannot_delay_switching()
-    test_verdict_pending_set_has_a_hard_bound()
-    test_a_wedged_verdict_worker_cannot_hold_process_shutdown()
-    test_shutdown_claims_stop_before_waiting_for_completion_log()
-    test_verdict_completion_and_shutdown_cannot_race_logging()
-    test_degradation_publishes_a_durable_shared_verdict()
-    test_bad_windows_are_bound_to_one_unchanged_session()
-    test_cache_is_the_fallback_when_the_file_goes_away()
-    test_budget_survives_a_restart()
-    test_switch_budget_is_exported_at_scrape_time()
-    test_dry_run_takes_no_action()
-    test_intake_config_requires_a_token()
-    test_intake_verdicts_are_posted_not_written()
-    test_intake_http_failures_raise_and_the_worker_survives()
-    test_ranking_reader_adopts_http_documents()
-    test_ranking_fetch_failure_fails_open()
+    tests = [fn for name, fn in globals().items() if name.startswith("test_")]
+    assert tests, "no self-checks found"
+    for test in tests:
+        test()
+        print("ok ", test.__name__)
     print("ALL AGENT SELF-CHECKS PASSED")

@@ -7,24 +7,10 @@ tmp="$(mktemp -d)"
 output="$(mktemp)"
 trap 'rm -rf "$tmp"; rm -f "$output"' EXIT
 
-pass_count=0
-fail_count=0
+source "$(dirname "${BASH_SOURCE[0]}")/fixture-results.sh"
 
 unset SOPS_AGE_KEY SOPS_AGE_KEY_FILE
 throwaway_key="AGE-SECRET-KEY-1$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' | tr a-f A-F)"
-
-pass() {
-  pass_count=$((pass_count + 1))
-  printf 'ok - %s\n' "$1"
-}
-
-fail() {
-  fail_count=$((fail_count + 1))
-  printf 'not ok - %s\n' "$1" >&2
-  if [ -s "$output" ]; then
-    sed 's/^/  /' "$output" >&2
-  fi
-}
 
 SECRET_A="alpha-secret-42"
 SECRET_B="bravo-secret-42"

@@ -393,10 +393,6 @@ def parse_industry(html):
     return match.group(1).strip() if match and match.group(1).strip() else None
 
 
-def fetch_sector(ticker):
-    return parse_sector(_get(QUOTE_URL, {"t": ticker, "p": "d"}).text)
-
-
 def fetch_profile(ticker):
     """Sector and industry from one quote page."""
     html = _get(QUOTE_URL, {"t": ticker, "p": "d"}).text

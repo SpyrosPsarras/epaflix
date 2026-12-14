@@ -106,21 +106,7 @@ done
 [ -s "$tmp/port" ] || { echo "stub qBittorrent never came up" >&2; exit 1; }
 url="http://127.0.0.1:$(cat "$tmp/port")"
 
-pass_count=0
-fail_count=0
-
-pass() {
-  pass_count=$((pass_count + 1))
-  printf 'ok - %s\n' "$1"
-}
-
-fail() {
-  fail_count=$((fail_count + 1))
-  printf 'not ok - %s\n' "$1" >&2
-  if [ -s "$output" ]; then
-    sed 's/^/  /' "$output" >&2
-  fi
-}
+source "$(dirname "${BASH_SOURCE[0]}")/fixture-results.sh"
 
 # One tree per case: the script unlinks, so cases cannot share a fixture.
 #   s01e01 / s01e02  redundant - a temp name and a library name for one inode
@@ -280,9 +266,4 @@ else
   fail "temp-redundant-name-unlink.py is executable"
 fi
 
-printf '%s\n' "1..$((pass_count + fail_count))"
-if [ "$fail_count" -ne 0 ]; then
-  printf '%s fixture test(s) failed\n' "$fail_count" >&2
-  exit 1
-fi
-printf 'All %s fixture tests passed.\n' "$pass_count"
+finish_fixtures

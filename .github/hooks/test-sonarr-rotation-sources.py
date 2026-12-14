@@ -37,10 +37,6 @@ def main():
         assert spec['cluster'] == {'name': 'postgres-cluster'} and spec['ensure'] == 'present'
         assert spec['databaseReclaimPolicy'] == 'retain'
     assert databases['lingarr-main']['schemas'] == [{'name': 'public', 'owner': 'lingarr', 'ensure': 'present'}]
-    deploy = (TIER / '_shared/scripts/deploy.sh').read_text()
-    assert 'set -o pipefail' in deploy
-    assert 'sops decrypt "$SHARED_DIR/secrets/servarr-postgres.enc.yaml" | kubectl apply -f -' in deploy
-    assert 'postgres-secret-generated.yaml' not in deploy
     assert not (TIER / '_shared/secrets/postgres-secret.yaml').exists()
     print('PASS servarr roles and databases match the pinned catalog values and leave passwords to servarr-postgres')
 

@@ -65,7 +65,6 @@ def test_shortlist():
     assert picks.index("Dedalus") < picks.index("Felix"), "headroom order broken"
 
     assert vp.headroom(FIXTURE[0]) > vp.headroom(FIXTURE[1])
-    print("ok  shortlist: health/country/load filters + headroom order + top-5 cap")
 
 
 def test_probe_gate():
@@ -84,7 +83,6 @@ def test_probe_gate():
     assert "Anser" not in ranked, "22%% loss must be rejected by the gate, got %s" % ranked
     assert ranked[0] == "Dedalus", "Dedalus must beat Anser and Felix, got %s" % ranked
     assert ranked == ["Dedalus", "Felix", "Menkent"], ranked
-    print("ok  probe gate: Anser rejected at 22%, Dedalus wins, loss>rtt>load order")
 
 
 def test_parse_ping():
@@ -110,7 +108,6 @@ rtt min/avg/max/mdev = 26.0/27.0/28.0/1.0 ms
 """
     loss, _ = vp.parse_ping(fine_grained)
     assert loss == 0.67, "sub-1%% loss must survive the integer rounding, got %s" % loss
-    print("ok  parse_ping: exact loss from counts, inf RTT on total loss")
 
 
 def test_document_contract():
@@ -123,15 +120,10 @@ def test_document_contract():
     assert set(doc["servers"][0]) == {
         "name", "entry_ip", "loss_pct", "rtt_ms", "load", "bw_max", "headroom"
     }, doc["servers"][0]
-    print("ok  contract: schema 1, RFC3339 UTC stamp, exact server fields")
 
 
 def test_atomic_publish():
-    """A reader must never see a partial document, and no temp file may survive.
-
-    Written as a race on purpose: an in-place `open(path, "w")` write passes a
-    single-shot check and fails this one.
-    """
+    """Readers must never see a partial document or leaked temporary file."""
     d = tempfile.mkdtemp()
     try:
         path = os.path.join(d, "ranking.json")
@@ -191,12 +183,7 @@ def _verdict(path, producer, server, observed_at, source="vpn-agent", ttl=21600,
 
 
 def test_agent_verdicts_eject_servers_with_a_bounded_fail_open_cap():
-    """#792: sustained in-tunnel evidence removes, but cannot empty, ranking.
-
-    Two producers share /media and publish separate files. The scorer must merge
-    them, validate the source/schema/timestamp, and cap ejection at half of the
-    otherwise-good ranking. Malformed and stale verdicts fail open.
-    """
+    """#792: Sustained loss can remove servers but must not empty the ranking."""
     d = tempfile.mkdtemp()
     try:
         verdict_dir = os.path.join(d, "verdicts")
@@ -326,14 +313,7 @@ def test_agent_verdicts_eject_servers_with_a_bounded_fail_open_cap():
 
 
 def test_verdict_refresh_publish_failure_keeps_consumers_identical_and_retries():
-    """#792 review: an NFS failure cannot split file and HTTP consumers.
-
-    The shared file and State.payload are one publication contract. If the
-    atomic file replace fails, the HTTP state must stay on the old bytes so the
-    next reconciliation still sees a change and retries. Committing memory on a
-    failed write leaves k3s on the old ranking, Nick on the new one, and makes
-    the transient failure permanent until another score cycle.
-    """
+    """#792: A failed NFS write must not split file and HTTP rankings."""
     d = tempfile.mkdtemp()
     old_publish = vp.publish
     try:
@@ -398,13 +378,7 @@ def test_verdict_refresh_publish_failure_keeps_consumers_identical_and_retries()
 
 
 def test_restart_restores_servers_when_verdict_expires_or_breaks():
-    """#792 review: an ejection lease must stay finite across scorer restart.
-
-    ranking.json is already ejected, so it cannot be used as the pre-ejection
-    base on startup. The scorer must persist the measured base separately and
-    recover it after a restart; otherwise an expired or malformed verdict keeps
-    the hidden server banned throughout an API/probe outage.
-    """
+    """#792: Restarting the scorer must not extend an ejection."""
     d = tempfile.mkdtemp()
     try:
         verdict_dir = os.path.join(d, "verdicts")
@@ -478,17 +452,7 @@ def test_restart_restores_servers_when_verdict_expires_or_breaks():
 
 
 def test_missing_or_corrupt_base_state_fails_open_without_guessing():
-    """#792 second review: unavailable restoration data must never be invented.
-
-    This is explicitly a post-upgrade loss: ranking.json is already the ejected
-    public view and ranking-base.json existed before it was deleted/corrupted.
-    The hidden row cannot be reconstructed from public bytes. Safe fail-open is
-    therefore bounded and honest: keep the last public bytes with their original
-    timestamp, disable verdict reconciliation, let consumers reject them at the
-    ranking TTL, and recover only after a fresh API/probe cycle writes a new
-    journal. Adopting the filtered public list as a measured base would make the
-    hidden server impossible to restore and could apply still more ejections.
-    """
+    """#792: Never reconstruct a missing or corrupt base ranking by guessing."""
     d = tempfile.mkdtemp()
     try:
         c = cfg(
@@ -545,13 +509,7 @@ def test_missing_or_corrupt_base_state_fails_open_without_guessing():
 
 
 def test_base_state_requires_the_complete_ranking_row_contract():
-    """#792 second review: hidden rows must be safe to publish later.
-
-    A journal row is not merely an identifier. Expiry republishes it into the
-    public ranking, so every hidden row must satisfy the exact schema-1 server
-    contract before the journal is trusted. Name-only, wrong-type and extra-key
-    rows are all corruption and fail open by disabling restoration.
-    """
+    """#792: Validate hidden rows before they can be restored."""
     valid = {"name": "Dedalus", "entry_ip": "1.1.1.2", "loss_pct": 0.0,
              "rtt_ms": 21.0, "load": 11, "bw_max": 20000,
              "headroom": 17900}
@@ -577,7 +535,6 @@ def test_base_state_requires_the_complete_ranking_row_contract():
                 "a malformed hidden ranking row was accepted and can be "
                 "published into schema 1 when a verdict expires (#792 second "
                 "review): keys=%s" % sorted(hidden))
-    print("ok  #792 base journal: every hidden row satisfies the complete public contract")
 
 
 def test_stale_ranking_keeps_its_timestamp():
@@ -610,13 +567,7 @@ def test_stale_ranking_keeps_its_timestamp():
 
 
 def test_verdict_filename_matches_the_agent_so_file_and_http_overwrite():
-    """#817: HTTP and file intakes must hit the same per-(producer,server) path.
-
-    Otherwise a Nick HTTP verdict and a Nick file verdict for the same server
-    land in two separate files, load_active_verdicts keeps the newer one and
-    drops the other, and the producer is the loser for racing its own writes.
-    The filename helper has to be byte-equal to the agent's verdict_path().
-    """
+    """#817: File and HTTP verdicts share one path per producer and server."""
     import hashlib
     identity = "nick\0pias".encode("utf-8")
     expected = hashlib.sha256(identity).hexdigest()[:24] + ".json"
@@ -627,17 +578,10 @@ def test_verdict_filename_matches_the_agent_so_file_and_http_overwrite():
     )
     assert vp.verdict_filename("nick", "PIAS") == vp.verdict_filename("nick", "pias"), \
         "verdict_filename must lowercase the server like the agent does"
-    print("ok  #817 verdict_filename: HTTP/file intakes share the per-(producer,server) path")
 
 
 def test_intake_endpoint_validates_and_persists_then_ejects_like_file_intake():
-    """#817: Nick HTTP verdicts coexist with k3s file verdicts in one ranking.
-
-    Same parse_verdict, same refresh_ejections, same cap. The endpoint is an
-    alternate path into one store, not a parallel scorer. Acceptance: a Nick
-    verdict and a k3s verdict coexist, both eject, both restore on expiry,
-    and file bytes and HTTP bytes stay byte-identical throughout.
-    """
+    """#817: Merge HTTP and file verdicts into the same ranking."""
     d = tempfile.mkdtemp()
     try:
         verdict_dir = os.path.join(d, "verdicts")
@@ -729,12 +673,7 @@ def test_intake_endpoint_validates_and_persists_then_ejects_like_file_intake():
 
 
 def test_intake_endpoint_rejects_invalid_documents_without_persisting():
-    """#817: validation is one rule set, applied before any disk write.
-
-    A bad verdict must NEVER reach cfg.verdict_dir. The endpoint reuses
-    parse_verdict(), and the same future-skew / ttl / loss range checks that
-    the file intake runs apply here.
-    """
+    """#817: Validate before any disk write."""
     d = tempfile.mkdtemp()
     try:
         verdict_dir = os.path.join(d, "verdicts")
@@ -787,14 +726,7 @@ def test_intake_endpoint_rejects_invalid_documents_without_persisting():
 
 
 def test_intake_endpoint_auth():
-    """#817: bearer token gates the intake endpoint, constant-time compare.
-
-    The intake must refuse every request without a correct bearer token,
-    including no header, a wrong token, and a prefix that is not 'Bearer '.
-    Without a token, the endpoint must report 503 and refuse to accept any
-    verdict - leaving the unauthenticated endpoint disabled is the only safe
-    fail-open when the credential is missing.
-    """
+    """#817: Require bearer authentication for intake."""
     import io
 
     class _Hdr:
@@ -847,23 +779,12 @@ def test_intake_endpoint_auth():
         status = run_case(tok, header, b)
         assert status.startswith(b"HTTP/1.1 " + expected), \
             "auth case %r: expected status %s, got %r" % (label, expected, status)
-    print("ok  #817 intake auth: 503 empty token, 401 missing/wrong, 202 right")
 
 
 if __name__ == "__main__":
-    test_shortlist()
-    test_probe_gate()
-    test_parse_ping()
-    test_document_contract()
-    test_atomic_publish()
-    test_agent_verdicts_eject_servers_with_a_bounded_fail_open_cap()
-    test_verdict_refresh_publish_failure_keeps_consumers_identical_and_retries()
-    test_restart_restores_servers_when_verdict_expires_or_breaks()
-    test_missing_or_corrupt_base_state_fails_open_without_guessing()
-    test_base_state_requires_the_complete_ranking_row_contract()
-    test_stale_ranking_keeps_its_timestamp()
-    test_verdict_filename_matches_the_agent_so_file_and_http_overwrite()
-    test_intake_endpoint_validates_and_persists_then_ejects_like_file_intake()
-    test_intake_endpoint_rejects_invalid_documents_without_persisting()
-    test_intake_endpoint_auth()
+    tests = [fn for name, fn in globals().items() if name.startswith("test_")]
+    assert tests, "no self-checks found"
+    for test in tests:
+        test()
+        print("ok ", test.__name__)
     print("ALL SELF-CHECKS PASSED")

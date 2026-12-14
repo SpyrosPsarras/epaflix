@@ -8,21 +8,7 @@ output="$(mktemp)"
 stub_pid=""
 trap 'rm -rf "$tmp"; rm -f "$output"; [ -n "$stub_pid" ] && kill "$stub_pid" 2>/dev/null' EXIT
 
-pass_count=0
-fail_count=0
-
-pass() {
-  pass_count=$((pass_count + 1))
-  printf 'ok - %s\n' "$1"
-}
-
-fail() {
-  fail_count=$((fail_count + 1))
-  printf 'not ok - %s\n' "$1" >&2
-  if [ -s "$output" ]; then
-    sed 's/^/  /' "$output" >&2
-  fi
-}
+source "$(dirname "${BASH_SOURCE[0]}")/fixture-results.sh"
 
 run_checker() {
   local fixture="$1"
@@ -52,7 +38,9 @@ if ! python3 -c 'import yaml' >/dev/null 2>&1; then
   exit 1
 fi
 
-cat >"$tmp/clean.yaml" <<'YAML'
+blueprint() {
+  {
+    cat <<'YAML'
 apiVersion: v1
 kind: Secret
 metadata:
@@ -60,6 +48,12 @@ metadata:
 stringData:
   fixture-blueprint.yaml: |
     version: 1
+YAML
+    cat
+  } >"$tmp/$1"
+}
+
+blueprint clean.yaml <<'YAML'
     metadata:
       name: fixture
     entries:
@@ -84,14 +78,7 @@ stringData:
 YAML
 expect_pass "clean payload passes (resolvable !KeyOf, !Find, absent identifiers-only entry)" clean.yaml
 
-cat >"$tmp/876-replay.yaml" <<'YAML'
-apiVersion: v1
-kind: Secret
-metadata:
-  name: fixture-blueprint
-stringData:
-  fixture-blueprint.yaml: |
-    version: 1
+blueprint 876-replay.yaml <<'YAML'
     entries:
     - model: authentik_core.group
       id: fixture-group-a
@@ -100,14 +87,7 @@ stringData:
 YAML
 expect_fail "#876 replay: misindented entry item is rejected (expected <block end>, but found '-')" 876-replay.yaml
 
-cat >"$tmp/940-replay.yaml" <<'YAML'
-apiVersion: v1
-kind: Secret
-metadata:
-  name: fixture-blueprint
-stringData:
-  fixture-blueprint.yaml: |
-    version: 1
+blueprint 940-replay.yaml <<'YAML'
     entries:
     - model: authentik_core.group
       id: fixture-group-retired
@@ -141,14 +121,7 @@ else
   fail "layer 1 alone parses the #940 replay cleanly (so layer 2 is load-bearing)"
 fi
 
-cat >"$tmp/dangling-keyof.yaml" <<'YAML'
-apiVersion: v1
-kind: Secret
-metadata:
-  name: fixture-blueprint
-stringData:
-  fixture-blueprint.yaml: |
-    version: 1
+blueprint dangling-keyof.yaml <<'YAML'
     entries:
     - model: authentik_core.user
       id: fixture-user
@@ -160,14 +133,7 @@ stringData:
 YAML
 expect_fail "!KeyOf at an id no entry declares is rejected" dangling-keyof.yaml
 
-cat >"$tmp/absent-with-attrs.yaml" <<'YAML'
-apiVersion: v1
-kind: Secret
-metadata:
-  name: fixture-blueprint
-stringData:
-  fixture-blueprint.yaml: |
-    version: 1
+blueprint absent-with-attrs.yaml <<'YAML'
     entries:
     - model: authentik_core.group
       id: fixture-group-retired
@@ -179,14 +145,7 @@ stringData:
 YAML
 expect_fail "state:absent entry carrying attrs is rejected" absent-with-attrs.yaml
 
-cat >"$tmp/find-absent-sibling.yaml" <<'YAML'
-apiVersion: v1
-kind: Secret
-metadata:
-  name: fixture-blueprint
-stringData:
-  fixture-blueprint.yaml: |
-    version: 1
+blueprint find-absent-sibling.yaml <<'YAML'
     entries:
     - model: authentik_core.group
       id: fixture-group-retired
@@ -203,14 +162,7 @@ stringData:
 YAML
 expect_fail "!Find matching a state:absent sibling entry is rejected" find-absent-sibling.yaml
 
-cat >"$tmp/find-three-elements.yaml" <<'YAML'
-apiVersion: v1
-kind: Secret
-metadata:
-  name: fixture-blueprint
-stringData:
-  fixture-blueprint.yaml: |
-    version: 1
+blueprint find-three-elements.yaml <<'YAML'
     entries:
     - model: authentik_core.user
       id: fixture-user
@@ -222,14 +174,7 @@ stringData:
 YAML
 expect_fail "!Find as a 3-element list is rejected" find-three-elements.yaml
 
-cat >"$tmp/find-scalar.yaml" <<'YAML'
-apiVersion: v1
-kind: Secret
-metadata:
-  name: fixture-blueprint
-stringData:
-  fixture-blueprint.yaml: |
-    version: 1
+blueprint find-scalar.yaml <<'YAML'
     entries:
     - model: authentik_core.user
       id: fixture-user
@@ -240,14 +185,7 @@ stringData:
 YAML
 expect_fail "!Find as a bare scalar is rejected" find-scalar.yaml
 
-cat >"$tmp/unregistered-tag.yaml" <<'YAML'
-apiVersion: v1
-kind: Secret
-metadata:
-  name: fixture-blueprint
-stringData:
-  fixture-blueprint.yaml: |
-    version: 1
+blueprint unregistered-tag.yaml <<'YAML'
     entries:
     - model: authentik_core.user
       id: fixture-user
@@ -258,14 +196,7 @@ stringData:
 YAML
 expect_fail "an unregistered tag is rejected" unregistered-tag.yaml
 
-cat >"$tmp/empty-entries.yaml" <<'YAML'
-apiVersion: v1
-kind: Secret
-metadata:
-  name: fixture-blueprint
-stringData:
-  fixture-blueprint.yaml: |
-    version: 1
+blueprint empty-entries.yaml <<'YAML'
     entries: []
 YAML
 expect_fail "an empty entries list is rejected" empty-entries.yaml
@@ -277,7 +208,8 @@ else
   pass "leak control: YAML error path prints no payload content (canary absent)"
 fi
 
-python3 - "$tmp/clean.yaml" "$tmp/api-shape.yaml" <<'PY'
+api_secret() {
+  python3 - "$tmp/$1" "$tmp/$2" <<'PY'
 import base64, json, sys, yaml
 doc = yaml.safe_load(open(sys.argv[1]))
 payload = doc["stringData"]["fixture-blueprint.yaml"]
@@ -292,23 +224,11 @@ api = {
 }
 open(sys.argv[2], "w").write(json.dumps(api))
 PY
-expect_pass "kube-API Secret shape (base64 data, what the CronJob pipes in) is checked" api-shape.yaml
+}
 
-python3 - "$tmp/940-replay.yaml" "$tmp/api-shape-broken.yaml" <<'PY'
-import base64, json, sys, yaml
-doc = yaml.safe_load(open(sys.argv[1]))
-payload = doc["stringData"]["fixture-blueprint.yaml"]
-api = {
-    "apiVersion": "v1",
-    "kind": "Secret",
-    "metadata": {"name": "fixture-blueprint", "namespace": "fixture-ns"},
-    "type": "Opaque",
-    "data": {
-        "fixture-blueprint.yaml": base64.b64encode(payload.encode()).decode(),
-    },
-}
-open(sys.argv[2], "w").write(json.dumps(api))
-PY
+api_secret clean.yaml api-shape.yaml
+expect_pass "kube-API Secret shape (base64 data, what the CronJob pipes in) is checked" api-shape.yaml
+api_secret 940-replay.yaml api-shape-broken.yaml
 expect_fail "kube-API Secret shape with the #940 replay inside is rejected" api-shape-broken.yaml
 
 cat >"$tmp/no-payload.yaml" <<'YAML'
@@ -395,14 +315,7 @@ class Handler(BaseHTTPRequestHandler):
 HTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
 PY
 
-cat >"$tmp/clean-check.yaml" <<'YAML'
-apiVersion: v1
-kind: Secret
-metadata:
-  name: fixture-blueprint
-stringData:
-  fixture-blueprint.yaml: |
-    version: 1
+blueprint clean-check.yaml <<'YAML'
     metadata:
       name: fixture-check
     entries:
@@ -567,14 +480,7 @@ fi
 
 # No check token in the payload -> layer 3 stays inactive without contacting
 # the server. The stub answers 500, so any POST attempt would fail the run.
-cat >"$tmp/no-token.yaml" <<'YAML'
-apiVersion: v1
-kind: Secret
-metadata:
-  name: fixture-blueprint
-stringData:
-  fixture-blueprint.yaml: |
-    version: 1
+blueprint no-token.yaml <<'YAML'
     entries:
     - model: authentik_core.group
       id: fixture-group-a
@@ -610,9 +516,4 @@ else
   fail "the CronJob ConfigMap is generated from the same file this suite runs"
 fi
 
-printf '%s\n' "1..$((pass_count + fail_count))"
-if [ "$fail_count" -ne 0 ]; then
-  printf '%s fixture test(s) failed\n' "$fail_count" >&2
-  exit 1
-fi
-printf 'All %s fixture tests passed.\n' "$pass_count"
+finish_fixtures

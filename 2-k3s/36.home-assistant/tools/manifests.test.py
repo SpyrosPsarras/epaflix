@@ -85,27 +85,18 @@ class ManifestTests(unittest.TestCase):
             for rule in route["spec"]["routes"]:
                 self.assertNotIn("authentik-forwardauth", [m["name"] for m in rule.get("middlewares", [])])
 
-    def test_home_assistant_route(self):
-        route = resource("ingressroute.yaml", "IngressRoute", "home-assistant")
-        [rule] = route["spec"]["routes"]
-        self.assertEqual(rule["match"], "Host(`ha.epaflix.com`)")
-        self.assertEqual(rule["services"], [{"name": "home-assistant", "port": 8123}])
-        self.assertEqual(rule["middlewares"], [{"name": "security-headers", "namespace": "traefik-system"}])
-        self.assertEqual(route["spec"]["tls"], {})
-        service = resource("home-assistant.yaml", "Service", "home-assistant")
-        self.assertEqual(service["spec"]["selector"], {"app": "home-assistant"})
-        self.assertEqual([port["port"] for port in service["spec"]["ports"]], [8123])
-
-    def test_esphome_route(self):
-        route = resource("ingressroute.yaml", "IngressRoute", "esphome")
-        [rule] = route["spec"]["routes"]
-        self.assertEqual(rule["match"], "Host(`esphome.epaflix.com`)")
-        self.assertEqual(rule["services"], [{"name": "esphome", "port": 6052}])
-        self.assertEqual(rule["middlewares"], [{"name": "security-headers", "namespace": "traefik-system"}])
-        self.assertEqual(route["spec"]["tls"], {})
-        service = resource("esphome.yaml", "Service", "esphome")
-        self.assertEqual(service["spec"]["selector"], {"app": "esphome"})
-        self.assertEqual([port["port"] for port in service["spec"]["ports"]], [6052])
+    def test_routes(self):
+        for app, host, port in (("home-assistant", "ha", 8123), ("esphome", "esphome", 6052)):
+            with self.subTest(app=app):
+                route = resource("ingressroute.yaml", "IngressRoute", app)["spec"]
+                [rule] = route["routes"]
+                self.assertEqual(rule["match"], f"Host(`{host}.epaflix.com`)")
+                self.assertEqual(rule["services"], [{"name": app, "port": port}])
+                self.assertEqual(rule["middlewares"], [{"name": "security-headers", "namespace": "traefik-system"}])
+                self.assertEqual(route["tls"], {})
+                service = resource(f"{app}.yaml", "Service", app)["spec"]
+                self.assertEqual(service["selector"], {"app": app})
+                self.assertEqual([p["port"] for p in service["ports"]], [port])
 
     def test_esphome_deployment(self):
         deployment = resource("esphome.yaml", "Deployment", "esphome")

@@ -443,16 +443,12 @@ def test_breakout_without_volume_is_rejected():
     assert failed(run(ss.evaluate_breakout, rows)) == ["volume"]
 
 
-def test_breakout_must_be_fresh():
-    rows = breakout_rows()
-    rows.append((191.6, 193, 191, 192.5, 3_000_000))  # second day above resistance
-    assert "fresh_breakout" in failed(run(ss.evaluate_breakout, rows))
-
-
-def test_breakout_below_resistance_is_rejected():
-    rows = breakout_rows()
-    rows[-1] = (188.5, 189.5, 188.3, 189.2, 3_000_000)
-    assert "fresh_breakout" in failed(run(ss.evaluate_breakout, rows))
+@pytest.mark.parametrize("tail", [
+    [(188.5, 189.5, 188.3, 189.2, 3_000_000)],
+    breakout_rows()[-1:] + [(191.6, 193, 191, 192.5, 3_000_000)],
+], ids=["below-resistance", "second-day-above"])
+def test_breakout_must_be_fresh(tail):
+    assert "fresh_breakout" in failed(run(ss.evaluate_breakout, breakout_rows()[:-1] + tail))
 
 
 def test_resistance_counts_separate_tests():
@@ -841,20 +837,17 @@ def test_simulate_pullback_gap_above_target_exits_at_the_open():
     assert (out["outcome"], out["fill"], out["exit"], out["r"]) == ("target", 12.4, 12.4, 0)
 
 
-def test_simulate_open_comes_before_the_range():
-    # Opens above the target, then trades down through the stop: the open happens first.
-    up = ss.simulate(future([(10, 10.5, 9.6, 10.2, 1), (12.5, 12.6, 8.5, 9, 1)]), 0, signal("breakout", 0, 9, 12), 2)
-    assert (up["outcome"], up["exit"], up["gap"]) == ("target", 12.5, True)
-    # Opens below the stop: exits at the open, worse than the stop.
-    down = ss.simulate(future([(10, 10.5, 9.6, 10.2, 1), (8, 12.5, 7.5, 12, 1)]), 0, signal("breakout", 0, 9, 12), 2)
-    assert (down["outcome"], down["exit"], down["r"], down["gap"]) == ("stop", 8, -2.0, True)
-
-
-def test_simulate_intrabar_stop_and_target_exits():
-    stop = ss.simulate(future([(10, 10.5, 9.6, 10.2, 1), (10, 10.2, 8.9, 9.5, 1)]), 0, signal("breakout", 0, 9, 12), 2)
-    assert (stop["outcome"], stop["exit"], stop["gap"]) == ("stop", 9, False)
-    target = ss.simulate(future([(10, 10.5, 9.6, 10.2, 1), (10.5, 12.3, 10.4, 12.1, 1)]), 0, signal("breakout", 0, 9, 12), 2)
-    assert (target["outcome"], target["exit"], target["r"], target["gap"]) == ("target", 12, 2.0, False)
+@pytest.mark.parametrize("bar,outcome,price,r,gap", [
+    ((12.5, 12.6, 8.5, 9, 1), "target", 12.5, 2.5, True),
+    ((8, 12.5, 7.5, 12, 1), "stop", 8, -2.0, True),
+    ((10, 10.2, 8.9, 9.5, 1), "stop", 9, -1.0, False),
+    ((10.5, 12.3, 10.4, 12.1, 1), "target", 12, 2.0, False),
+])
+def test_simulate_open_before_intrabar_exits(bar, outcome, price, r, gap):
+    rows = [(10, 10.5, 9.6, 10.2, 1), bar]
+    out = ss.simulate(future(rows), 0, signal("breakout", 0, 9, 12), 2)
+    assert (out["outcome"], out["exit"], out["r"], out["gap"]) == (outcome, price, r, gap)
+    assert out["ambiguous"] is None
 
 
 def test_simulate_flags_ambiguous_bars_and_assumes_the_stop():
@@ -862,8 +855,6 @@ def test_simulate_flags_ambiguous_bars_and_assumes_the_stop():
     assert (both["outcome"], both["exit"], both["r"], both["ambiguous"]) == ("stop", 9, -1.0, "stop_and_target_same_bar")
     entry_bar = ss.simulate(future([(10, 11, 8.9, 10.5, 1)] * 2), 0, signal("pullback", 10.6, 9, 12), 2)
     assert (entry_bar["outcome"], entry_bar["fill"], entry_bar["ambiguous"]) == ("stop", 10.6, "fill_and_stop_same_bar")
-    clean = ss.simulate(future([(10, 10.5, 9.6, 10.2, 1), (10, 10.2, 8.9, 9.5, 1)]), 0, signal("breakout", 0, 9, 12), 2)
-    assert clean["outcome"] == "stop" and clean["ambiguous"] is None
     gap_open = ss.simulate(future([(10.7, 11, 8.9, 10.5, 1)] * 2), 0, signal("pullback", 10.6, 9, 12), 2)
     assert gap_open["outcome"] == "stop" and gap_open["ambiguous"] is None  # filled at the open, so the low came after
     assert ss.summarize([{**both, "signal_date": "2025-01-01", "ticker": "A", "regime": "bullish"}])["ambiguous_bars"] == {

@@ -76,21 +76,11 @@ sys.exit(2 if command.startswith('git push') else 0)
     refresh(directory)
 
 
-class RuntimeTests(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.root = Path(self.tmp.name)
-        self.inputs, self.home = self.root / 'inputs', self.root / 'home'
-        self.home.mkdir()
-        fixture(self.inputs)
-        self.env = patch.dict(os.environ, {'PATH': os.environ['PATH'], 'MCP_HUB_TOKEN': 'homelab.' + 'h' * 43,
-            'ANTHROPIC_AUTH_TOKEN': 'synthetic-model-grant'}, clear=True)
-        self.env.start()
-        self.requirements = self.root / 'etc/codex/requirements.toml'
-        self.requirements_patch = patch.object(runtime, 'CODEX_REQUIREMENTS', self.requirements, create=True)
-        self.requirements_patch.start()
-        self.guidance_patch = patch.object(runtime, 'GUIDANCE', ROOT / 'env/files/isolated-guidance.md')
-        self.guidance_patch.start()
+class RuntimeChecks:
+    variant = 'homelab'
+    ssh_guide = ROOT.parent / '13.t3code-homelab/files/homelab-ssh.md'
+    fixture = staticmethod(fixture)
+    refresh = staticmethod(refresh)
 
     def tearDown(self):
         self.guidance_patch.stop()
@@ -99,10 +89,10 @@ class RuntimeTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def validate(self):
-        return runtime.validate(self.inputs, self.home, 'homelab')
+        return runtime.validate(self.inputs, self.home, self.variant)
 
     def prepare(self):
-        runtime.prepare(self.inputs, self.home, 'homelab')
+        runtime.prepare(self.inputs, self.home, self.variant)
         path = self.home / '.pi/agent/pi-cliproxyapi-provider/config.json'
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps({'providerName': 'cliproxy', 'baseUrl': 'http://127.0.0.1:18317/v1',
@@ -113,7 +103,7 @@ class RuntimeTests(unittest.TestCase):
         obj = json.loads(path.read_text())
         transform(obj)
         path.write_text(json.dumps(obj))
-        refresh(self.inputs)
+        self.refresh(self.inputs)
 
     def test_isolated_instructions_keep_their_ssh_guides(self):
         payload = (self.inputs / 'bundle.json').read_bytes()
@@ -121,7 +111,7 @@ class RuntimeTests(unittest.TestCase):
         source = base64.b64decode(json.loads(payload)['files']['instructions.md']['data']).decode()
         expected = source.replace('/fixture/', str(self.home) + '/') + guidance
         setup = importlib.import_module('pi-setup')
-        ssh = ROOT.parent / '13.t3code-homelab/files/homelab-ssh.md'
+        ssh = self.ssh_guide
         for _ in range(2):
             self.prepare()
             with patch.dict(os.environ, {'ANTHROPIC_BASE_URL': 'http://127.0.0.1:18317'}), \
@@ -137,6 +127,100 @@ class RuntimeTests(unittest.TestCase):
                            env={**os.environ, 'HOME': str(self.home), 'ssh_instructions': str(ssh)})
             self.assertIn(ssh.read_text(), (self.home / '.codex/AGENTS.override.md').read_text())
             self.assertEqual((self.inputs / 'bundle.json').read_bytes(), payload)
+
+    def test_legacy_permission_input_is_reviewed_but_not_installed(self):
+        self.change('policies.json', lambda obj: obj['files'].update({
+            runtime.LEGACY_PERMISSION_PATH: encoded({'permission': 'ask'})}))
+        self.validate()
+        self.prepare()
+        runtime.apply(self.inputs, self.home, self.variant)
+        policy = self.home / runtime.LEGACY_PERMISSION_PATH
+        self.assertFalse(policy.exists())
+        policy.parent.mkdir(parents=True)
+        policy.write_text('stale rollback policy')
+        runtime.apply(self.inputs, self.home, self.variant)
+        self.assertEqual(policy.read_text(), 'stale rollback policy')
+        path = self.inputs / 'policies.json'
+        path.write_text(path.read_text() + '\n')
+        with self.assertRaisesRegex(ValueError, 'digest mismatch'):
+            self.validate()
+
+    def test_legacy_permission_acceptance_checks_are_not_silently_skipped(self):
+        self.change('policies.json', lambda obj: obj['files'].update({
+            runtime.LEGACY_PERMISSION_PATH: encoded({'permission': 'ask'})}))
+        self.change('policies.json', lambda obj: obj['checks'].append({
+            'argv': ['python3', '-c', 'from pathlib import Path; import sys; assert Path(sys.argv[1]).exists()',
+                     '${HOME}/' + runtime.LEGACY_PERMISSION_PATH], 'exit': 0}))
+        self.prepare()
+        with self.assertRaisesRegex(ValueError, 'policy acceptance check failed'):
+            runtime.apply(self.inputs, self.home, self.variant)
+
+    def test_legacy_permission_input_still_requires_valid_encoding(self):
+        self.change('policies.json', lambda obj: obj['files'].update({
+            runtime.LEGACY_PERMISSION_PATH: {'data': '!invalid-base64!'}}))
+        with self.assertRaises(ValueError):
+            self.validate()
+
+    def test_required_safety_and_hook_inputs_cannot_be_omitted(self):
+        for path in runtime.POLICY_PATHS:
+            self.fixture(self.inputs)
+            self.change('policies.json', lambda obj: obj['files'].pop(path))
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                self.validate()
+
+    def test_pi_text_generation_selections_and_options_survive_restart(self):
+        self.prepare()
+        path = self.home / '.t3/userdata/settings.json'
+        path.parent.mkdir(parents=True)
+        canonical = {'instanceId': 'pi', 'model': 'cliproxy-textgen/claude-haiku-5-5'}
+        options = [{'id': 'thinking', 'value': 'high'}]
+        cases = [
+            ({'instanceId': 'pi', 'model': 'cliproxy/fixture', 'options': options},
+             {**canonical, 'options': options}),
+            ({'instanceId': 'pi', 'model': 'other/fixture', 'options': []},
+             {**canonical, 'options': []}),
+            ({'instanceId': 'pi', 'model': 'cliproxy-textgen/'}, canonical),
+            ({'instanceId': 'pi', 'model': 'other/fixture', 'options': 'invalid'}, canonical),
+            ({'instanceId': 'pi'}, canonical),
+            ({'instanceId': 'pi', 'model': 'cliproxy-textgen/fixture', 'options': options}, None),
+            ({'instanceId': 'codex', 'model': 'fixture', 'options': options}, canonical)]
+        default = {'instanceId': 'pi', 'model': 'cliproxy/fixture', 'options': options}
+        expected_default = default
+        if self.variant == 'work':
+            default = {'instanceId': 'codex', 'model': 'fixture', 'options': options}
+            expected_default = {'instanceId': 'pi', 'model': 'cliproxy/claude-opus-5-5'}
+        for selection, expected in cases:
+            with self.subTest(selection=selection):
+                path.write_text(json.dumps({'defaultModelSelection': default,
+                                            'textGenerationModelSelection': selection}))
+                for restart in range(2):
+                    with self.subTest(restart=restart):
+                        runtime.apply(self.inputs, self.home, self.variant)
+                        settings = json.loads(path.read_text())
+                        self.assertEqual(settings['textGenerationModelSelection'],
+                                         selection if expected is None else expected)
+                        self.assertEqual(settings['defaultModelSelection'], expected_default)
+                        if restart == 0:
+                            first = path.read_bytes()
+                        else:
+                            self.assertEqual(path.read_bytes(), first)
+
+
+class RuntimeTests(RuntimeChecks, unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.inputs, self.home = self.root / 'inputs', self.root / 'home'
+        self.home.mkdir()
+        fixture(self.inputs)
+        self.env = patch.dict(os.environ, {'PATH': os.environ['PATH'], 'MCP_HUB_TOKEN': 'homelab.' + 'h' * 43,
+            'ANTHROPIC_AUTH_TOKEN': 'synthetic-model-grant'}, clear=True)
+        self.env.start()
+        self.requirements = self.root / 'etc/codex/requirements.toml'
+        self.requirements_patch = patch.object(runtime, 'CODEX_REQUIREMENTS', self.requirements, create=True)
+        self.requirements_patch.start()
+        self.guidance_patch = patch.object(runtime, 'GUIDANCE', ROOT / 'env/files/isolated-guidance.md')
+        self.guidance_patch.start()
 
     def test_google_inventory_digest_mismatch_stops_startup(self):
         before = json.loads((self.inputs / 'runtime.json').read_text())
@@ -258,46 +342,6 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertFalse((self.home / runtime.LEGACY_PERMISSION_PATH).exists())
 
-    def test_legacy_permission_input_is_reviewed_but_not_installed(self):
-        self.change('policies.json', lambda obj: obj['files'].update({
-            runtime.LEGACY_PERMISSION_PATH: encoded({'permission': 'ask'})}))
-        self.validate()
-        self.prepare()
-        runtime.apply(self.inputs, self.home, 'homelab')
-        policy = self.home / runtime.LEGACY_PERMISSION_PATH
-        self.assertFalse(policy.exists())
-        policy.parent.mkdir(parents=True)
-        policy.write_text('stale rollback policy')
-        runtime.apply(self.inputs, self.home, 'homelab')
-        self.assertEqual(policy.read_text(), 'stale rollback policy')
-        path = self.inputs / 'policies.json'
-        path.write_text(path.read_text() + '\n')
-        with self.assertRaisesRegex(ValueError, 'digest mismatch'):
-            self.validate()
-
-    def test_legacy_permission_acceptance_checks_are_not_silently_skipped(self):
-        self.change('policies.json', lambda obj: obj['files'].update({
-            runtime.LEGACY_PERMISSION_PATH: encoded({'permission': 'ask'})}))
-        self.change('policies.json', lambda obj: obj['checks'].append({
-            'argv': ['python3', '-c', 'from pathlib import Path; import sys; assert Path(sys.argv[1]).exists()',
-                     '${HOME}/' + runtime.LEGACY_PERMISSION_PATH], 'exit': 0}))
-        self.prepare()
-        with self.assertRaisesRegex(ValueError, 'policy acceptance check failed'):
-            runtime.apply(self.inputs, self.home, 'homelab')
-
-    def test_legacy_permission_input_still_requires_valid_encoding(self):
-        self.change('policies.json', lambda obj: obj['files'].update({
-            runtime.LEGACY_PERMISSION_PATH: {'data': '!invalid-base64!'}}))
-        with self.assertRaises(ValueError):
-            self.validate()
-
-    def test_required_safety_and_hook_inputs_cannot_be_omitted(self):
-        for path in runtime.POLICY_PATHS:
-            fixture(self.inputs)
-            self.change('policies.json', lambda obj: obj['files'].pop(path))
-            with self.subTest(path=path), self.assertRaises(ValueError):
-                self.validate()
-
     def test_compliant_project_files_are_preserved_byte_for_byte(self):
         self.prepare()
         for content in ('{ "unrelatedPreference": "fixture" }\n',
@@ -404,39 +448,6 @@ nested = {"🏠" = ["fixture", {enabled = false}]}
 ''')
         encoded = '\n'.join(runtime.toml_value(key) + ' = ' + runtime.toml_value(value) for key, value in values.items())
         self.assertEqual(tomllib.loads(encoded), values)
-
-    def test_pi_text_generation_selections_and_options_survive_restart(self):
-        self.prepare()
-        path = self.home / '.t3/userdata/settings.json'
-        path.parent.mkdir(parents=True)
-        canonical = {'instanceId': 'pi', 'model': 'cliproxy-textgen/claude-haiku-5-5'}
-        options = [{'id': 'thinking', 'value': 'high'}]
-        cases = [
-            ({'instanceId': 'pi', 'model': 'cliproxy/fixture', 'options': options},
-             {**canonical, 'options': options}),
-            ({'instanceId': 'pi', 'model': 'other/fixture', 'options': []},
-             {**canonical, 'options': []}),
-            ({'instanceId': 'pi', 'model': 'cliproxy-textgen/'}, canonical),
-            ({'instanceId': 'pi', 'model': 'other/fixture', 'options': 'invalid'}, canonical),
-            ({'instanceId': 'pi'}, canonical),
-            ({'instanceId': 'pi', 'model': 'cliproxy-textgen/fixture', 'options': options}, None),
-            ({'instanceId': 'codex', 'model': 'fixture', 'options': options}, canonical)]
-        default = {'instanceId': 'pi', 'model': 'cliproxy/fixture', 'options': options}
-        for selection, expected in cases:
-            with self.subTest(selection=selection):
-                path.write_text(json.dumps({'defaultModelSelection': default,
-                                            'textGenerationModelSelection': selection}))
-                for restart in range(2):
-                    with self.subTest(restart=restart):
-                        runtime.apply(self.inputs, self.home, 'homelab')
-                        settings = json.loads(path.read_text())
-                        self.assertEqual(settings['textGenerationModelSelection'],
-                                         selection if expected is None else expected)
-                        self.assertEqual(settings['defaultModelSelection'], default)
-                        if restart == 0:
-                            first = path.read_bytes()
-                        else:
-                            self.assertEqual(path.read_bytes(), first)
 
     def test_pi_launch_args_reset_to_canonical_direct_tools_on_restart(self):
         self.prepare()

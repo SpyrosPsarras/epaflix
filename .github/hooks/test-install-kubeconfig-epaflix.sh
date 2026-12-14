@@ -7,21 +7,7 @@ tmp="$(mktemp -d)"
 output="$(mktemp)"
 trap 'rm -rf "$tmp"; rm -f "$output"' EXIT
 
-pass_count=0
-fail_count=0
-
-pass() {
-  pass_count=$((pass_count + 1))
-  printf 'ok - %s\n' "$1"
-}
-
-fail() {
-  fail_count=$((fail_count + 1))
-  printf 'not ok - %s\n' "$1" >&2
-  if [ -s "$output" ]; then
-    sed 's/^/  /' "$output" >&2
-  fi
-}
+source "$(dirname "${BASH_SOURCE[0]}")/fixture-results.sh"
 
 stub="$tmp/stub-bin"
 mkdir -p "$stub"
@@ -97,9 +83,4 @@ else
   fail "installer accepts a verified single-context product and writes it mode 600"
 fi
 
-printf '%s\n' "1..$((pass_count + fail_count))"
-if [ "$fail_count" -ne 0 ]; then
-  printf '%s fixture test(s) failed\n' "$fail_count" >&2
-  exit 1
-fi
-printf 'All %s fixture tests passed.\n' "$pass_count"
+finish_fixtures
