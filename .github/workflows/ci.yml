@@ -304,6 +304,7 @@ jobs:
       - name: Kustomize build (sops-free dirs)
         run: |
           set -euo pipefail
+          python3 2-k3s/38.forgejo/checks/checks.test.py -v
           dirs="
             2-k3s/01.kube-vip
             2-k3s/03.kube-vip-cloud-provider
