@@ -67,6 +67,16 @@ class InstructionsSyncTest(unittest.TestCase):
         self.assertRegex(self.sync(), r'^updated [0-9a-f]{7,}$')
         self.assertTrue(self.target.read_text().startswith('# Rules v2\n'))
 
+    def test_lock_left_by_killed_git_is_removed(self):
+        self.publish(b'# Rules\n')
+        self.sync()
+        cache = self.home / '.local/share/t3-instructions'
+        (cache / 'shallow.lock').write_text('')
+        (cache / 'refs/remotes/origin/main.lock').write_text('')
+        self.publish(b'# Rules v2\n')
+        self.assertRegex(self.sync(), r'^updated [0-9a-f]{7,}$')
+        self.assertTrue(self.target.read_text().startswith('# Rules v2\n'))
+
     def test_unchanged_not_rewritten(self):
         self.publish(b'# Rules\n')
         self.sync()

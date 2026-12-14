@@ -42,6 +42,9 @@ def sync(home, repo, ssh_path, guidance=GUIDANCE):
         cache.mkdir(parents=True, exist_ok=True)
         if not (cache / 'HEAD').exists():
             git(cache, 'init', '-q', '--bare')
+        # Runs hold the cache flock, so any git lock here was left by a killed run.
+        for stale in cache.rglob('*.lock'):
+            stale.unlink()
         git(cache, 'fetch', '-q', '--depth', '1', repo, '+refs/heads/main:refs/remotes/origin/main')
         candidate = git(cache, 'rev-parse', 'refs/remotes/origin/main').decode().strip()
         if read(cache, candidate) is not None:
