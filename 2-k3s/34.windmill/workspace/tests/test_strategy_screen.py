@@ -1300,6 +1300,44 @@ def test_main_emails_candidates_only_when_asked(offline):
         ss.main(tickers="PULL", email="not an address")
 
 
+def test_momentum_leaders_rank_the_universe_and_keep_the_top_above_the_sma50():
+    days = sessions(301)
+    stocks = {f"S{k:02d}": make_bars(uptrend(301, 100, 0.01 * k), f"S{k:02d}") for k in range(18)}
+    stocks["FAST"] = make_bars(uptrend(301, 20, 1.0), "FAST")  # the best 6 months
+    stocks["NEWB"] = make_bars(uptrend(150, 10, 0.5), "NEWB", days[151])  # 150 sessions: too short for the setups
+    falling = uptrend(286, 10, 1.0) + [(291 - 4 * k, 292 - 4 * k, 290 - 4 * k, 291 - 4 * k, 1_000_000) for k in range(15)]
+    stocks["DROP"] = make_bars(falling, "DROP")  # a top 6-month return (+28%), but below its SMA50 now
+    stocks["OLD"] = make_bars(uptrend(300, 1, 5.0), "OLD")  # no bar on the last day: left out
+    out = ss.momentum_leaders(stocks, days[-1], {"FAST": "Semiconductors"}, {"NEWB"})
+    assert out["of"] == 21 and out["top"] == 3
+    assert [(x["ticker"], x["rank"]) for x in out["items"]] == [("NEWB", 1), ("FAST", 2)]  # DROP is rank 3, below its SMA50
+    newb, fast = out["items"]
+    assert newb["proposed"] and newb["sessions"] == 150 and newb["from_high"] == 0 and newb["above_sma50"] > 0
+    assert fast["industry"] == "Semiconductors" and fast["return_6m"] == round(320 / 194 - 1, 4) and not fast["proposed"]
+    assert ss.momentum_leaders(dict(list(stocks.items())[:9]), days[-1], {}) is None  # too few stocks to rank
+    html = ss.leaders_html(out)
+    assert "Momentum leaders" in html and "NEWB *" in html and "new, 150 sessions" in html and "1/21" in html
+    assert "Watch list, not proposals" in html and ss.leaders_html({**out, "items": []}) == ""
+
+
+def test_main_lists_momentum_leaders_with_recent_listings(offline, monkeypatch):
+    days = sessions(301)
+    fetch = ss.fetch_bars
+    extra = {f"M{k:02d}": make_bars(uptrend(301, 100, 0.01 * k), f"M{k:02d}") for k in range(10)}
+    extra["NEWB"] = make_bars(uptrend(150, 10, 0.5), "NEWB", days[151])
+    monkeypatch.setattr(ss, "fetch_bars", lambda t, n: extra[t] if t in extra else fetch(t, n))
+    result = ss.main(tickers=",".join(["PULL", *extra]), email="trader@example.com")
+    leaders = result["momentum_leaders"]
+    assert leaders["of"] == 12 and leaders["items"][0]["ticker"] == "NEWB" and leaders["items"][0]["rank"] == 1
+    assert any(e["ticker"] == "NEWB" for e in result["data_errors"])  # still too short for the setups
+    assert "NEWB" not in {c["ticker"] for c in result["candidates"]}
+    (_, _, html), = offline["_sent"]
+    assert "Momentum leaders" in html and ">NEWB<" in html
+    assert "Momentum leaders" not in ss.email_html(ss.email_view(result, True))  # not in the intraday email
+    off = ss.main(tickers=",".join(["PULL", *extra]), settings={"momentum_leaders": 0})
+    assert off["momentum_leaders"] is None
+
+
 def test_email_html_without_candidates():
     market = {"regime": "neutral", "favoured": [], "breadth": {"above_sma200": 5, "sector_etfs": 11},
               "benchmark": {"ticker": "QQQ", "close": 1.0, "vs_sma200": -0.02, "change_20d": None}}
