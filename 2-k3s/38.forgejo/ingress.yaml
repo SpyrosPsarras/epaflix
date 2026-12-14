@@ -39,6 +39,16 @@ spec:
       services:
         - name: forgejo
           port: 3000
+    # OCI clients need the initial Bearer challenge. Runner RPCs use POST.
+    - match: Host(`git.epaflix.com`) && (Path(`/v2`) || PathPrefix(`/v2/`) || (Method(`POST`) && PathPrefix(`/api/actions/`)))
+      kind: Rule
+      priority: 20
+      middlewares:
+        - name: security-headers
+          namespace: traefik-system
+      services:
+        - name: forgejo
+          port: 3000
   tls: {}
 ---
 apiVersion: traefik.io/v1alpha1

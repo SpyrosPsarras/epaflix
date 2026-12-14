@@ -85,6 +85,7 @@ jobs:
           python3 2-k3s/08.servarr/tdarr/seed.test.py -v
           python3 2-k3s/35.discord/tools/manifests.test.py -v
           python3 2-k3s/36.home-assistant/tools/manifests.test.py -v
+          python3 2-k3s/38.forgejo/ingress.test.py -v
           python3 2-k3s/12.renovate/tools/manifests.test.py -v
           python3 2-k3s/22.gh-runner/tools/manifests.test.py -v
           python3 2-k3s/41.overlook/tools/manifests.test.py -v
