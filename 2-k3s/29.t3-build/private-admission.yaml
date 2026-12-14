@@ -1,0 +1,84 @@
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: private-build-job
+spec:
+  failurePolicy: Fail
+  paramKind:
+    apiVersion: batch/v1
+    kind: CronJob
+  matchConstraints:
+    namespaceSelector:
+      matchLabels: {kubernetes.io/metadata.name: private-build}
+    resourceRules:
+      - apiGroups: [batch]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [jobs]
+        scope: Namespaced
+  validations:
+    - expression: >-
+        object.metadata.name == 'image-build' && params.spec.suspend &&
+        object.spec.template.spec == params.spec.jobTemplate.spec.template.spec
+      message: Only the suspended image-build PodSpec is permitted.
+    - expression: >-
+        object.spec.parallelism == 1 && object.spec.completions == 1 &&
+        object.spec.backoffLimit == 0 && object.spec.activeDeadlineSeconds == 1800 &&
+        object.spec.ttlSecondsAfterFinished == 300 && !object.spec.suspend &&
+        !object.spec.manualSelector && !has(object.spec.managedBy) &&
+        !has(object.spec.podFailurePolicy) && !has(object.spec.successPolicy) &&
+        object.spec.completionMode == 'NonIndexed'
+      message: The build must run once with the reviewed deadlines and cleanup.
+    - expression: >-
+        !has(object.spec.template.metadata.annotations) &&
+        object.spec.template.metadata.labels.all(k, k in ['job-name', 'controller-uid',
+        'batch.kubernetes.io/job-name', 'batch.kubernetes.io/controller-uid'])
+      message: Only Kubernetes Job labels are allowed on build pods.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: private-build-job
+spec:
+  policyName: private-build-job
+  validationActions: [Deny]
+  paramRef:
+    name: image-build
+    namespace: private-build
+    parameterNotFoundAction: Deny
+  matchResources:
+    namespaceSelector:
+      matchLabels: {kubernetes.io/metadata.name: private-build}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: private-build-input
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    namespaceSelector:
+      matchLabels: {kubernetes.io/metadata.name: private-build}
+    resourceRules:
+      - apiGroups: ['']
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [secrets]
+        scope: Namespaced
+  validations:
+    - expression: >-
+        object.metadata.name == 'image-context' && object.type == 'Opaque' &&
+        object.immutable == true && size(object.data) == 1 &&
+        size(object.data['context.tar.gz']) > 0 && size(object.data['context.tar.gz']) <= 870400
+      message: Only the bounded immutable image context is permitted.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: private-build-input
+spec:
+  policyName: private-build-input
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchLabels: {kubernetes.io/metadata.name: private-build}

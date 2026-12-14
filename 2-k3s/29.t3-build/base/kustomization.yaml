@@ -3,10 +3,8 @@ kind: Kustomization
 
 # The builder namespace; the homelab/ overlay sets its name. See ../README.md.
 resources:
-  - namespace.yaml
+  - shared
   - rbac.yaml
-  - network-policy.yaml
-  - limits.yaml
 
 configMapGenerator:
   # Read by /scripts/t3-build in the pods; not a live Job. No hash suffix: nothing mounts it.

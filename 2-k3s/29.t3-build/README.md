@@ -31,6 +31,20 @@ decision of 2026-10-23, options A and D. The work pod has no access since
 
 Argo CD Application `t3-build` syncs this directory with pruning.
 
+## Private image handoff
+
+`private-build` shares only the namespace security settings, limits and network policies with the original builder. It cannot reach the private registry. `private-build-control` holds a separate operator identity with no RoleBinding. The existing builder gets no new rights.
+
+The suspended `image-build` CronJob supplies a typed template to Kubernetes admission. Do not unsuspend it. Admission checks Jobs and immutable input Secrets only in `private-build`, using the namespace name rather than labels supplied by the caller. One fixed Job and input name serialize builds. Keep the operator unbound until both policies have passed independent review and the following server dry runs pass on the merged revision:
+
+```sh
+python3 2-k3s/29.t3-build/tools/check-admission.py
+```
+
+Only reviewed Dockerfiles and source belong here. Public egress still permits uploads. No publishing credential belongs in either namespace. A launcher must verify policy and template revisions, refuse existing inputs and set the Job as owner of its new `image-context` Secret. The Job TTL is five minutes. Verify cleanup before reusing the names.
+
+Kaniko writes an OCI layout without pushing. After Kaniko exits, the unprivileged exporter verifies the manifest, config and layers, then serves one archive on Pod loopback port 8080. The transfer has 120 seconds, including connection setup. A client must use a loopback-only port forward, read the eight-byte big-endian length and that many tar bytes, and acknowledge receipt with ASCII `1`. Treat the archive as untrusted. Validate paths, file types, sizes and hashes before use. The payload limit is 512 MiB plus tar framing. No publisher or upload runs here.
+
 ## How the pods use it
 
 The homelab pod mounts Secret `t3-build-kubeconfig` at `/run/t3-build/kubeconfig`
