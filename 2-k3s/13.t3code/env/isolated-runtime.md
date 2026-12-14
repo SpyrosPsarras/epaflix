@@ -96,6 +96,10 @@ result changes: `instructions: updated <sha>`, `instructions: unchanged`,
 Pi sessions within about a minute. Open sessions keep their text, because Pi
 reads `AGENTS.md` only when a session starts or on `/reload`.
 
+Each run holds a file lock on the cache, so before it fetches it deletes any
+git `*.lock` file there: one left by a fetch killed at its 30 s timeout would
+block every later fetch.
+
 The script reads only `refs/heads/main`, so a tag named `main` cannot replace
 the protected branch. A file that is missing, blank, not UTF-8, over 64 KiB or
 a directory is ignored. The last file that passed those checks stays in
