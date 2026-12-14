@@ -8,6 +8,6 @@ resources:
 # A template for one approved pilot run, not a continuous worker.
 configMapGenerator:
   - name: pilot-job
-    files: [job.yaml]
+    files: [job.yaml, offline-job.yaml, unpack.py]
     options:
       disableNameSuffixHash: true
