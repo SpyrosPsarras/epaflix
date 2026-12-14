@@ -20,9 +20,19 @@ After a reviewed sync, check `/v2/` without credentials. Expect HTTP 401 with `W
 
 `checks/` creates a restricted namespace, a network policy and a `pilot-job` ConfigMap. Argo CD does not start a runner. Only use the template for reviewed manual checks on the pilot repositories. It runs code in the runner container, so the job can read its own registration. Never mount an organization token, reusable registration, Docker socket, production key or publishing credential.
 
-Before each run the owner registers a repository-scoped **ephemeral** runner with label `homelab-checks:host`. Verify the scope and ephemeral flag in Forgejo. Supply only that runner's connection in the `config.yaml` key of the external `pilot-registration` Secret. Configure one connection using the cluster Service, disable the cache and set a 15 minute job timeout. The job can reach DNS, Forgejo and public HTTPS, not the rest of the LAN. Only run one pilot at a time.
+Manual dispatch grants the job token write access to its repository on Forgejo 17.0.3. Keep this runner idle for read-only checks. Use the offline template below instead.
+
+Before each runner run the owner registers a repository-scoped **ephemeral** runner with label `homelab-checks:host`. Verify the scope and ephemeral flag in Forgejo. Supply only that runner's connection in the `config.yaml` key of the external `pilot-registration` Secret. Configure one connection using the cluster Service, disable the cache and set a 15 minute job timeout. The job can reach DNS, Forgejo and public HTTPS, not the rest of the LAN. Only run one pilot at a time.
 
 Verify the approved workflow SHA and that no other jobs are queued. Dispatch the manual check, then create one Job from the template with `kubectl -n forgejo-checks get configmap pilot-job -o jsonpath='{.data.job\.yaml}' | kubectl create -f -`. Verify both the workflow result and runner retirement in Forgejo. The Job expires after an hour. If it times out before receiving a job, stop and check the registration before retrying. Do not assume an unused registration has expired.
+
+### Offline checks
+
+`pilot-job` also holds `offline-job.yaml` and `unpack.py`. The namespace denies ingress and egress by default. Only the original runner label has network access. Verify the live policy and probe the offline label with synthetic inputs before sending private source.
+
+The operator exports a reviewed commit with a repository-specific read grant. A separate launcher supplies a unique source Secret name, `PILOT` and `SOURCE_SHA256`. For infrastructure it also sets a unique wheel Secret name and makes that volume required. Create immutable inputs owned by the Job, each at most 850 KiB before encoding. The ZIP contains regular files and a launcher-generated `.offline-checks.sh`. No Git metadata, credentials or repository code run on the operator host.
+
+The init container verifies and unpacks inputs. The test container sees only scratch volumes. Record the Job UID, source revision, digests and exit status outside the pod. Treat missing results as failure. The Job expires five minutes after finishing and Kubernetes collects its inputs.
 
 ## Agent instructions
 

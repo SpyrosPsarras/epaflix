@@ -1,9 +1,19 @@
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: checks
+  name: default-deny
 spec:
   podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: checks
+spec:
+  podSelector:
+    matchLabels:
+      app: forgejo-check
   policyTypes: [Ingress, Egress]
   ingress: []
   egress:
