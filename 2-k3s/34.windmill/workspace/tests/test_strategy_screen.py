@@ -1857,6 +1857,9 @@ def test_main_keeps_rally_rejection_watch_only_in_a_correction(offline):
     assert q["action"] == "watch" and q["put_spread"] is None
     row = [c for c in result["candidates"] if c["ticker"] == "RALY"][0]
     assert "RALY: WATCH ONLY, no put spread on this setup (it lost in the backtest)" in row["recommendation"]
+    short = ss.email_html(ss.email_view(result, True))  # the watch row keeps the score and the entry-stop levels
+    assert "<th " in short and ">Score</th>" in short and ">Entry-stop</th>" in short
+    assert f">{ss.score_text(row)}</td><td {ss.TD}>{row['entry']:g}-{row['stop']:g}</td>" in short
 
 
 def test_main_proposes_bear_put_debit_spreads_in_a_correction(offline, monkeypatch):
@@ -3041,6 +3044,7 @@ def test_unscored_setups_show_na_instead_of_a_zero_score():
                           "exit_by": "2026-12-07", "sessions": 5}}
     compact = ss.proposals_html([row])
     assert "1. PDD: BEAR PUT SPREAD · top pick" in compact and "dead cat bounce setup · Retail · score n/a" in compact
+    assert "<b>n/a</b>" in compact and "<b>87.62-91.97</b>" in compact and ">Entry-stop</td>" in compact
     long_html = ss.email_html({**email_result(None), "settings": {"compact_report": 0}, "candidates": [row]})
     assert "<td>bear_put_spread</td><td>-</td><td>n/a</td>" in long_html
 
@@ -3277,4 +3281,5 @@ def test_etf_watch_put_spread_flow_and_order(monkeypatch):
     html = ss.etf_watch_html(out)
     assert "XLE: PUT SPREAD · rally rejected" in html and "FLOW AGREES" in html and "FLOW AGAINST" in html
     assert html.index("PUT SPREAD") < html.index("CALL SPREAD") and "STRONG OUT" in html
+    assert ">Entry-stop</td>" in html and f"<b>{put['close']:g}-{put['stop']:g}</b>" in html
     assert ss.etf_watch_html(None) == "" and ss.etf_watch_html({"signals": [], "levels": []}) == ""
