@@ -317,8 +317,8 @@ class ManifestTests(unittest.TestCase):
             self.assertIn(card["type"], {"heading", "tile", "statistics-graph", "custom:samsung-laundry-card"})
         [laundry] = [card for card in cards if card["type"] == "custom:samsung-laundry-card"]
         self.assertEqual([app["entity"] for app in laundry["appliances"]], [
-            "sensor.samsung_washer_da_wm_tp2_20_common_machine_state",
             "sensor.samsung_dryer_da_wm_tp2_20_common_machine_state",
+            "sensor.samsung_washer_da_wm_tp2_20_common_machine_state",
         ])
         self.assertIn("sensor.meter_power", [card.get("entity") for card in cards])
         for reminder_setting in ("detergent_low", "softener_low"):
