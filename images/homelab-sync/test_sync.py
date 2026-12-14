@@ -2,6 +2,8 @@ import json
 import os
 import tempfile
 import unittest
+import urllib.error
+from unittest import mock
 
 import fixtures as fx
 import homelable as hl
@@ -156,6 +158,25 @@ class Sync(unittest.TestCase):
         self.assertEqual(io.saves, [])
         self.assertEqual(io.created_docs + io.updated_docs, [])
         self.assertEqual(io.pushed, [])
+
+    def test_homelable_refused_at_start_is_retried(self):
+        refused = urllib.error.URLError(ConnectionRefusedError(111, "Connection refused"))
+        http = urllib.error.HTTPError("http://homelable", 500, "error", None, None)
+        for exc, fails, code, naps in ((refused, 2, 0, [2, 4]), (refused, 9, 1, [2, 4, 8, 16]), (http, 9, 1, [])):
+            with self.subTest(exc=type(exc).__name__, fails=fails):
+                io, calls, waited = FakeIO(), [], []
+                designs = io.designs
+
+                def flaky():
+                    calls.append(1)
+                    if len(calls) <= fails:
+                        raise exc
+                    return designs()
+                io.designs = flaky
+                with mock.patch.object(sync, "nap", waited.append):
+                    self.assertEqual(run(io), code)
+                self.assertEqual(waited, naps)
+                self.assertEqual(len(io.saves), 1 - code)
 
     def test_first_run_creates_design(self):
         io = FakeIO(design=False)
