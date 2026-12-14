@@ -16,6 +16,14 @@ On the internal entrypoint, Forgejo handles OCI requests under `/v2/` and runner
 
 After a reviewed sync, check `/v2/` without credentials. Expect HTTP 401 with `WWW-Authenticate: Bearer`, not a login redirect. Test an authenticated pull from a disposable client before changing image pins. Register runners separately and keep publishing disabled until a read-only job passes in isolation. Revert the additional route if browser authentication changes or anonymous package reads succeed.
 
+## Disposable pilot checks
+
+`checks/` creates a restricted namespace, a network policy and a `pilot-job` ConfigMap. Argo CD does not start a runner. Only use the template for reviewed manual checks on the pilot repositories. It runs code in the runner container, so the job can read its own registration. Never mount an organization token, reusable registration, Docker socket, production key or publishing credential.
+
+Before each run the owner registers a repository-scoped **ephemeral** runner with label `homelab-checks:host`. Verify the scope and ephemeral flag in Forgejo. Supply only that runner's connection in the `config.yaml` key of the external `pilot-registration` Secret. Configure one connection using the cluster Service, disable the cache and set a 15 minute job timeout. The job can reach DNS, Forgejo and public HTTPS, not the rest of the LAN. Only run one pilot at a time.
+
+Verify the approved workflow SHA and that no other jobs are queued. Dispatch the manual check, then create one Job from the template with `kubectl -n forgejo-checks get configmap pilot-job -o jsonpath='{.data.job\.yaml}' | kubectl create -f -`. Verify both the workflow result and runner retirement in Forgejo. The Job expires after an hour. If it times out before receiving a job, stop and check the registration before retrying. Do not assume an unused registration has expired.
+
 ## Agent instructions
 
 `AGENTS.md` at the root of `spypsarras/skills` and `spypsarras/skills-work` holds the T3 runtimes' agent rules and the owner's preferences. The pods load a push within about a minute, see [Instructions from Forgejo](../13.t3code/env/isolated-runtime.md#instructions-from-forgejo). Each bot pushes `AGENTS.md` changes to its own repo directly. That is the owner's choice. The agent can change its own rules, and Forgejo's commit history shows who changed what. To require owner review of `AGENTS.md` while bots keep pushing skills, give `main` this branch protection rule:
