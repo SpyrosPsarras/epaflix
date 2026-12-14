@@ -300,6 +300,13 @@ DEFAULTS = {
     # only breakouts with agreeing flow made money; the short setups lost even with agreeing flow. A reading, not a rule,
     # except that a put spread is shown only when the sector's flow grade is 1-2.
     "etf_watch": 1,
+    # Momentum leaders (1 on, 0 off): a watch list in the result and the email, never a proposal or a position. The
+    # stocks of today's universe in its top 10% by 6-month return and above their SMA50; 126 sessions of history are
+    # enough, so recent listings show up long before the setups can see them. Past data (600 stocks, 2016-2026): the top
+    # 10% beat the universe by +1.9% / +4.2% over the next 63 sessions before / after mid-2022 and ran +50% within 6
+    # months about twice as often (14% / 25%), but bought and sold on the SMA50 as 10 slots of 10% they made +12.9% /
+    # +5.9% a year (SPY +8.9% / +17.1%), so this is a list to pick setups from, not a rule.
+    "momentum_leaders": 1,
     # Market backdrop in the result and the email (1 on, 0 off): Fed, VIX, oil, metals, theme rotation, correlations.
     # Information only; about 45 more requests.
     "backdrop": 1,
@@ -3321,6 +3328,8 @@ def email_view(result, intraday):
         rows = [c for c in result.get("candidates") or []
                 if c.get("direction", "long") == "long" and not c.get("tight_long")]
     view = {**result, "market": market, "candidates": rows}
+    if intraday:  # a watch list for the evening, not a short-term trade
+        view["momentum_leaders"] = None
     if not intraday and view.get("etf_watch"):  # spreads are opened while the market is open; the evening keeps the levels
         view["etf_watch"] = {**view["etf_watch"], "signals": []}
     if intraday:
@@ -3930,6 +3939,56 @@ def etf_watch_html(watch):
     return "".join(parts)
 
 
+LEADER_LOOKBACK = 126  # sessions of the 6-month return
+LEADER_TOP = 0.10  # the share of the universe kept by that return
+
+
+def momentum_leaders(bars_by_ticker, as_of, industries, proposed=()):
+    """The top LEADER_TOP of the given stocks by LEADER_LOOKBACK-session return that close above their SMA50, best
+    first, with the rank, the distance to the SMA50 and to the 52-week high. Only stocks with a bar on as_of count."""
+    rows = []
+    for name, bars in bars_by_ticker.items():
+        c = bars.close
+        if len(c) <= LEADER_LOOKBACK or bars.dates[-1] != as_of or c[-1 - LEADER_LOOKBACK] <= 0:
+            continue
+        sma50 = sum(c[-50:]) / 50
+        rows.append((c[-1] / c[-1 - LEADER_LOOKBACK] - 1, name, bars, sma50))
+    if len(rows) < 10:
+        return None
+    rows.sort(key=lambda x: (-x[0], x[1]))
+    top = max(1, math.ceil(len(rows) * LEADER_TOP))
+    items = []
+    for rank, (ret, name, bars, sma50) in enumerate(rows[:top], 1):
+        close = bars.close[-1]
+        if close <= sma50:
+            continue
+        high = max(bars.close[-252:])
+        items.append({"ticker": name, "rank": rank, "return_6m": round(ret, 4), "close": round(close, 2),
+                      "sma50": round(sma50, 2), "above_sma50": round(close / sma50 - 1, 4),
+                      "from_high": round(close / high - 1, 4), "sessions": len(bars), "industry": industries.get(name),
+                      "proposed": name in proposed})
+    return {"of": len(rows), "top": top, "items": items,
+            "note": f"Watch list, not proposals: the top {LEADER_TOP:.0%} of today's universe by {LEADER_LOOKBACK}-session "
+                    "return above their SMA50. In past data they beat the universe over the next 63 sessions and ran +50% "
+                    "about twice as often, but bought and sold on the SMA50 they lagged SPY after mid-2022; most entries "
+                    "ended with a small loss at the SMA50. Take them through a setup (pullback, breakout)."}
+
+
+def leaders_html(leaders):
+    if not leaders or not leaders.get("items"):
+        return ""
+    pct = lambda v: f"{v:+.0%}" if abs(v) >= 1 else f"{v:+.1%}"
+    rows = [[x["ticker"] + (" *" if x["proposed"] else ""), f"{x['rank']}/{leaders['of']}", pct(x["return_6m"]),
+             _n(x["close"]), f"{_n(x['sma50'])} ({pct(x['above_sma50'])})", f"{x['from_high']:+.1%}",
+             "new, " + str(x["sessions"]) + " sessions" if x["sessions"] < 260 else "-", x["industry"] or "-"]
+            for x in leaders["items"]]
+    return (_section("Momentum leaders", f"{len(rows)} of the top {leaders['top']} by 6-month return, watch only; * = a "
+                                         "setup today")
+            + _table(["Ticker", "Rank", "6 months", "Close", "SMA50 (above)", "From 52w high", "History", "Industry"],
+                     rows)
+            + f"<div style='font-size:12px;color:#666666'>{escape(leaders['note'])}</div>")
+
+
 def _grade_cell(grade):
     label, (edge, back) = FLOW_GRADES[grade]
     dots = "\u25cf" * grade + "\u25cb" * (5 - grade)
@@ -4070,6 +4129,7 @@ def compact_email_html(result):
     rows = result.get("candidates") or []
     parts.append(proposals_html(rows))
     parts.append(etf_watch_html(result.get("etf_watch")))
+    parts.append(leaders_html(result.get("momentum_leaders")))
     sizing = result.get("sizing")
     if sizing and any(r["action"] == "long" for r in rows):
         state = (f"{sizing['open']} open, {sizing['to_sell']} to sell, {sizing['proposed']} proposed today, {sizing['free']} free"
@@ -4135,6 +4195,7 @@ def email_html(result):
                                        f"20 days {pct(v['change_20d'])})" for k, v in context.items()) + "</p>")
     if result.get("backdrop"):
         parts.append(backdrop_html(result["backdrop"]))
+    parts.append(leaders_html(result.get("momentum_leaders")))
     mine = result.get("positions")
     if mine is not None:
         items = mine.get("items") or []
@@ -4446,11 +4507,14 @@ def main(finviz_url: str = "", tickers: str = "", strategy: str = "all", max_tic
 
     results = {s: {"qualified": [], "rejected": []} for s in strategies}
     trades, signals, base, without_earnings, screened, tracked = [], [], [], [], 0, []
-    closes_by_ticker, bars_by_ticker = {}, {}
+    closes_by_ticker, bars_by_ticker, young_bars = {}, {}, {}
     for name in names:
         try:
             bars = completed_bars(fetch_bars(name, count), cutoff)
             problems = quality_problems(bars, calendar, cfg)
+            if (problems and LEADER_LOOKBACK < len(bars) < cfg["min_bars"]
+                    and not quality_problems(bars, calendar, {**cfg, "min_bars": LEADER_LOOKBACK + 1})):
+                young_bars[name] = bars  # too short for the setups, long enough for the momentum leaders
         except (requests.RequestException, ValueError) as error:
             problems = [str(error)]
         time.sleep(cfg["request_pause"])
@@ -4639,6 +4703,8 @@ def main(finviz_url: str = "", tickers: str = "", strategy: str = "all", max_tic
     by_etf = {r["ticker"]: r for r in sector_ranks}
     watch = (etf_watch(etf_series, sector_ranks, as_of, strategies, cfg, run_cfg)
              if cfg["etf_setups"] and cfg["etf_watch"] and etf_series else None)
+    leaders = (momentum_leaders({**young_bars, **bars_by_ticker}, as_of, industries, {c["ticker"] for c in candidates})
+               if cfg["momentum_leaders"] else None)
     for c in candidates:
         r = by_etf.get(c.get("sector_etf"))
         c["sector_rank"] = None if r is None else {k: r[k] for k in ("rank", "of", "acceleration", "rs63")}
@@ -4693,6 +4759,7 @@ def main(finviz_url: str = "", tickers: str = "", strategy: str = "all", max_tic
         "recovery_watch": recovery,
         "sector_ranks": sector_ranks,
         "etf_watch": watch,
+        "momentum_leaders": leaders,
         "etf_setups": None if not cfg["etf_setups"] or "breakout" not in strategies else {
             "checked": len(etf_bars), "missing": etf_missing, "rotation": etf_rotation,
             "note": "Breakout rules on sector and theme ETFs, proposed only when the rotation against SPY accelerates. The "
