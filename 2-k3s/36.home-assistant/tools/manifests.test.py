@@ -305,7 +305,7 @@ class ManifestTests(unittest.TestCase):
         config = yaml.load(configmap["data"]["configuration.yaml"], Loader=HomeAssistantLoader)
         self.assertEqual(config["lovelace"], {
             "resource_mode": "yaml",
-            "resources": [{"url": "/local/samsung-ha-washer-card/samsung-ha-washer-card.js?v=installed", "type": "module"}],
+            "resources": [{"url": "/local/samsung-laundry-card/samsung-laundry-card.js?v=installed", "type": "module"}],
             "dashboards": {"dashboard-home": {
                 "mode": "yaml", "filename": "dashboard.yaml", "title": "House", "icon": "mdi:home-lightning-bolt", "show_in_sidebar": True,
             }},
@@ -314,11 +314,11 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual([view["path"] for view in dashboard["views"]], ["now", "laundry", "energy"])
         cards = [card for view in dashboard["views"] for section in view["sections"] for card in section["cards"]]
         for card in cards:
-            self.assertIn(card["type"], {"heading", "tile", "statistics-graph", "custom:samsung-washer-card"})
-        laundry = [card for card in cards if card["type"] == "custom:samsung-washer-card"]
-        self.assertEqual([(card["device_name"], card.get("appliance", "washer")) for card in laundry], [
-            ("sensor.samsung_washer_da_wm_tp2_20_common_machine_state", "washer"),
-            ("sensor.samsung_dryer_da_wm_tp2_20_common_machine_state", "dryer"),
+            self.assertIn(card["type"], {"heading", "tile", "statistics-graph", "custom:samsung-laundry-card"})
+        [laundry] = [card for card in cards if card["type"] == "custom:samsung-laundry-card"]
+        self.assertEqual([app["entity"] for app in laundry["appliances"]], [
+            "sensor.samsung_washer_da_wm_tp2_20_common_machine_state",
+            "sensor.samsung_dryer_da_wm_tp2_20_common_machine_state",
         ])
         self.assertIn("sensor.meter_power", [card.get("entity") for card in cards])
         for reminder_setting in ("detergent_low", "softener_low"):
@@ -547,11 +547,9 @@ class ManifestTests(unittest.TestCase):
                 self.assertIn(f'install_component {domain} {repo} {asset} "${prefix}_VERSION" "${prefix}_SHA256"{tag}\n', script)
         self.assertIn("https://github.com/$2/releases/download/${6-v}$4/$3", script)
         self.assertNotRegex(script, r"sha256sum -c[^\n]*\|\|")
-        self.assertRegex(env["SAMSUNG_WASHER_CARD_VERSION"], r"^[0-9]+\.[0-9]+\.[0-9]+$")
-        self.assertRegex(env["SAMSUNG_WASHER_CARD_SHA256"], r"^[0-9a-f]{64}$")
-        name = lines.index("            - name: SAMSUNG_WASHER_CARD_VERSION")
-        self.assertEqual(lines[name + 1].strip(), "# renovate: datasource=github-releases depName=raulpetruta/samsung-ha-washer-card")
-        self.assertIn('install_card samsung-ha-washer-card raulpetruta/samsung-ha-washer-card "$SAMSUNG_WASHER_CARD_VERSION" "$SAMSUNG_WASHER_CARD_SHA256"\n', script)
+        self.assertRegex(env["SAMSUNG_LAUNDRY_CARD_COMMIT"], r"^[0-9a-f]{40}$")
+        self.assertRegex(env["SAMSUNG_LAUNDRY_CARD_SHA256"], r"^[0-9a-f]{64}$")
+        self.assertIn('install_card samsung-laundry-card digitui/samsung-laundry-card "$SAMSUNG_LAUNDRY_CARD_COMMIT" "$SAMSUNG_LAUNDRY_CARD_SHA256"\n', script)
 
     def run_init(self, root, shas, wget_fails=False):
         script = re.sub(r"(?<![\w/])/(config|defaults|tmp)\b", lambda m: f"{root}/{m[1]}", self.pod["initContainers"][0]["command"][2])
@@ -562,8 +560,8 @@ class ManifestTests(unittest.TestCase):
         for domain, prefix, _, _ in self.COMPONENTS:
             env[f"{prefix}_VERSION"] = "9.9.9"
             env[f"{prefix}_SHA256"] = shas[domain]
-        env["SAMSUNG_WASHER_CARD_VERSION"] = "9.9.9"
-        env["SAMSUNG_WASHER_CARD_SHA256"] = shas["card"]
+        env["SAMSUNG_LAUNDRY_CARD_COMMIT"] = "f" * 40
+        env["SAMSUNG_LAUNDRY_CARD_SHA256"] = shas["card"]
         return subprocess.run(["sh", "-c", script], env=env, capture_output=True, text=True).returncode
 
     def test_custom_integration_install(self):
@@ -571,8 +569,8 @@ class ManifestTests(unittest.TestCase):
             root = Path(tmp)
             for directory in ("bin", "defaults", "tmp", "config", "fixtures"):
                 (root / directory).mkdir()
-            (root / "defaults/configuration.yaml").write_text("url: /local/samsung-ha-washer-card/samsung-ha-washer-card.js?v=installed\n")
-            card_url = lambda content: f"samsung-ha-washer-card.js?v={hashlib.sha256(content).hexdigest()[:8]}\n"
+            (root / "defaults/configuration.yaml").write_text("url: /local/samsung-laundry-card/samsung-laundry-card.js?v=installed\n")
+            card_url = lambda content: f"samsung-laundry-card.js?v={hashlib.sha256(content).hexdigest()[:8]}\n"
             (root / "defaults/http.json").write_text("{}")
             (root / "defaults/egolf.yaml").write_text("{}\n")
             (root / "defaults/laundry.yaml").write_text("{}\n")
@@ -585,9 +583,9 @@ class ManifestTests(unittest.TestCase):
                     archive.writestr(inner + "manifest.json", '{\n  "domain": "%s",\n  "version": "9.9.9"\n}\n' % domain)
                     archive.writestr(inner + "__init__.py", "")
                 shas[domain] = hashlib.sha256((root / "fixtures" / asset).read_bytes()).hexdigest()
-            (root / "fixtures/samsung-ha-washer-card.js").write_text("card 9.9.9")
+            (root / "fixtures/samsung-laundry-card.js").write_text("card 9.9.9")
             shas["card"] = hashlib.sha256(b"card 9.9.9").hexdigest()
-            card = root / "config/www/samsung-ha-washer-card/samsung-ha-washer-card.js"
+            card = root / "config/www/samsung-laundry-card/samsung-laundry-card.js"
             targets = {domain: root / "config/custom_components" / domain for domain, *_ in self.COMPONENTS}
 
             def installed_old():
@@ -618,7 +616,7 @@ class ManifestTests(unittest.TestCase):
                 tag = "9.9.9" if domain in self.UNPREFIXED_TAGS else "v9.9.9"
                 url = f"https://github.com/{repo}/archive/refs/tags/{tag}.zip" if domain in self.SOURCE_ARCHIVES else f"https://github.com/{repo}/releases/download/{tag}/{asset}"
                 self.assertIn(url, urls)
-            self.assertIn("https://github.com/raulpetruta/samsung-ha-washer-card/raw/v9.9.9/dist/samsung-ha-washer-card.js", urls)
+            self.assertIn(f"https://github.com/digitui/samsung-laundry-card/raw/{'f' * 40}/dist/samsung-laundry-card.js", urls)
             self.assertEqual(card.read_text(), "card 9.9.9")
             self.assertTrue((root / "config/configuration.yaml").read_text().endswith(card_url(b"card 9.9.9")))
             for target in targets.values():
@@ -651,7 +649,7 @@ class ManifestTests(unittest.TestCase):
         renovate = json.loads((ROOT / ".github/renovate.json").read_text())
         manager = next(m for m in renovate["customManagers"] if any("36\\.home-assistant/home-assistant" in p for p in m["managerFilePatterns"]))
         self.assertEqual(manager["customType"], "regex")
-        for repo in ("mrhedstrom/ha-tibber-pulse-mqtt", "custom-components/zaptec", "mbillow/localthings", "SpyrosPsarras/samsung-tv-notify", "vemboy200/homeconnect_local_hass", "SpyrosPsarras/samsung_ac_drc", "raulpetruta/samsung-ha-washer-card"):
+        for repo in ("mrhedstrom/ha-tibber-pulse-mqtt", "custom-components/zaptec", "mbillow/localthings", "SpyrosPsarras/samsung-tv-notify", "vemboy200/homeconnect_local_hass", "SpyrosPsarras/samsung_ac_drc"):
             rule = next(r for r in renovate["packageRules"] if repo in r.get("matchPackageNames", []))
             self.assertNotIn("automerge", rule)
             self.assertEqual(rule["postUpgradeTasks"]["commands"], ["bash 2-k3s/36.home-assistant/tools/sync-checksums.sh"])
@@ -673,10 +671,10 @@ class ManifestTests(unittest.TestCase):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(domain.encode())
                 want[f"{prefix}_SHA256"] = hashlib.sha256(domain.encode()).hexdigest()
-            path = root / f"gh/raulpetruta/samsung-ha-washer-card/raw/v{env['SAMSUNG_WASHER_CARD_VERSION']}/dist/samsung-ha-washer-card.js"
+            path = root / f"gh/digitui/samsung-laundry-card/raw/{env['SAMSUNG_LAUNDRY_CARD_COMMIT']}/dist/samsung-laundry-card.js"
             path.parent.mkdir(parents=True)
             path.write_bytes(b"card")
-            want["SAMSUNG_WASHER_CARD_SHA256"] = hashlib.sha256(b"card").hexdigest()
+            want["SAMSUNG_LAUNDRY_CARD_SHA256"] = hashlib.sha256(b"card").hexdigest()
             subprocess.run(["bash", str(root / "ha/tools/sync-checksums.sh")], env={**os.environ, "HA_GITHUB": f"file://{root}/gh"}, check=True, capture_output=True)
             [deployment] = [d for d in yaml.safe_load_all(manifest.read_text()) if d and d["kind"] == "Deployment"]
             synced = {e["name"]: e["value"] for e in deployment["spec"]["template"]["spec"]["initContainers"][0]["env"]}

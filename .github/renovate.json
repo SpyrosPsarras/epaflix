@@ -208,9 +208,9 @@
       }
     },
     {
-      "description": "Home Assistant custom integrations tibber_pulse_mqtt, zaptec, localthings, samsung_tv_notify, homeconnect_ws and samsung_ac_drc, and the dashboard card samsung-ha-washer-card. The init container fails closed on a sha256 mismatch, so sync-checksums.sh downloads each pinned zip or card file from the URL the init container uses and writes its sha256 into the matching *_SHA256 env. CI runs the same script and fails when a pin is stale, so these auto-merge like other updates.",
+      "description": "Home Assistant custom integrations tibber_pulse_mqtt, zaptec, localthings, samsung_tv_notify, homeconnect_ws and samsung_ac_drc. The init container fails closed on a sha256 mismatch, so sync-checksums.sh downloads each pinned zip from the URL the init container uses and writes its sha256 into the matching *_SHA256 env. CI runs the same script and fails when a pin is stale, so these auto-merge like other updates.",
       "matchManagers": ["custom.regex"],
-      "matchPackageNames": ["mrhedstrom/ha-tibber-pulse-mqtt", "custom-components/zaptec", "mbillow/localthings", "SpyrosPsarras/samsung-tv-notify", "vemboy200/homeconnect_local_hass", "SpyrosPsarras/samsung_ac_drc", "raulpetruta/samsung-ha-washer-card"],
+      "matchPackageNames": ["mrhedstrom/ha-tibber-pulse-mqtt", "custom-components/zaptec", "mbillow/localthings", "SpyrosPsarras/samsung-tv-notify", "vemboy200/homeconnect_local_hass", "SpyrosPsarras/samsung_ac_drc"],
       "postUpgradeTasks": {
         "commands": ["bash 2-k3s/36.home-assistant/tools/sync-checksums.sh"],
         "fileFilters": ["2-k3s/36.home-assistant/home-assistant.yaml"],
