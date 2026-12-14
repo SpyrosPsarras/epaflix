@@ -7,24 +7,10 @@ tmp="$(mktemp -d)"
 output="$(mktemp)"
 trap 'rm -rf "$tmp"; rm -f "$output"' EXIT
 
-pass_count=0
-fail_count=0
+source "$(dirname "${BASH_SOURCE[0]}")/fixture-results.sh"
 
 unset SOPS_AGE_KEY SOPS_AGE_KEY_FILE
 throwaway_key="AGE-SECRET-KEY-1$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' | tr a-f A-F)"
-
-pass() {
-  pass_count=$((pass_count + 1))
-  printf 'ok - %s\n' "$1"
-}
-
-fail() {
-  fail_count=$((fail_count + 1))
-  printf 'not ok - %s\n' "$1" >&2
-  if [ -s "$output" ]; then
-    sed 's/^/  /' "$output" >&2
-  fi
-}
 
 SECRET_HOST="smtp.relay-example.test"
 SECRET_PASS="supersecret42-value"
@@ -144,15 +130,11 @@ reset_repo
 
 expect_pass "nothing staged passes"
 
-stage_content notes.txt <<'EOF'
-Everything here is boring and refers to key names only.
-EOF
+stage_content notes.txt <<<'Everything here is boring and refers to key names only.'
 expect_pass "clean staged file passes"
 reset_staged
 
-stage_content runbook.txt <<EOF
-Mail is delivered by $SECRET_HOST on port 587.
-EOF
+stage_content runbook.txt <<<"Mail is delivered by $SECRET_HOST on port 587."
 expect_fail "staged file with a store value is refused"
 grep -q "mail_relay_hostname" "$output" && pass "finding names the store key" || fail "finding names the store key"
 if grep -q "$SECRET_HOST" "$output"; then
@@ -181,61 +163,46 @@ expect_fail "block-scalar store values are scanned line-by-line"
 grep -q "ssh_deploy_key" "$output" && pass "block-scalar finding names the store key" || fail "block-scalar finding names the store key"
 reset_staged
 
-stage_content bot-notes.txt <<EOF
-The bot uses epaflix-bot-pve-token-value against the PVE API.
-EOF
+stage_content bot-notes.txt <<<"The bot uses epaflix-bot-pve-token-value against the PVE API."
 expect_fail "values nested under a store map are scanned"
 grep -q "epaflix_bot.proxmox_token" "$output" && pass "nested finding names the dotted key" || fail "nested finding names the dotted key"
 reset_staged
 
-stage_content published.md <<EOF
-The relay $SECRET_HOST is documented here and committed at HEAD.
-EOF
+stage_content published.md <<<"The relay $SECRET_HOST is documented here and committed at HEAD."
 git -C "$tmp/repo" -c user.email=test@test -c user.name=test commit -q -m "publish a value at HEAD"
 reset_staged
-stage_content newfile.txt <<EOF
-Referencing $SECRET_HOST again after it was published.
-EOF
+stage_content newfile.txt <<<"Referencing $SECRET_HOST again after it was published."
 expect_pass "a value already published at HEAD is allowed"
 reset_staged
 
-stage_content payload.enc.yaml <<EOF
-data: some-base64-that-happens-to-contain-$SECRET_HOST-inside
-EOF
+stage_content payload.enc.yaml <<<"data: some-base64-that-happens-to-contain-$SECRET_HOST-inside"
 expect_pass "ciphertext files are skipped (.enc.yaml)"
 reset_staged
 
-stage_content ports.txt <<'EOF'
-SMTP uses 587 and IMAP uses 993.
-EOF
+stage_content ports.txt <<<'SMTP uses 587 and IMAP uses 993.'
 expect_pass "values shorter than 8 characters are not scanned"
 reset_staged
 
-stage_content leaked.txt <<EOF
-Mail is delivered by $SECRET_HOST on port 587.
-EOF
+stage_content leaked.txt <<<"Mail is delivered by $SECRET_HOST on port 587."
 git -C "$tmp/repo" -c user.email=test@test -c user.name=test commit -q -m "seed a committed leak"
 reset_staged
-stage_content leaked.txt <<'EOF'
-The relay hostname now lives only in the store.
-EOF
+stage_content leaked.txt <<<'The relay hostname now lives only in the store.'
 expect_pass "removed lines are not scanned"
 reset_staged
 
-: >"$output"
-if (cd "$tmp/repo" && KEY_FILE="$tmp/absent-key.txt" bash "$hook") >"$output" 2>&1; then
-  if grep -q "SKIP" "$output"; then
-    pass "missing age key skips the guard"
+expect_skip() {
+  local name=$1
+  shift
+  if (cd "$tmp/repo" && env "$@" bash "$hook") >"$output" 2>&1 && grep -q SKIP "$output"; then
+    pass "$name"
   else
-    fail "missing age key skips the guard (no SKIP line)"
+    fail "$name"
   fi
-else
-  fail "missing age key skips the guard (hook failed)"
-fi
+}
 
-stage_content env-key.txt <<EOF
-The admin password is $SECRET_PASS.
-EOF
+expect_skip "missing age key skips the guard" KEY_FILE="$tmp/absent-key.txt"
+
+stage_content env-key.txt <<<"The admin password is $SECRET_PASS."
 : >"$output"
 if (cd "$tmp/repo" && PATH="$tmp/bin:$PATH" KEY_FILE="$tmp/absent-key.txt" \
   SOPS_AGE_KEY="$throwaway_key" STORE="$tmp/repo/store.enc.yaml" bash "$hook") >"$output" 2>&1; then
@@ -252,27 +219,9 @@ else
 fi
 reset_staged
 
-: >"$output"
-if (cd "$tmp/repo" && SOPS_FAKE_FAIL=1 PATH="$tmp/bin:$PATH" bash "$hook") >"$output" 2>&1; then
-  if grep -q "SKIP" "$output"; then
-    pass "undecryptable store skips the guard"
-  else
-    fail "undecryptable store skips the guard (no SKIP line)"
-  fi
-else
-  fail "undecryptable store skips the guard (hook failed)"
-fi
+expect_skip "undecryptable store skips the guard" SOPS_FAKE_FAIL=1 PATH="$tmp/bin:$PATH"
 
-: >"$output"
-if (cd "$tmp/repo" && PATH="/usr/bin:/bin" bash "$hook") >"$output" 2>&1; then
-  if grep -q "SKIP" "$output"; then
-    pass "sops missing from PATH skips the guard"
-  else
-    fail "sops missing from PATH skips the guard (no SKIP line)"
-  fi
-else
-  fail "sops missing from PATH skips the guard"
-fi
+expect_skip "sops missing from PATH skips the guard" PATH="/usr/bin:/bin"
 
 printf '\n%s passed, %s failed\n' "$pass_count" "$fail_count"
 [ "$fail_count" -eq 0 ]

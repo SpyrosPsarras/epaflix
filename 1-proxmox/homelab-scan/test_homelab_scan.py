@@ -87,48 +87,25 @@ class MaskText(unittest.TestCase):
         for v in ("a b c", "xyz"):
             self.assertNotIn(v, out)
 
-    def test_mask_comma_value(self):
-        out = scan.mask_text("password=ab,cd\n")
-        self.assertNotIn("cd", out)
-        self.assertNotIn("ab", out)
-
-    def test_mask_yaml_block(self):
-        out = scan.mask_text("db:\n  password: |\n    s3cr3t\n    more\n  host: h\n")
-        self.assertNotIn("s3cr3t", out)
-        self.assertNotIn("more", out)
-        self.assertIn("host: h", out)
-
-    def test_mask_yaml_block_blank_line_and_comment(self):
-        out = scan.mask_text("password: | # note\n  aaa1\n\n  bbb2\nnext: ok\n")
-        self.assertNotIn("aaa1", out)
-        self.assertNotIn("bbb2", out)
-        self.assertIn("next: ok", out)
-
-    def test_mask_continued_line(self):
-        out = scan.mask_text('Environment="API_TOKEN=ccc3 \\\n  ddd4"\nExecStart=/bin/x\n')
-        self.assertNotIn("ccc3", out)
-        self.assertNotIn("ddd4", out)
-        self.assertIn("ExecStart=/bin/x", out)
-
-    def test_mask_yaml_indent_indicator(self):
-        out = scan.mask_text("password: |2\n  eee5\nnext: ok\n")
-        self.assertNotIn("eee5", out)
-        self.assertIn("next: ok", out)
-
-    def test_mask_continuation_across_comment(self):
-        out = scan.mask_text('Environment=API_TOKEN=fff6 \\\n# c\n  ggg7\nExecStart=/bin/x\n')
-        self.assertNotIn("ggg7", out)
-        self.assertIn("ExecStart=/bin/x", out)
-
-    def test_mask_comment_inside_continuation(self):
-        out = scan.mask_text('Environment=API_TOKEN=a1 \\\n# password: hhh8\n  b2\n')
-        self.assertNotIn("hhh8", out)
-        self.assertNotIn("b2", out)
-
-    def test_mask_split_line_yaml(self):
-        out = scan.mask_text("db:\n  password:\n    iii9\n  host: h\n")
-        self.assertNotIn("iii9", out)
-        self.assertIn("host: h", out)
+    def test_mask_multiline_and_comma_values(self):
+        for case, source, hidden, visible in [
+            ("comma_value", "password=ab,cd\n", ["cd", "ab"], None),
+            ("yaml_block", "db:\n  password: |\n    s3cr3t\n    more\n  host: h\n", ["s3cr3t", "more"], "host: h"),
+            ("yaml_block_blank_line_and_comment", "password: | # note\n  aaa1\n\n  bbb2\nnext: ok\n", ["aaa1", "bbb2"], "next: ok"),
+            ("continued_line", 'Environment="API_TOKEN=ccc3 \\\n  ddd4"\nExecStart=/bin/x\n', ["ccc3", "ddd4"], "ExecStart=/bin/x"),
+            ("yaml_indent_indicator", "password: |2\n  eee5\nnext: ok\n", ["eee5"], "next: ok"),
+            ("continuation_across_comment", 'Environment=API_TOKEN=fff6 \\\n# c\n  ggg7\nExecStart=/bin/x\n', ["ggg7"], "ExecStart=/bin/x"),
+            ("comment_inside_continuation", 'Environment=API_TOKEN=a1 \\\n# password: hhh8\n  b2\n', ["hhh8", "b2"], None),
+            ("split_line_yaml", "db:\n  password:\n    iii9\n  host: h\n", ["iii9"], "host: h"),
+            ("yaml_comment_value", "password: # note\n  jjj1\nnext: ok\n", ["jjj1"], "next: ok"),
+            ("yaml_comment_between", "  password:\n# c\n    kkk2\n  next: ok\n", ["kkk2"], "next: ok"),
+        ]:
+            with self.subTest(case=case):
+                out = scan.mask_text(source)
+                for value in hidden:
+                    self.assertNotIn(value, out)
+                if visible is not None:
+                    self.assertIn(visible, out)
 
     def test_mask_long_line_fast(self):
         import time
@@ -139,16 +116,6 @@ class MaskText(unittest.TestCase):
     def test_sensitive_key(self):
         self.assertTrue(scan.sensitive_key("DB_PASSWORD"))
         self.assertFalse(scan.sensitive_key("hostname"))
-
-    def test_mask_yaml_comment_value(self):
-        out = scan.mask_text("password: # note\n  jjj1\nnext: ok\n")
-        self.assertNotIn("jjj1", out)
-        self.assertIn("next: ok", out)
-
-    def test_mask_yaml_comment_between(self):
-        out = scan.mask_text("  password:\n# c\n    kkk2\n  next: ok\n")
-        self.assertNotIn("kkk2", out)
-        self.assertIn("next: ok", out)
 
     def test_mask_keeps_plain(self):
         self.assertEqual(scan.mask_text("hostname=takaros\n"), "hostname=takaros\n")

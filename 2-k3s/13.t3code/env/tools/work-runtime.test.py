@@ -1,9 +1,7 @@
 #!/usr/bin/env python3
 """Synthetic reviewed work inputs. No live accounts or endpoints are read."""
-import base64
 import hashlib
 import importlib
-import io
 import json
 import os
 from pathlib import Path
@@ -49,7 +47,12 @@ def fixture(directory):
     refresh(directory)
 
 
-class WorkRuntimeTests(unittest.TestCase):
+class WorkRuntimeTests(common.RuntimeChecks, unittest.TestCase):
+    variant = 'work'
+    ssh_guide = ROOT / 'env/files/isolated-ssh.md'
+    fixture = staticmethod(fixture)
+    refresh = staticmethod(refresh)
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
@@ -64,52 +67,6 @@ class WorkRuntimeTests(unittest.TestCase):
         self.requirements_patch.start()
         self.guidance_patch = patch.object(runtime, 'GUIDANCE', ROOT / 'env/files/isolated-guidance.md')
         self.guidance_patch.start()
-
-    def tearDown(self):
-        self.guidance_patch.stop()
-        self.requirements_patch.stop()
-        self.env.stop()
-        self.tmp.cleanup()
-
-    def validate(self):
-        return runtime.validate(self.inputs, self.home, 'work')
-
-    def prepare(self):
-        runtime.prepare(self.inputs, self.home, 'work')
-        path = self.home / '.pi/agent/pi-cliproxyapi-provider/config.json'
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps({'providerName': 'cliproxy', 'baseUrl': 'http://127.0.0.1:18317/v1',
-                                    'modelAliases': {'claude-fixture': 'anthropic/claude-fixture'}}))
-
-    def change(self, name, transform):
-        path = self.inputs / name
-        obj = json.loads(path.read_text())
-        transform(obj)
-        path.write_text(json.dumps(obj))
-        refresh(self.inputs)
-
-    def test_isolated_instructions_keep_their_ssh_guides(self):
-        payload = (self.inputs / 'bundle.json').read_bytes()
-        guidance = (ROOT / 'env/files/isolated-guidance.md').read_text()
-        source = base64.b64decode(json.loads(payload)['files']['instructions.md']['data']).decode()
-        expected = source.replace('/fixture/', str(self.home) + '/') + guidance
-        setup = importlib.import_module('pi-setup')
-        ssh = ROOT / 'env/files/isolated-ssh.md'
-        for _ in range(2):
-            self.prepare()
-            with patch.dict(os.environ, {'ANTHROPIC_BASE_URL': 'http://127.0.0.1:18317'}), \
-                    patch('urllib.request.urlopen', return_value=io.BytesIO(b'{"data": []}')):
-                setup.write(self.home, '/fixture/safety', ssh)
-            for name in ('.claude/AGENTS.md', '.codex/AGENTS.md'):
-                self.assertEqual((self.home / name).read_text(), expected)
-            self.assertEqual((self.home / '.pi/agent/AGENTS.md').read_text(), expected + '\n' + ssh.read_text())
-            self.assertIn(ssh.read_text(), (self.home / '.pi/agent/AGENTS.md').read_text())
-            append = next(line for line in (ROOT / 'env/files/isolated-entrypoint.sh').read_text().splitlines()
-                          if line.startswith('cat ') and 'AGENTS.override.md' in line)
-            subprocess.run(['bash', '-eu', '-c', append], check=True,
-                           env={**os.environ, 'HOME': str(self.home), 'ssh_instructions': str(ssh)})
-            self.assertIn(ssh.read_text(), (self.home / '.codex/AGENTS.override.md').read_text())
-            self.assertEqual((self.inputs / 'bundle.json').read_bytes(), payload)
 
     skills_skipped = 'work skills: runtime.json has no skillsUrl; ai-skills clone and update skipped\n'
 
@@ -338,76 +295,6 @@ class WorkRuntimeTests(unittest.TestCase):
                 first_apply_snapshot = snapshot
             else:
                 self.assertEqual(snapshot, first_apply_snapshot)
-
-    def test_pi_text_generation_selections_and_options_survive_restart(self):
-        self.prepare()
-        path = self.home / '.t3/userdata/settings.json'
-        path.parent.mkdir(parents=True)
-        canonical = {'instanceId': 'pi', 'model': 'cliproxy-textgen/claude-haiku-5-5'}
-        options = [{'id': 'thinking', 'value': 'high'}]
-        cases = [
-            ({'instanceId': 'pi', 'model': 'cliproxy/fixture', 'options': options},
-             {**canonical, 'options': options}),
-            ({'instanceId': 'pi', 'model': 'cliproxy-textgen/'}, canonical),
-            ({'instanceId': 'pi', 'model': 'cliproxy-textgen/fixture', 'options': options}, None),
-            ({'instanceId': 'codex', 'model': 'fixture', 'options': options}, canonical)]
-        default = {'instanceId': 'codex', 'model': 'fixture', 'options': options}
-        for selection, expected in cases:
-            with self.subTest(selection=selection):
-                path.write_text(json.dumps({'defaultModelSelection': default,
-                                            'textGenerationModelSelection': selection}))
-                for restart in range(2):
-                    with self.subTest(restart=restart):
-                        runtime.apply(self.inputs, self.home, 'work')
-                        settings = json.loads(path.read_text())
-                        self.assertEqual(settings['textGenerationModelSelection'],
-                                         selection if expected is None else expected)
-                        self.assertEqual(settings['defaultModelSelection'],
-                                         {'instanceId': 'pi', 'model': 'cliproxy/claude-opus-5-5'})
-                        if restart == 0:
-                            first = path.read_bytes()
-                        else:
-                            self.assertEqual(path.read_bytes(), first)
-
-    def test_legacy_permission_input_is_reviewed_but_not_installed(self):
-        self.change('policies.json', lambda obj: obj['files'].update({
-            runtime.LEGACY_PERMISSION_PATH: common.encoded({'permission': 'ask'})}))
-        self.validate()
-        self.prepare()
-        runtime.apply(self.inputs, self.home, 'work')
-        policy = self.home / runtime.LEGACY_PERMISSION_PATH
-        self.assertFalse(policy.exists())
-        policy.parent.mkdir(parents=True)
-        policy.write_text('stale rollback policy')
-        runtime.apply(self.inputs, self.home, 'work')
-        self.assertEqual(policy.read_text(), 'stale rollback policy')
-        path = self.inputs / 'policies.json'
-        path.write_text(path.read_text() + '\n')
-        with self.assertRaisesRegex(ValueError, 'digest mismatch'):
-            self.validate()
-
-    def test_legacy_permission_acceptance_checks_are_not_silently_skipped(self):
-        self.change('policies.json', lambda obj: obj['files'].update({
-            runtime.LEGACY_PERMISSION_PATH: common.encoded({'permission': 'ask'})}))
-        self.change('policies.json', lambda obj: obj['checks'].append({
-            'argv': ['python3', '-c', 'from pathlib import Path; import sys; assert Path(sys.argv[1]).exists()',
-                     '${HOME}/' + runtime.LEGACY_PERMISSION_PATH], 'exit': 0}))
-        self.prepare()
-        with self.assertRaisesRegex(ValueError, 'policy acceptance check failed'):
-            runtime.apply(self.inputs, self.home, 'work')
-
-    def test_legacy_permission_input_still_requires_valid_encoding(self):
-        self.change('policies.json', lambda obj: obj['files'].update({
-            runtime.LEGACY_PERMISSION_PATH: {'data': '!invalid-base64!'}}))
-        with self.assertRaises(ValueError):
-            self.validate()
-
-    def test_required_safety_and_hook_inputs_cannot_be_omitted(self):
-        for path in runtime.POLICY_PATHS:
-            fixture(self.inputs)
-            self.change('policies.json', lambda obj: obj['files'].pop(path))
-            with self.subTest(path=path), self.assertRaises(ValueError):
-                self.validate()
 
     def test_required_safety_and_hooks_cannot_be_disabled(self):
         for path, replacement in [('.claude/settings.json', {'disableAllHooks': True}),

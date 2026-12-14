@@ -1865,36 +1865,21 @@ def render_metrics(agent):
             "# TYPE vpn_agent_current_server gauge",
             'vpn_agent_current_server{server="%s"} 1' % server,
         ]
-    if tun_bytes is not None:
-        lines += [
-            "# HELP vpn_agent_tunnel_bytes_total rx+tx bytes on the tunnel device, read from /sys/class/net at scrape time. Resets to 0 whenever tun0 is rebuilt, which is every switch.",
-            "# TYPE vpn_agent_tunnel_bytes_total counter",
-            "vpn_agent_tunnel_bytes_total %d" % tun_bytes,
-        ]
-    if throughput is not None:
-        lines += [
-            "# HELP vpn_agent_tunnel_throughput_bytes_per_sec rx+tx bytes/sec over the last probe window, i.e. the same interval vpn_agent_current_loss_pct describes. Diagnostic only - it decides nothing (#771). Absent when the window produced no honest number (device gone, tun0 rebuilt mid-window so the counters reset, or the window was shorter than MIN_THROUGHPUT_INTERVAL_SECONDS and too short to measure - #768).",
-            "# TYPE vpn_agent_tunnel_throughput_bytes_per_sec gauge",
-            "vpn_agent_tunnel_throughput_bytes_per_sec %.0f" % throughput,
-        ]
-    if loss is not None:
-        lines += [
-            "# HELP vpn_agent_current_loss_pct Last measured ICMP loss to the in-tunnel gateway.",
-            "# TYPE vpn_agent_current_loss_pct gauge",
-            "vpn_agent_current_loss_pct %s" % loss,
-        ]
-    if lan_loss is not None:
-        lines += [
-            "# HELP vpn_agent_lan_loss_pct Last measured ICMP loss to the home router through eth0. Absent when the window produced no honest number.",
-            "# TYPE vpn_agent_lan_loss_pct gauge",
-            "vpn_agent_lan_loss_pct %s" % lan_loss,
-        ]
-    if age is not None:
-        lines += [
-            "# HELP vpn_agent_ranking_age_seconds Age of the daemon reader's latest usable ranking snapshot, measured against wall time at scrape time. Absent when no usable snapshot has been observed.",
-            "# TYPE vpn_agent_ranking_age_seconds gauge",
-            "vpn_agent_ranking_age_seconds %.0f" % age,
-        ]
+    for name, value, kind, fmt, help_text in [
+        ("tunnel_bytes_total", tun_bytes, "counter", "%d",
+         "rx+tx bytes on the tunnel device, read from /sys/class/net at scrape time. Resets to 0 whenever tun0 is rebuilt, which is every switch."),
+        ("tunnel_throughput_bytes_per_sec", throughput, "gauge", "%.0f",
+         "rx+tx bytes/sec over the last probe window, i.e. the same interval vpn_agent_current_loss_pct describes. Diagnostic only - it decides nothing (#771). Absent when the window produced no honest number (device gone, tun0 rebuilt mid-window so the counters reset, or the window was shorter than MIN_THROUGHPUT_INTERVAL_SECONDS and too short to measure - #768)."),
+        ("current_loss_pct", loss, "gauge", "%s",
+         "Last measured ICMP loss to the in-tunnel gateway."),
+        ("lan_loss_pct", lan_loss, "gauge", "%s",
+         "Last measured ICMP loss to the home router through eth0. Absent when the window produced no honest number."),
+        ("ranking_age_seconds", age, "gauge", "%.0f",
+         "Age of the daemon reader's latest usable ranking snapshot, measured against wall time at scrape time. Absent when no usable snapshot has been observed."),
+    ]:
+        if value is not None:
+            lines.extend((f"# HELP vpn_agent_{name} {help_text}", f"# TYPE vpn_agent_{name} {kind}",
+                          f"vpn_agent_{name} {fmt % value}"))
     return ("\n".join(lines) + "\n").encode()
 
 

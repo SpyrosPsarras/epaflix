@@ -253,12 +253,16 @@ class VaultTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def command(self, options, code, **kwargs):
-        return subprocess.run(self.prefix + ['run', *options, '--', sys.executable, '-c', code],
-                              env=self.env, capture_output=True, **kwargs)
+        return self.cli(['run', *options, '--', sys.executable, '-c', code], **kwargs)
 
-    def assert_quiet(self, result):
+    def cli(self, args, **kwargs):
+        return self.run_quiet(self.prefix + args, **kwargs)
+
+    def run_quiet(self, argv, **kwargs):
+        result = subprocess.run(argv, env=self.env, capture_output=True, **kwargs)
         for secret in (VALUE.encode(), FIELD.encode(), CONTENT, b'synthetic-login-password', b'synthetic-session'):
             self.assertNotIn(secret, result.stdout + result.stderr)
+        return result
 
     def test_list_returns_only_scoped_active_metadata_for_both_runtimes(self):
         self.item.update(type=1, notes='synthetic-notes')
@@ -280,7 +284,7 @@ class VaultTests(unittest.TestCase):
                 self.scope.write_text(json.dumps({'environment': variant, 'organizationId': ORG,
                                                  'collectionId': COLLECTION}))
                 self.scope.chmod(0o444)
-                result = subprocess.run(self.prefix + ['list'], env=self.env, capture_output=True)
+                result = self.cli(['list'])
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(json.loads(result.stdout), [
                     {'id': ITEM, 'name': 'Alpha', 'type': 2, 'password': False, 'fields': [], 'attachments': []},
@@ -288,7 +292,6 @@ class VaultTests(unittest.TestCase):
                      'fields': ['account', 'api'], 'attachments': ['fixture.bin']},
                 ])
                 self.assertEqual(result.stderr, b'')
-                self.assert_quiet(result)
                 for private in ('synthetic-user', 'synthetic-notes', 'synthetic-uri', 'synthetic-totp',
                                 'synthetic-account'):
                     self.assertNotIn(private.encode(), result.stdout + result.stderr)
@@ -301,34 +304,31 @@ class VaultTests(unittest.TestCase):
         for term, names in (('ThEtIc', ['synthetic-item']), ('api', []), ('missing', []),
                             ('', ['alpha', 'synthetic-item', 'zeta'])):
             with self.subTest(term=term):
-                result = subprocess.run(self.prefix + ['list', term], env=self.env, capture_output=True)
+                result = self.cli(['list', term])
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual([item['name'] for item in json.loads(result.stdout)], names)
-                self.assert_quiet(result)
 
     def test_list_refuses_invalid_arguments_scope_and_api_errors_without_metadata(self):
         for arguments in (['list', 'one', 'two'], ['list', '--unknown']):
-            result = subprocess.run(self.prefix + arguments, env=self.env, capture_output=True)
+            result = self.cli(arguments)
             self.assertEqual(result.returncode, 1)
             self.assertEqual(result.stdout, b'')
             self.assertRegex(result.stderr, rb'^vault: request or startup refused \(\w+ at main:\d+ > list_items:\d+( > [\w<>]+:\d+)*\)\n$')
         self.assertEqual(self.paths, [])
         self.read_error = (500, VALUE)
-        result = subprocess.run(self.prefix + ['list'], env=self.env, capture_output=True)
+        result = self.cli(['list'])
         self.assertEqual(result.returncode, 1)
         self.assertEqual(result.stdout, b'')
         self.assertRegex(result.stderr, rb'^vault: request or startup refused \(HTTPError at main:\d+ > list_items:\d+ > fetch:\d+\)\n$')
-        result = subprocess.run(self.prefix + ['bogus'], env=self.env, capture_output=True)
+        result = self.cli(['bogus'])
         self.assertEqual(result.returncode, 1)
         self.assertRegex(result.stderr, rb'^vault: request or startup refused \(Refused at main:\d+\)\n$')
-        self.assert_quiet(result)
         self.paths.clear()
         self.scope.unlink()
-        result = subprocess.run(self.prefix + ['list'], env=self.env, capture_output=True)
+        result = self.cli(['list'])
         self.assertEqual(result.returncode, 1)
         self.assertEqual(result.stdout, b'')
         self.assertEqual(self.paths, [])
-        self.assert_quiet(result)
 
     def use_owner_mode(self):
         (self.home / '.config/t3-runtime/environment').write_text('owner\n')
@@ -339,7 +339,7 @@ class VaultTests(unittest.TestCase):
     def test_owner_mode_reads_and_creates_personal_items_without_scope(self):
         self.use_owner_mode()
         self.extra_items = [{**self.item, 'name': 'org-item', 'organizationId': FOREIGN, 'collectionIds': [FOREIGN]}]
-        result = subprocess.run(self.prefix + ['list'], env=self.env, capture_output=True)
+        result = self.cli(['list'])
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual([item['name'] for item in json.loads(result.stdout)], ['org-item', 'synthetic-item'])
         self.assertEqual(parse_qs(urlsplit(self.paths[-1]).query), {})
@@ -347,7 +347,6 @@ class VaultTests(unittest.TestCase):
         result = self.command(['--name', 'synthetic-item', '--password-env', 'VAULT_PASSWORD'],
                               f'import os; assert os.environ["VAULT_PASSWORD"] == {VALUE!r}')
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assert_quiet(result)
         self.item = None
         result = self.write_command('create', document={'type': 1, 'name': 'synthetic-created'})
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -363,13 +362,13 @@ class VaultTests(unittest.TestCase):
                 if variant:
                     self.env.update(T3_RUNTIME_VARIANT=variant, T3_VAULT_CLIENT='1')
                 marker.write_text(content)
-                result = subprocess.run(self.prefix + ['list'], env=self.env, capture_output=True)
+                result = self.cli(['list'])
                 self.assertEqual(result.returncode, 0 if variant == 'owner' else 1, result.stderr)
         self.env.update(T3_RUNTIME_VARIANT='homelab', T3_VAULT_CLIENT='1')
         marker.write_text('homelab\n')
         self.scope.write_text(json.dumps({'environment': 'homelab', 'organizationId': ORG, 'collectionId': COLLECTION}))
         self.writes.clear()
-        self.assertEqual(subprocess.run(self.prefix + ['lock'], env=self.env, capture_output=True).returncode, 1)
+        self.assertEqual(self.cli(['lock']).returncode, 1)
         self.assertEqual(self.writes, [])
 
     def test_owner_unlock_sends_password_only_to_the_service_listener(self):
@@ -383,12 +382,10 @@ class VaultTests(unittest.TestCase):
                 systemctl.write_text(f'#!/bin/sh\necho {pid}\n')
                 systemctl.chmod(0o700)
                 self.writes.clear()
-                result = subprocess.run(self.prefix + ['unlock'], env=self.env, input=VALUE.encode() + b'\n',
-                                        capture_output=True, start_new_session=True)
+                result = self.cli(['unlock'], input=VALUE.encode() + b'\n', start_new_session=True)
                 self.assertEqual(result.returncode, code, result.stderr)
-                self.assert_quiet(result)
                 self.assertEqual(self.writes, [('POST', '/unlock', json.dumps({'password': VALUE}).encode())] if code == 0 else [])
-        self.assertEqual(subprocess.run(self.prefix + ['lock'], env=self.env, capture_output=True).stdout, b'vault: locked\n')
+        self.assertEqual(self.cli(['lock']).stdout, b'vault: locked\n')
 
     def test_password_field_private_attachment_and_output_suppression(self):
         record = self.home / 'path'
@@ -403,7 +400,6 @@ class VaultTests(unittest.TestCase):
             f'pathlib.Path({str(record)!r}).write_text(str(p)); '
             'print(os.environ["VAULT_PASSWORD"]); print(os.environ["VAULT_API"],file=__import__("sys").stderr)')
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assert_quiet(result)
         self.assertFalse(Path(record.read_text()).parent.exists())
         self.assertIn('/object/attachment/syntheticattachment?itemid=' + ITEM, self.paths)
 
@@ -430,7 +426,6 @@ class VaultTests(unittest.TestCase):
                               f'open({str(record)!r},"w").close()')
         self.assertEqual(result.returncode, 1)
         self.assertFalse(record.exists())
-        self.assert_quiet(result)
         self.item.update(organizationId=FOREIGN, collectionIds=[FOREIGN])
         result = self.command(['--item', ITEM, '--password-env', 'VAULT_PASSWORD', '--field', 'api=VAULT_API',
                                '--attachment', 'fixture.bin', '--attachment-env', 'VAULT_FILE'],
@@ -441,22 +436,20 @@ class VaultTests(unittest.TestCase):
             'print(os.environ["VAULT_PASSWORD"]); print(os.environ["VAULT_API"],file=__import__("sys").stderr)')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(Path(record.read_text()).parent.exists())
-        self.assert_quiet(result)
 
     def test_run_and_list_sync_the_local_cache_before_reading(self):
         self.item['type'] = 1
         result = self.command(['--name', 'synthetic-item', '--password-env', 'VAULT_PASSWORD'], 'pass')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.syncs, [0])
-        result = subprocess.run(self.prefix + ['list'], env=self.env, capture_output=True)
+        result = self.cli(['list'])
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.syncs, [0, len(self.paths) - 1])
         self.sync_failure = True
         self.paths.clear()
         for argv in (['run', '--name', 'synthetic-item', '--password-env', 'VAULT_PASSWORD', '--', 'true'], ['list']):
-            result = subprocess.run(self.prefix + argv, env=self.env, capture_output=True)
+            result = self.cli(argv)
             self.assertEqual(result.returncode, 1)
-            self.assert_quiet(result)
         self.assertEqual(self.paths, [])
 
     def test_name_selection_rechecks_item_instead_of_using_stale_decrypted_list(self):
@@ -468,7 +461,6 @@ class VaultTests(unittest.TestCase):
         self.item['deletedDate'] = '2026-01-01T00:00:00Z'
         result = self.command(['--name', 'synthetic-item', '--password-env', 'VAULT_PASSWORD'], 'pass')
         self.assertEqual(result.returncode, 1)
-        self.assert_quiet(result)
 
     def test_exact_name_and_ambiguous_missing_or_foreign_names(self):
         result = self.command(['--name', 'synthetic-item', '--password-env', 'VAULT_PASSWORD'], 'pass')
@@ -481,7 +473,6 @@ class VaultTests(unittest.TestCase):
             self.item = {**original, **change}
             result = self.command(['--name', 'synthetic-item', '--password-env', 'VAULT_PASSWORD'], 'pass')
             self.assertEqual(result.returncode, 1)
-            self.assert_quiet(result)
 
     def test_foreign_nonexistent_and_wrong_collection_refused_before_child(self):
         record = self.home / 'ran'
@@ -490,7 +481,6 @@ class VaultTests(unittest.TestCase):
                                   f'open({str(record)!r},"w").close()')
             self.assertEqual(result.returncode, 1)
             self.assertFalse(record.exists())
-            self.assert_quiet(result)
         self.item['collectionIds'] = []
         self.assertEqual(self.command(['--item', ITEM, '--password-env', 'VAULT_PASSWORD'], 'pass').returncode, 1)
 
@@ -528,13 +518,11 @@ class VaultTests(unittest.TestCase):
         for args in options:
             result = self.command(['--item', ITEM, *args], 'pass')
             self.assertEqual(result.returncode, 1)
-            self.assert_quiet(result)
         self.item['login'].pop('username')
         result = self.command(['--item', ITEM, '--username-env', 'VAULT_USER'], 'pass')
         self.assertEqual(result.returncode, 1)
         self.assertRegex(result.stderr, rb'refused \(Refused at main:\d+ > run:\d+\)')  # the value check, not the parser
         self.assertIn('/object/item/' + ITEM, self.paths)
-        self.assert_quiet(result)
         self.item['fields'].append(copy.deepcopy(self.item['fields'][0]))
         self.assertEqual(self.command(['--item', ITEM, '--field', 'api=VAULT_API'], 'pass').returncode, 1)
 
@@ -543,7 +531,7 @@ class VaultTests(unittest.TestCase):
         if document is not None:
             self.env['VAULT_DOCUMENT'] = json.dumps(document)
             options = [*options, '--input-env', 'VAULT_DOCUMENT']
-        return subprocess.run(self.prefix + [command, *options], env=self.env, capture_output=True)
+        return self.cli([command, *options])
 
     def shorten_cache_wait(self):
         self.prefix[2] = self.prefix[2].replace('m.ADDRESS=',
@@ -579,7 +567,6 @@ class VaultTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(json.loads(result.stdout)['itemId'], ITEM)
                 self.assertEqual(len(self.writes), 2 if command == 'attach' else 1)
-                self.assert_quiet(result)
 
     def test_trash_confirmation_rejects_wrong_id_or_scope(self):
         original = copy.deepcopy(self.item)
@@ -591,7 +578,6 @@ class VaultTests(unittest.TestCase):
                 result = self.write_command('trash', ['--item', ITEM])
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual(len(self.writes), 1)
-                self.assert_quiet(result)
 
     def test_attachment_confirmation_requires_uploaded_identity_name_and_size(self):
         self.shorten_cache_wait()
@@ -613,7 +599,6 @@ class VaultTests(unittest.TestCase):
                 result = self.write_command('attach', ['--item', ITEM, '--file', str(path)])
                 self.assertEqual(result.returncode, 2, result.stderr)
                 self.assertEqual([method for method, _, _ in self.writes], ['POST'])
-                self.assert_quiet(result)
 
     def test_cli_reports_all_acknowledged_confirmation_failures_without_replay(self):
         self.prefix[2] = self.prefix[2].replace('m.ADDRESS=',
@@ -644,7 +629,6 @@ class VaultTests(unittest.TestCase):
                         self.assertIn(b'attachment uploaded1 may exist', result.stderr)
                     self.assertEqual(len(self.writes), 1)
                     self.assertIsNotNone(self.item)
-                    self.assert_quiet(result)
 
     def test_cli_reports_known_attachment_when_upload_response_omits_size(self):
         self.omit_upload_size = True
@@ -658,7 +642,6 @@ class VaultTests(unittest.TestCase):
         self.assertIn(b'inspect before retrying', result.stderr)
         self.assertEqual([method for method, _, _ in self.writes], ['POST'])
         self.assertEqual(len(self.item['attachments']), 2)
-        self.assert_quiet(result)
 
     def test_cli_keeps_confirmation_cancellation_distinct(self):
         self.prefix[2] = self.prefix[2].replace('sys.exit(m.main(sys.argv[4:]))',
@@ -680,7 +663,6 @@ class VaultTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 130, result.stderr)
                 self.assertNotIn(b'write sent', result.stdout + result.stderr)
                 self.assertEqual(len(self.writes), 1)
-                self.assert_quiet(result)
 
     def test_cli_reports_uncertain_cache_confirmation_for_each_write_without_replay(self):
         self.shorten_cache_wait()
@@ -709,7 +691,6 @@ class VaultTests(unittest.TestCase):
                     self.assertEqual(len(self.item['attachments']), 2)
                 self.assertEqual(len(self.writes), 1)
                 self.assertIsNotNone(self.item)
-                self.assert_quiet(result)
 
     def test_cli_reports_attachment_id_when_old_delete_cache_does_not_confirm(self):
         self.shorten_cache_wait()
@@ -723,7 +704,6 @@ class VaultTests(unittest.TestCase):
         self.assertEqual(result.stdout, b'')
         self.assertEqual(self.item['attachments'], [{'id': 'uploaded1', 'fileName': 'fixture.bin', 'size': str(len(CONTENT))}])
         self.assertEqual([method for method, _, _ in self.writes], ['POST', 'DELETE'])
-        self.assert_quiet(result)
 
     def test_create_forces_scope_from_env_or_file_without_printing_values(self):
         document = {'type': 1, 'name': VALUE, 'login': {'password': VALUE},
@@ -745,7 +725,6 @@ class VaultTests(unittest.TestCase):
                 self.assertEqual(json.loads(result.stdout), {'status': 'created', 'itemId': ITEM})
                 self.assertEqual(self.item['organizationId'], ORG)
                 self.assertEqual(self.item['collectionIds'], [COLLECTION])
-                self.assert_quiet(result)
 
     def test_create_rejects_ownership_overrides_and_invalid_input_before_request(self):
         base = {'name': 'synthetic', 'type': 1}
@@ -753,7 +732,6 @@ class VaultTests(unittest.TestCase):
                            ('deletedDate', None), ('folderId', FOREIGN)):
             result = self.write_command('create', document={**base, key: value})
             self.assertEqual(result.returncode, 1)
-            self.assert_quiet(result)
         for document in ([], {}, {'name': '', 'type': 1}, {'name': 'synthetic', 'type': True}):
             self.assertEqual(self.write_command('create', document=document).returncode, 1)
         self.assertEqual(self.write_command('create', ['--input-env', 'BW_PASSWORD']).returncode, 1)
@@ -769,7 +747,6 @@ class VaultTests(unittest.TestCase):
         self.assertEqual(self.item['organizationId'], ORG)
         self.assertEqual(self.item['collectionIds'], [COLLECTION])
         self.assertEqual(self.item['fields'][0]['value'], FIELD)
-        self.assert_quiet(result)
         for key, value in (('organizationId', FOREIGN), ('collectionIds', [FOREIGN]), ('id', FOREIGN)):
             count = len(self.writes)
             self.assertEqual(self.write_command('update', ['--item', ITEM], {key: value}).returncode, 1)
@@ -785,7 +762,6 @@ class VaultTests(unittest.TestCase):
                     ('update', [], {'notes': FIELD}), ('trash', [], None), ('attach', ['--file', str(path)], None)):
                 result = self.write_command(command, ['--item', ITEM, *options], document)
                 self.assertEqual(result.returncode, 1)
-                self.assert_quiet(result)
             for selection in (['--item', ITEM], ['--name', 'synthetic-item']):
                 result = self.command([*selection, '--password-env', 'VAULT_PASSWORD'], 'raise Exception("ran")')
                 self.assertEqual(result.returncode, 1)
@@ -798,7 +774,6 @@ class VaultTests(unittest.TestCase):
         self.assertEqual(json.loads(result.stdout), {'status': 'trashed', 'itemId': ITEM})
         self.assertIsNotNone(self.item.get('deletedDate'))
         self.assertEqual(self.command(['--item', ITEM, '--password-env', 'VAULT_PASSWORD'], 'pass').returncode, 1)
-        self.assert_quiet(result)
 
     def test_attachment_upload_verified_before_old_delete(self):
         path = self.home / 'fixture.bin'
@@ -812,7 +787,6 @@ class VaultTests(unittest.TestCase):
         self.assertIn('/object/attachment/uploaded1?itemid=' + ITEM, self.paths)
         self.assertEqual([entry[0] for entry in self.writes], ['POST', 'DELETE'])
         self.assertNotIn(replacement, result.stdout + result.stderr)
-        self.assert_quiet(result)
 
     def test_failed_upload_bad_response_or_corrupt_download_keeps_previous_attachment(self):
         path = self.home / 'fixture.bin'
@@ -831,7 +805,6 @@ class VaultTests(unittest.TestCase):
                     self.assertTrue(any(entry['id'] == 'syntheticattachment' for entry in self.item['attachments']))
                     self.assertFalse(any(entry[0] == 'DELETE' and 'syntheticattachment?' in entry[1] for entry in self.writes))
                     self.assertEqual(self.uploads['syntheticattachment'], CONTENT)
-                    self.assert_quiet(result)
                 finally:
                     setattr(self, failure, False)
 
@@ -848,13 +821,11 @@ class VaultTests(unittest.TestCase):
         for source in (link, fifo, oversized):
             result = self.write_command('create', ['--input-file', str(source)])
             self.assertEqual(result.returncode, 1)
-            self.assert_quiet(result)
         for name in ('bad"name', 'bad\\name', 'bad\nname'):
             source = self.home / name
             source.write_bytes(CONTENT)
             result = self.write_command('attach', ['--item', ITEM, '--file', str(source)])
             self.assertEqual(result.returncode, 1)
-            self.assert_quiet(result)
         self.assertEqual(self.writes, [])
 
     def test_fetch_requires_data_for_reads_but_accepts_empty_write_success(self):
@@ -950,9 +921,9 @@ class VaultTests(unittest.TestCase):
             's=importlib.util.spec_from_file_location("canary",sys.argv[4]); '
             'c=importlib.util.module_from_spec(s); s.loader.exec_module(c);\n')
         code += setup + '\ntry:\n c.exercise(m,sys.argv[5])\nexcept BaseException:\n sys.exit(1)\n'
-        return subprocess.run([sys.executable, '-c', code, str(SOURCE),
+        return self.run_quiet([sys.executable, '-c', code, str(SOURCE),
             f'http://127.0.0.1:{self.server.server_port}', str(self.scope), str(canary), variant],
-            env=self.env, capture_output=True, timeout=30)
+            timeout=30)
 
     def test_canary_cleans_out_of_scope_create_without_id_including_personal_trash(self):
         for changes in ({'organizationId': FOREIGN}, {'organizationId': None, 'collectionIds': []},
@@ -965,7 +936,6 @@ class VaultTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 1)
                 self.assertTrue(self.item is None)
                 self.assertEqual(len(self.extra_items), 1)
-                self.assert_quiet(result)
                 queries = [parse_qs(urlsplit(path).query) for path in self.paths if path.startswith('/list/object/items?')]
                 self.assertTrue(any(query.get('trash') == ['false'] for query in queries))
                 self.assertTrue(any(query.get('trash') == ['true'] for query in queries))
@@ -979,7 +949,6 @@ class VaultTests(unittest.TestCase):
         result = self.canary('homelab')
         self.assertEqual(result.returncode, 1)
         self.assertIsNone(self.item)
-        self.assert_quiet(result)
         self.assertEqual(sum(method == 'POST' and path == '/object/item' for method, path, _ in self.writes), 1)
         self.assertEqual(sum(method == 'DELETE' for method, _, _ in self.writes), 1)
 
@@ -995,7 +964,6 @@ class VaultTests(unittest.TestCase):
         result = self.canary('homelab', setup)
         self.assertEqual(result.returncode, 1)
         self.assertTrue(self.item is None)
-        self.assert_quiet(result)
         self.assertTrue(any(method == 'POST' and path == '/object/item' for method, path, _ in self.writes))
         self.assertTrue(any(method == 'DELETE' and path.endswith('?permanent=true') for method, path, _ in self.writes))
 
@@ -1022,7 +990,6 @@ class VaultTests(unittest.TestCase):
                     ('POST', '/attachment'), ('POST', '/attachment'),
                     ('DELETE', '/object/attachment/uploaded1'),
                     ('DELETE', '/object/item/' + ITEM), ('DELETE', '/object/item/' + ITEM)])
-                self.assert_quiet(result)
 
     def test_canary_complete_and_cleanup_after_failed_read_for_both_orgs(self):
         for variant, fail in (('homelab', False), ('work', False), ('homelab', True)):
@@ -1036,7 +1003,6 @@ class VaultTests(unittest.TestCase):
             result = self.canary(variant, 'm.run=lambda argv: 99' if fail else '')
             self.assertEqual(result.returncode, 1 if fail else 0, result.stderr)
             self.assertTrue(self.item is None)
-            self.assert_quiet(result)
             self.assertTrue(any(method == 'DELETE' and path.endswith('?permanent=true') for method, path, _ in self.writes))
 
     def test_attachment_without_previous_and_ambiguous_names(self):
@@ -1046,7 +1012,6 @@ class VaultTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual([entry[0] for entry in self.writes], ['POST'])
         self.assertEqual(len(self.item['attachments']), 2)
-        self.assert_quiet(result)
         self.item['attachments'].append({'id': 'duplicate', 'fileName': 'new.bin'})
         self.writes.clear()
         self.assertEqual(self.write_command('attach', ['--item', ITEM, '--file', str(path)]).returncode, 1)

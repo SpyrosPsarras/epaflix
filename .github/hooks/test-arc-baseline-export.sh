@@ -7,21 +7,7 @@ tmp="$(mktemp -d)"
 output="$(mktemp)"
 trap 'rm -rf "$tmp"; rm -f "$output"; [ -n "${stub_pid:-}" ] && kill "$stub_pid" 2>/dev/null || true' EXIT
 
-pass_count=0
-fail_count=0
-
-pass() {
-  pass_count=$((pass_count + 1))
-  printf 'ok - %s\n' "$1"
-}
-
-fail() {
-  fail_count=$((fail_count + 1))
-  printf 'not ok - %s\n' "$1" >&2
-  if [ -s "$output" ]; then
-    sed 's/^/  /' "$output" >&2
-  fi
-}
+source "$(dirname "${BASH_SOURCE[0]}")/fixture-results.sh"
 
 # Case 1: full export. Ratio max is 13e9/12e9 = 1.08333 (1 sample above 1.05),
 # throttle +5, direct +5, indirect +10, memory 12.5% free.
@@ -119,9 +105,4 @@ else
   fail "arc-baseline-export.py is executable"
 fi
 
-printf '%s\n' "1..$((pass_count + fail_count))"
-if [ "$fail_count" -ne 0 ]; then
-  printf '%s fixture test(s) failed\n' "$fail_count" >&2
-  exit 1
-fi
-printf 'All %s fixture tests passed.\n' "$pass_count"
+finish_fixtures
