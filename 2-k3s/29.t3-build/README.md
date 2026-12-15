@@ -47,13 +47,13 @@ Kaniko writes an OCI layout without pushing. After Kaniko exits, a capability-fr
 
 ## Release runner
 
-`release-runner` holds one Forgejo Actions runner that releases a private image after a push to its repository's `main` branch. The Deployment stays at zero replicas until its registration and credential Secrets exist.
+`release-runner` holds one Forgejo Actions runner that releases a private image after a push to its repository's `main` branch. Its registration and credential Secrets are encrypted in `38.forgejo/runner-*.enc.yaml` and applied by the Forgejo application, so nothing rendered from this directory needs the decryption key.
 
 The runner calls reviewed release tools. Those tools test the commit in `forgejo-checks`, build it in `private-build`, publish the image to the private registry and run it once on a node. Image source code runs only in those two sandboxes. Production changes only when the digest is pinned in this repository.
 
 - **Pins.** `runner/bootstrap.sh` downloads `kubectl`, `kustomize` and `crane` and checks each against a SHA-256. It checks out this repository at `EPAFLIX_COMMIT` and the release tools at `TOOLS_COMMIT`. Jobs see all of that read-only. After a change to the sandbox manifests, move `EPAFLIX_COMMIT` to a merged commit that contains it, or the tools will stop on the difference.
 - **Identity.** Service account `release-runner/runner`. Only the runner container gets its token. Its rights are `release-runner` Roles in `private-build` and `forgejo-checks` (in `38.forgejo/checks`) and a ClusterRole that reads the two admission policies by name. `tools/rbac.test.py` pins them. Admission still limits what it can create in `private-build`. In `forgejo-checks` it can start any Job the restricted pod security level allows.
-- **Credentials.** Four Secrets, mounted as files: two read-only source accounts, the registry publisher and the pull-only registry account. The workflow on the private `main` branch runs next to the publisher account. Protect that branch. Anyone who can push a branch there can target this runner.
+- **Credentials.** Five Secrets, mounted as files: the runner's registration, two read-only source accounts, the registry publisher and the pull-only registry account. To rotate one, re-encrypt it there and restart the Deployment. The workflow on the private `main` branch runs next to the publisher account. Protect that branch. Anyone who can push a branch there can target this runner.
 - **Network.** DNS, Traefik's internal entrypoint for Forgejo and its registry, the Kubernetes API, and public HTTPS for the pinned downloads. Nothing else on the LAN.
 - **One at a time.** One replica, strategy `Recreate`, runner capacity 1. Builds use fixed names in the sandbox, so do not run the release tools by hand while the runner is enabled.
 

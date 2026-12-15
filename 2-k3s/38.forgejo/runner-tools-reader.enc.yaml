@@ -1,0 +1,24 @@
+apiVersion: v1
+kind: Secret
+metadata:
+    name: tools-reader
+    namespace: release-runner
+type: Opaque
+stringData:
+    username: ENC[AES256_GCM,data:92V+g8XMCwjSbpJKO/SXvr9zs4o=,iv:Cf8KHMOlJQMXwkQM3W3dqtjav1GsdtKXpwWVzmXf424=,tag:QuTMznICkyEojD4ILiMSAA==,type:str]
+    password: ENC[AES256_GCM,data:sOjDmSKiHxMq7HsQmP0E9OjhNvoGShUK4FEGbbLPiGbMeyEkY2shUg==,iv:KrEBF+0WWVZFeazrDCI8SgSCM5I1ohPIGJDienMZbH0=,tag:cdlFnmKiJPnKqKYTi9Ibcg==,type:str]
+sops:
+    age:
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBCeUV6Q202Tnd2TFA1Qkdz
+            UDJmYkdoak1kVUpLU3FvYnJKaHh5THBXeDBFClJBTU1zd3ZyYUM2ZkpRKzJJMlZX
+            SWR1OXVXWHpBazMzNXpCY2twNXNVZTAKLS0tIEttWGIycDdpZ1VkMlBXR2N6RHJH
+            T0xqeGZvVEw2ZE9KVlJJMkhsZnphVGcKGgByYLVGnK0FmCdYl7qU+7GqZbgXBBsr
+            K6JKJ1unRTc/KU4uzNUf2dR1EghBVnFzomlNnmKTQbT/n+b0ZH1J2Q==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1586thf5vkcdf5lcn3zwjpu8ltkwyq8efrhj8lr0vdrrt9k5f3qgsxeg7gx
+    encrypted_regex: ^(data|stringData)$
+    lastmodified: "2026-12-15T12:48:05Z"
+    mac: ENC[AES256_GCM,data:+IVtuAFjnO678oEEn4v1jL5T3fkZUy1Paq9mL71GPx0gxuE3IZ2OaFC2yCiw7LoM8+PS0gs9K2repUsefigbJSmfmO7r4zAozLWGfDY2CtxIs2iHraV3bt9gJ7bhuFSB1e5VVOqn1fpKA3cWEOjyW23CGuMAamiu9aYFyyZFysA=,iv:3Bfn0ujCd0ALHt7Ogt1N1HizB3vZK7aMkS9IVhn9NlM=,tag:oDN/iFRHLmOqDtFAzmK0Ww==,type:str]
+    version: 3.13.3

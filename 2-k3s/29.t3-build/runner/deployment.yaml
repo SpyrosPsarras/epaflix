@@ -1,11 +1,11 @@
 # Runs releases for one private repository after a push to its main branch.
-# Zero replicas until the registration and credential Secrets exist. See ../README.md.
+# Its registration and credential Secrets come from 38.forgejo/runner-*.enc.yaml. See ../README.md.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: release-runner
 spec:
-  replicas: 0
+  replicas: 1
   # Two runner pods must never overlap: builds use fixed names in the sandbox.
   strategy:
     type: Recreate
@@ -46,9 +46,9 @@ spec:
           command: [bash, /bootstrap/bootstrap.sh]
           env:
             # A reviewed commit of this repository. Move it after any change to the sandbox manifests.
-            - {name: EPAFLIX_COMMIT, value: 7855487f9b95300df13149f9e7384a80d9369a9f}
+            - {name: EPAFLIX_COMMIT, value: fc21d59329275f40cd40e8e467daefa82a8b0763}
             # The reviewed release tools in the private repository.
-            - {name: TOOLS_COMMIT, value: 8529069083f8e6f29dd46f1a0cfe4e4cadd97b75}
+            - {name: TOOLS_COMMIT, value: 27e4ec223273252d6414584a67d0109b28abc7c8}
           securityContext: *restricted
           resources:
             requests: {cpu: 100m, memory: 256Mi}

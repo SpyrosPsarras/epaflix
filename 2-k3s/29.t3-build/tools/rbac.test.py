@@ -174,12 +174,12 @@ class BuilderRbacTest(unittest.TestCase):
                           for kind in ('validatingadmissionpolicies', 'validatingadmissionpolicybindings')}
                          | {('', 'namespaces', 'get', ('forgejo-checks',))})
 
-    def test_release_runner_is_inert_and_confined(self):
+    def test_release_runner_is_single_and_confined(self):
         docs = [d for d in self.docs if d['metadata'].get('namespace') == 'release-runner']
         self.assertEqual(sorted(d['kind'] for d in docs),
                          ['ConfigMap', 'Deployment', 'NetworkPolicy', 'NetworkPolicy', 'ServiceAccount'])
         deployment, = [d for d in docs if d['kind'] == 'Deployment']
-        self.assertEqual((deployment['spec']['replicas'], deployment['spec']['strategy']), (0, {'type': 'Recreate'}))
+        self.assertEqual((deployment['spec']['replicas'], deployment['spec']['strategy']), (1, {'type': 'Recreate'}))
         pod = deployment['spec']['template']['spec']
         self.assertFalse(pod['automountServiceAccountToken'])
         self.assertTrue(pod['securityContext']['runAsNonRoot'])

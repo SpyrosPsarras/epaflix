@@ -10,3 +10,9 @@ metadata:
 files:
   - secrets.enc.yaml
   - volume-backup.enc.yaml
+  # The release runner's registration and its four account logins, for namespace release-runner (29.t3-build).
+  - runner-registration.enc.yaml
+  - runner-tools-reader.enc.yaml
+  - runner-source-reader.enc.yaml
+  - runner-registry-publisher.enc.yaml
+  - runner-registry-consumer.enc.yaml
