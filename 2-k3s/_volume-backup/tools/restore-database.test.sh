@@ -15,6 +15,7 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 
 w="$(mktemp -d)"; pid=""
 export S3_CREDENTIALS="$w/tool/s3-credentials"
+# $w is 0700 and the runner's: containers that mount all of it run as root. The others mount single subdirectories.
 as_root() { docker run --rm --user 0 --entrypoint bash -v "$w:/w" "$postgres_image" -ec "$1"; }
 cleanup() {
   [ -z "$pid" ] || kill "$pid" 2>/dev/null || true
@@ -29,7 +30,8 @@ mkdir -p "$w/full" "$w/partial" "$w/home"
 as_root 'mkdir -p /w/src /w/run /w/tool /w/restored /w/restored2 && chown 26:26 /w/src /w/run /w/tool /w/restored /w/restored2
          chmod 0700 /w/src && chmod 0755 /w/tool /w/restored /w/restored2'
 printf '[default]\naws_access_key_id = %s\naws_secret_access_key = %s\n' "$user" "$key" |
-  docker run --rm -i --user 26:26 --entrypoint bash -v "$w:/w" "$postgres_image" -ec 'cat >/w/tool/s3-credentials; chmod 0400 /w/tool/s3-credentials'
+  docker run --rm -i --user 0 --entrypoint bash -v "$w:/w" "$postgres_image" -ec \
+    'cat >/w/tool/s3-credentials; chown 26:26 /w/tool/s3-credentials; chmod 0400 /w/tool/s3-credentials'
 
 serve() { # data dir, port
   HOME="$w/home" MINIO_ROOT_USER="$user" MINIO_ROOT_PASSWORD="$key" "$SILO" server "$1" --address "127.0.0.1:$2" \
