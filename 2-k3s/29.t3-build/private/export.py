@@ -1,6 +1,9 @@
 """Send one verified OCI layout over loopback after the builder exits."""
 import hashlib
 import json
+import os
+import stat
+import sys
 from pathlib import Path
 import re
 import signal
@@ -14,6 +17,18 @@ LIMIT = 512 * 1024**2
 def check(ok):
     if not ok:
         raise ValueError('invalid image handoff')
+
+
+def prepare(root):
+    # Kaniko renames mode-0600 temporary layers. No writer runs during this init step.
+    blobs = root / 'blobs' / 'sha256'
+    check(blobs.resolve() == blobs)
+    for path in blobs.iterdir():
+        check(re.fullmatch('[0-9a-f]{64}', path.name))
+        info = path.lstat()
+        check(stat.S_ISREG(info.st_mode) and info.st_nlink == 1)
+        with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), 'rb') as source:
+            os.fchmod(source.fileno(), 0o444)
 
 
 def send(root, stream):
@@ -65,6 +80,9 @@ def send(root, stream):
 
 
 if __name__ == '__main__':
+    if sys.argv[1:] == ['prepare']:
+        prepare(Path('/out'))
+        sys.exit(0)
     signal.alarm(120)
     with socket.create_server(('127.0.0.1', 8080)) as server:
         client, _ = server.accept()

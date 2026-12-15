@@ -128,8 +128,12 @@ class BuilderRbacTest(unittest.TestCase):
         pod = cron['spec']['jobTemplate']['spec']['template']['spec']
         self.assertEqual(pod['serviceAccountName'], 'sandbox')
         self.assertFalse(pod['automountServiceAccountToken'])
-        build, = pod['initContainers']
+        build, prepare = pod['initContainers']
         export, = pod['containers']
+        self.assertEqual(prepare['image'], export['image'])
+        self.assertEqual(prepare['command'], export['command'] + ['prepare'])
+        self.assertEqual(prepare['securityContext']['capabilities'], {'drop': ['ALL']})
+        self.assertEqual([m['name'] for m in prepare['volumeMounts'] if not m.get('readOnly')], ['image'])
         self.assertIn('--no-push', build['args'])
         self.assertIn('--oci-layout-path=/out', build['args'])
         self.assertTrue(export['securityContext']['runAsNonRoot'])
