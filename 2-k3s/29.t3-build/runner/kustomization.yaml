@@ -6,6 +6,11 @@ resources:
   - rbac.yaml
   - network-policy.yaml
   - deployment.yaml
+# No resource here uses this image. The entry gives Renovate a digest to update, so promotion of
+# the private image can be watched before any workload consumes it. Auto-merge is off for it.
+images:
+  - name: git.epaflix.com/homelab/vpn-picker
+    digest: sha256:765ac3f8bc45911b14fab48498fe86d21b87e6c27fa1738e6f52b2bcedc34afb
 configMapGenerator:
   - name: runner-bootstrap
     files: [bootstrap.sh]

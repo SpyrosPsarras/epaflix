@@ -19,6 +19,12 @@ renovate:
       value: "true"
     - name: RENOVATE_GIT_AUTHOR
       value: Renovate Bot <renovate@epaflix.com>
+    # A host rule with the pull-only account, so Renovate can read digests from the private registry.
+    - name: RENOVATE_HOST_RULES
+      valueFrom:
+        secretKeyRef:
+          name: renovate-registry
+          key: hostRules
   config: |
     module.exports = {
       "platformCommit": "disabled",

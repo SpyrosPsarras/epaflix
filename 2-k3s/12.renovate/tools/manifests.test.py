@@ -42,7 +42,7 @@ class ManifestTests(unittest.TestCase):
             "valuesFile": "values.yaml",
         })
         self.assertEqual(kustomization["generators"], ["ksops-generator.yaml"])
-        self.assertEqual(only("ksops-generator.yaml")["files"], ["renovate-ce.enc.yaml"])
+        self.assertEqual(only("ksops-generator.yaml")["files"], ["renovate-ce.enc.yaml", "renovate-registry.enc.yaml"])
         for gone in ("cronjob.yaml", "secret-app.yaml"):
             self.assertNotIn(gone, kustomization["resources"])
             self.assertFalse((RENOVATE / gone).exists())
@@ -62,6 +62,9 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(renovate["mendRnvDiskUsageWarnThreshold"], 90)
         self.assertIn({"name": "MEND_RNV_WEBHOOK_REQUEST_FOLLOW_UP", "value": "true"}, renovate["extraEnvVars"])
         self.assertIn({"name": "RENOVATE_GIT_AUTHOR", "value": "Renovate Bot <renovate@epaflix.com>"}, renovate["extraEnvVars"])
+        # The private registry login never appears in values: it comes from an encrypted Secret.
+        self.assertIn({"name": "RENOVATE_HOST_RULES", "valueFrom": {"secretKeyRef": {"name": "renovate-registry", "key": "hostRules"}}},
+                      renovate["extraEnvVars"])
         cache = self.values["cachePersistence"]
         self.assertEqual((cache["enabled"], cache["storageClass"]), (True, "truenas-iscsi"))
 
