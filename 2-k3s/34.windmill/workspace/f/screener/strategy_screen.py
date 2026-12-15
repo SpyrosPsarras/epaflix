@@ -112,8 +112,9 @@ ACTIONS_BY_DIRECTION = {"long": ACTIONS, "short": SHORT_ACTIONS}
 ACTIONS_BY_STRATEGY = {"squeeze": SQUEEZE_ACTIONS}
 ACTION_ORDER = {"long": 0, "short": 0, "bear_put_spread": 0, "watch": 1, "countertrend_watch": 2, "no_trade": 3}
 TRADE_ACTIONS = ("long", "short", "bear_put_spread")
-# Strategies without score items: they qualify on their checks only, so their score is always 0 (shown as n/a).
-UNSCORED = ("run_break", "dead_cat")
+# Strategies without score items: they qualify on their checks only, so their score is always 0 (shown as n/a). run_break
+# and dead_cat have one now (_short_score).
+UNSCORED = ()
 # Bear put debit spread on a SHORT setup: (buy, sell) put strikes as shares of the last close, nearest listed strikes.
 # Short moves are fast, so the spread is short-dated and narrow: at the money / 5% lower, held put_spread_days, take
 # profit at put_spread_take_profit of the width. In the backtest (5 sessions) this lost about 0.12 of the debit per trade
@@ -313,6 +314,10 @@ DEFAULTS = {
     # Email: 1 the short report (proposals, positions, the 3 fastest rotating ETFs, extreme move, alerts only when a level
     # in ALERT_LEVELS is crossed), 0 the long one with every setup and the full backdrop.
     "compact_report": 1,
+    # Email proposal cards: at most max_proposals per email, only scores above min_proposal_score, best score first; the
+    # other proposed setups go to a small table below them. A choice for reading, not a backtested filter (0 turns each off).
+    "max_proposals": 5,
+    "min_proposal_score": 75,
     # Intraday snapshot (1 on, 0 off), for a manual run while the market is open: keep today's unfinished bar with the
     # prices at the time of the run (Finviz, may be about 15 minutes late). Signals are backtested on completed days only,
     # volume checks see part of the day, and a stop, target or setup may change by the close. The email is marked
@@ -1113,13 +1118,35 @@ def evaluate_breakdown(bars, series, t, cfg):
     return result
 
 
+def _short_score(scores, bars, series, t, ctx, cfg, heavy=1.0):
+    """Score of run_break and dead_cat, 100 points from the signs of a weak stock that the breakdown score uses: weaker than
+    the market and the sector, a close in the lower third of the day, volume `heavy` x the 50-day average or more, EMA20 below EMA50,
+    EMA50 and SMA200 falling, RSI14 below 50. A reading to rank the day's setups: the backtest found no item that ranks
+    these signals reliably."""
+    h, l, c, v = bars.high, bars.low, bars.close, bars.volume
+    e20, e50, m200 = series["ema20"][t], series["ema50"][t], series["sma200"]
+    _rs_score(scores, series, t, cfg, (15, 10), weaker=True)
+    span = h[t] - l[t]
+    location = (c[t] - l[t]) / span if span > 0 else 1.0
+    _points(scores, "weak_close", 15, location <= 1 / 3, f"close at {location:.0%} of the day's range, best 33% or less")
+    rel_volume = v[t] / ctx["volume_avg50"] if ctx["volume_avg50"] else 0.0
+    ctx["rel_volume"] = rel_volume
+    _points(scores, "selling_volume", 15, rel_volume >= heavy, f"relative volume {rel_volume:.2f}, best {heavy:g} or more")
+    _points(scores, "ema20_below_ema50", 10, e20 < e50, f"EMA20 {e20:.2f} vs EMA50 {e50:.2f}")
+    _points(scores, "ema50_falling", 10, e50 < series["ema50"][t - 10], f"EMA50 {e50:.2f} vs {series['ema50'][t - 10]:.2f} ten bars ago")
+    before = m200[t - 20] if t >= 20 else None
+    _points(scores, "sma200_falling", 15, before is not None and m200[t] < before,
+            f"SMA200 {m200[t]:.2f} vs {before if before is None else round(before, 2)} twenty bars ago")
+    _points(scores, "weak_rsi", 10, ctx["rsi14"] < 50, f"RSI14 {ctx['rsi14']:.1f}, best below 50")
+
+
 def evaluate_run_break(bars, series, t, cfg):
     """Correction after a run (SHORT setup, a bear put debit spread trigger in a decline): the stock rose run_break_min_run or more
     in the 126 sessions before its highest close of the last run_break_high_bars, closed above EMA50 on at least
     run_break_above_bars of the previous 20 sessions, and now makes its first close below EMA50 with a bearish bar
     (close below the open, in the lower half of the range), on run_break_min_rel_volume relative volume (0 turns that off).
     Entry at the next open, stop run_break_stop_atr ATR above the
-    5-day high, target run_break_target_r R. Not scored: the backtest found no item that ranks these signals."""
+    5-day high, target run_break_target_r R. Scored by _short_score, a reading: no item ranked these signals in the backtest."""
     checks, scores = [], []
     ctx = _context(bars, series, t, cfg)
     if ctx is None:
@@ -1154,6 +1181,7 @@ def evaluate_run_break(bars, series, t, cfg):
     _check(checks, "risk_size", 0 < risk <= cfg["max_risk_atr"] * a, f"risk {risk:.2f} = {risk / a:.2f} ATR, maximum {cfg['max_risk_atr']:g}")
     if run is not None:
         ctx["prior_run"] = run
+    _short_score(scores, bars, series, t, ctx, cfg, heavy=1.5)  # the check already wants run_break_min_rel_volume
     result = _with_rs(_result("run_break", bars, t, checks, scores, levels, ctx), series, t, cfg)
     result["max_risk_atr"] = cfg["max_risk_atr"]
     return result
@@ -1180,7 +1208,8 @@ def evaluate_dead_cat(bars, series, t, cfg):
     overextended bull market): the stock closed below its EMA200 or SMA200 on dead_cat_below_bars of the previous 20
     sessions, bounced dead_cat_bounce_atr ATR or more off its 20-day low, reached the line (a high of the last 3 bars
     within dead_cat_touch_atr ATR of it) and closed below it on a bearish bar (below the open and the previous close).
-    Entry at the next open, stop dead_cat_stop_atr ATR above the 3-day high, target dead_cat_target_r R. Not scored."""
+    Entry at the next open, stop dead_cat_stop_atr ATR above the 3-day high, target dead_cat_target_r R. Scored by
+    _short_score, a reading: no item ranked these signals in the backtest."""
     checks, scores = [], []
     ctx = _context(bars, series, t, cfg)
     if ctx is None or series["ema200"][t] is None:
@@ -1210,6 +1239,7 @@ def evaluate_dead_cat(bars, series, t, cfg):
     levels["line"], levels["line_name"] = round(line, 2), name
     _check(checks, "risk_size", 0 < risk <= cfg["max_risk_atr"] * a, f"risk {risk:.2f} = {risk / a:.2f} ATR, maximum {cfg['max_risk_atr']:g}")
     ctx["bounce_atr"] = bounce
+    _short_score(scores, bars, series, t, ctx, cfg)
     result = _with_rs(_result("dead_cat", bars, t, checks, scores, levels, ctx), series, t, cfg)
     result["max_risk_atr"] = cfg["max_risk_atr"]
     return result
@@ -3044,6 +3074,8 @@ REASON_LABELS = {
     "high_beta": "high beta", "wide_range": "wide daily range", "strong_rs": "strong relative strength",
     "market_above_ema50": "market above its EMA50", "market_not_hot": "market not overheated",
     "sector_uptrend": "sector ETF in an uptrend", "sector_beats_market": "sector ETF stronger than the market",
+    "weak_close": "weak close", "selling_volume": "selling volume", "ema20_below_ema50": "EMA20 below EMA50",
+    "ema50_falling": "EMA50 falling", "sma200_falling": "SMA200 falling", "weak_rsi": "weak RSI",
 }
 
 
@@ -3321,12 +3353,9 @@ def email_view(result, intraday):
     your positions and the 30-45 session longs (pullback, breakout, squeeze) with sizing, the rotation and the rest of the
     info, without put spreads or tight longs, which cannot be opened at the close. The run result keeps everything."""
     market = dict(result.get("market") or {})
-    if intraday:
-        rows = [c for c in result.get("candidates") or [] if is_short_term(c)]
-    else:
+    rows = view_rows(result.get("candidates"), intraday)
+    if not intraday:
         market.pop("index_long", None), market.pop("index_put_spread", None)
-        rows = [c for c in result.get("candidates") or []
-                if c.get("direction", "long") == "long" and not c.get("tight_long")]
     view = {**result, "market": market, "candidates": rows}
     if intraday:  # a watch list for the evening, not a short-term trade
         view["momentum_leaders"] = None
@@ -3739,15 +3768,62 @@ def _watch_reason(r):
     return re.sub(r"^(WATCH ONLY|NO TRADE),?\s*", "", head) or "not in favour in this market"
 
 
-def proposals_html(rows):
-    """Proposed setups as highlighted cards, best first, then the watch-only setups in a small table."""
+def select_proposals(rows, limit=0, min_score=0):
+    """The proposed setups for the cards: score above min_score, best score first (ties keep the row order), at most
+    limit; 0 turns each off. Returns (cards, rest): rest are the other proposed setups, each with `cut` saying why."""
+    proposed = [r for r in rows if r["action"] in TRADE_ACTIONS]
+    able = sorted((r for r in proposed if not min_score or (r.get("score") or 0) > min_score), key=lambda r: -(r.get("score") or 0))
+    cards = able[:int(limit)] if limit else able
+    chosen = {id(r) for r in cards}
+    rest = [{**r, "cut": (f"score {min_score:g} or less" if min_score and (r.get("score") or 0) <= min_score
+                          else f"not in the top {int(limit)}")} for r in proposed if id(r) not in chosen]
+    return cards, rest
+
+
+def view_rows(candidates, intraday):
+    """The setups of the intraday email (short-term trades) or of the evening one (30-45 session longs)."""
+    if intraday:
+        return [c for c in candidates or [] if is_short_term(c)]
+    return [c for c in candidates or [] if c.get("direction", "long") == "long" and not c.get("tight_long")]
+
+
+def mark_top(candidates, cfg):
+    """`top` on each proposed setup: a card in the intraday or the evening email (select_proposals)."""
+    shown = set()
+    for intraday in (0, 1):
+        cards, _ = select_proposals(view_rows(candidates, intraday), cfg["max_proposals"], cfg["min_proposal_score"])
+        shown |= {id(r) for r in cards}
+    for c in candidates:
+        c["top"] = id(c) in shown if c["action"] in TRADE_ACTIONS else None
+
+
+def _action_text(r):
+    spread = _spread(r)
+    if spread:
+        leg = spread["legs"][0]
+        return f"bear put spread {_n(leg['buy'])}/{_n(leg['sell'])}"
+    return r["action"].replace("_", " ")
+
+
+def proposals_html(rows, limit=0, min_score=0):
+    """The best proposed setups as highlighted cards (select_proposals), the other proposed setups and the watch-only
+    setups in small tables."""
     if not rows:
         return _section("Proposals") + "<p>No setup qualified today.</p>"
-    proposed = [r for r in rows if r["action"] in TRADE_ACTIONS]
+    cards, rest = select_proposals(rows, limit, min_score)
+    proposed = len(cards) + len(rest)
     watch = [r for r in rows if r["action"] not in TRADE_ACTIONS]
-    parts = [_section("Proposals", f"{len(proposed)} of {len(rows)} setups, best first" if proposed
-                      else f"none today, {len(rows)} setups to watch only")]
-    parts += [proposal_card(i, r, top=i == 1) for i, r in enumerate(proposed, 1)]
+    rule = " and ".join(x for x in (f"top {int(limit)}" if limit else "", f"score above {min_score:g}" if min_score else "") if x)
+    parts = [_section("Proposals", (f"{len(cards)} of {proposed} proposed" + (f" ({rule})" if rule else "") + ", best first")
+                      if proposed else f"none today, {len(rows)} setups to watch only")]
+    if proposed and not cards:
+        parts.append(f"<p style='font-size:13px'>No proposal has a {rule} today; the proposed setups are in the table below.</p>")
+    parts += [proposal_card(i, r, top=i == 1) for i, r in enumerate(cards, 1)]
+    if rest:
+        parts.append("<div style='font-size:13px;color:#444444;margin-top:6px'><b>Other proposals</b> (no card)</div>" + _table(
+            ["Ticker", "Setup", "Trade", "Score", "Entry-stop", "Target", "No card because"],
+            [[r["ticker"], SETUP_NAMES.get(r["strategy"], r["strategy"]), _action_text(r), score_text(r), _entry_stop(r),
+              _n(r.get("target")), r["cut"]] for r in rest]))
     if watch:
         parts.append("<div style='font-size:13px;color:#444444;margin-top:6px'><b>Watch only</b> (no trade now)</div>" + _table(
             ["Ticker", "Setup", "Why not now", "Score", "Entry-stop", "Target", "Notes"],
@@ -4133,7 +4209,8 @@ def compact_email_html(result):
         parts.append(recovery_html(result["recovery_watch"], stats=False))
 
     rows = result.get("candidates") or []
-    parts.append(proposals_html(rows))
+    cfg = {**DEFAULTS, **(result.get("settings") or {})}
+    parts.append(proposals_html(rows, cfg["max_proposals"], cfg["min_proposal_score"]))
     parts.append(etf_watch_html(result.get("etf_watch")))
     parts.append(leaders_html(result.get("momentum_leaders")))
     sizing = result.get("sizing")
@@ -4361,9 +4438,9 @@ def spread_strikes(price, levels, move, step, side):
     return {"buy": buy, "sell": round(sell, 2), "at": name}
 
 
-def intraday_levels(bars, as_of, partial, roles, side=None):
+def intraday_levels(bars, as_of, partial, roles, side=None, rules=None):
     """Key levels, the expected move over 1-3 sessions (ATR14 x sqrt(sessions)) and per expiry a call and a put debit
-    spread for one ticker. `side` (call or put) marks the side of a proposal."""
+    spread for one ticker. `side` (call or put) marks the side of a proposal; `rules` are the index_rules of an index."""
     if bars is None or len(bars) < 30:
         return None
     levels, k = key_levels(bars, partial)
@@ -4380,11 +4457,53 @@ def intraday_levels(bars, as_of, partial, roles, side=None):
         expiries.append({"expiry": day.isoformat(), "sessions": n, "move": round(move, 2),
                          "call_spread": spread_strikes(price, levels, move, step, "call"),
                          "put_spread": spread_strikes(price, levels, move, step, "put")})
-    return {"ticker": bars.ticker, "roles": roles, "side": side, "price": round(price, 2), "atr14": round(a, 2),
+    return {"ticker": bars.ticker, "roles": roles, "side": side, "rules": rules, "price": round(price, 2), "atr14": round(a, 2),
             "pivot": round(levels["pivot"], 2), "above_pivot": price > levels["pivot"], "strike_step": step,
             "daily_expiry": bars.ticker in DAILY_EXPIRY,
             "supports": [{"level": n, "price": round(v, 2)} for n, v in supports],
             "resistances": [{"level": n, "price": round(v, 2)} for n, v in resistances], "expiries": expiries}
+
+
+INDEX_LONG_SETUPS = ("pullback", "breakout")  # squeeze needs short interest, which an index has not
+
+
+def index_rules(bars, series, strategies, market, run_cfg, reference=False, recovery=None, extreme=None):
+    """The screener's call and put rules that fire today on an index ETF (QQQ, SPY), each {side, rule, score, why}.
+    Call: a pullback or breakout setup on the index; on the market benchmark also the first day of a bounce inside a decline
+    (index_long) and a recovery RETURN today. Put: a breakdown, run break or dead cat setup on the index while the market
+    rules make it a bear put spread (a decline or an overextended market, as on the stocks; never rally rejection, see
+    NO_SPREAD_STRATEGIES); on the benchmark also the dead cat alert (index_put_spread) and an extreme move that leans to the
+    put spread. Empty when none fires: then no spread is proposed."""
+    out, t, actions = [], len(bars) - 1, (market or {}).get("actions") or {}
+    for strategy in strategies:
+        direction = DIRECTIONS[strategy]
+        if strategy not in INDEX_LONG_SETUPS and (direction == "long" or strategy in NO_SPREAD_STRATEGIES):
+            continue
+        if direction == "short" and actions.get(strategy) != "bear_put_spread":
+            continue
+        signal = EVALUATORS[strategy](bars, series, t, run_cfg)
+        if not signal["qualified"]:
+            continue
+        why = _setup_text({**signal, "strategy": strategy})
+        earned = sorted((x for x in signal.get("scoring") or [] if x["earned"]), key=lambda x: -x["points"])[:2]
+        if earned:
+            why += "; " + ", ".join(REASON_LABELS.get(x["name"], x["name"].replace("_", " ")) for x in earned)
+        out.append({"side": "call" if direction == "long" else "put", "rule": SETUP_NAMES.get(strategy, strategy),
+                    "score": signal.get("score"), "why": why})
+    if reference and market:
+        if market.get("index_long"):
+            out.append({"side": "call", "rule": "index tight long", "score": None,
+                        "why": "first day of a bounce inside a decline (the index tight long rule)"})
+        if market.get("index_put_spread"):
+            out.append({"side": "put", "rule": "index dead cat", "score": None,
+                        "why": "dead cat bounce rejected at the 200-day line (the index put spread rule)"})
+    if reference and recovery and recovery.get("status") == "return" and recovery.get("today"):
+        out.append({"side": "call", "rule": "recovery return", "score": None,
+                    "why": "close back above the rejection high and both 200-day lines after a deep decline"})
+    if reference and extreme and extreme.get("proposal") == "put spread":
+        out.append({"side": "put", "rule": "extreme move", "score": None, "why": f"{extreme['change']:+.1%} day ({extreme['note']})"})
+    out.sort(key=lambda x: -(x["score"] or 0))
+    return out
 
 
 def _levels_text(items):
@@ -4406,26 +4525,39 @@ def _spread_cell(x, e, side):
 
 def intraday_levels_html(items):
     """The levels of QQQ and SPY at the top of an intraday email, one card each: price against the pivot, the nearest
-    levels and per expiry the call and the put debit spread. Proposals have their cards below and positions are in the
-    evening email, so tickers that are only those are left out here; the run result keeps their levels."""
+    levels and, only when a call or put rule of the screener fires on the index (index_rules), the debit spread of that
+    side per expiry with the rule, its score and why. Proposals have their cards below and positions are in the evening
+    email, so tickers that are only those are left out here; the run result keeps their levels."""
     items = [x for x in items or [] if _market_roles(x["roles"])]
     if not items:
         return ""
     cards = []
     for x in items:
         near = lambda xs: f"{xs[0]['price']:g} ({xs[0]['level']})" if xs else "none near"
+        rules = x.get("rules") or []
+        sides = [s for s in ("call", "put") if any(r["side"] == s for r in rules)]
+        best = max((r["score"] for r in rules if r["score"] is not None), default=None)
         cells = [("Price", _n(x["price"])), ("Pivot", f"{x['pivot']:g} ({'above' if x['above_pivot'] else 'below'})"),
                  ("ATR", _n(x["atr14"])), ("Support", near(x["supports"])), ("Resistance", near(x["resistances"]))]
-        rows = [[e["expiry"], str(e["sessions"]), f"\u00b1{e['move']:g}", _spread_cell(x, e, "call"), _spread_cell(x, e, "put")]
-                for e in x["expiries"]]
-        lines = [_line("Supports", _levels_text(x["supports"])), _line("Resistances", _levels_text(x["resistances"]))]
+        if rules:
+            cells = [("Spread", " and ".join(f"{s.upper()} SPREAD" for s in sides)), ("Score", "n/a" if best is None else f"{best:g}")] + cells
+        lines = [_line("Why", "; ".join(f"{r['side']} {r['rule']}" + (f" (score {r['score']:g})" if r["score"] is not None else "")
+                                        + f": {r['why']}" for r in rules)) if rules else
+                 _line("Spread", "none: no call or put rule of the screener fires on the index today")]
+        if len(sides) == 2:
+            lines.append(_line("Note", "call and put rules both fire: the signals disagree, size small or skip"))
+        lines += [_line("Supports", _levels_text(x["supports"])), _line("Resistances", _levels_text(x["resistances"]))]
         if not x["daily_expiry"]:
             lines.append(_line("Expiries", "weekly only (Fridays); a 1-3 DTE expiry exists only if the chain lists one"))
+        rows = [[e["expiry"], str(e["sessions"]), f"\u00b1{e['move']:g}"] + [_spread_cell(x, e, s) for s in sides]
+                for e in x["expiries"]] if sides else []
         if rows:
-            lines.append(_table(["Expiry", "DTE", "Move", "Call spread buy / sell", "Put spread buy / sell"], rows))
-        cards.append(_card(f"{x['ticker']}: 1-3 DTE SPREADS", BLUE, cells, lines,
-                           subtitle=f"{'above' if x['above_pivot'] else 'below'} the pivot"))
-    return (_section("Intraday levels and 1-3 DTE spreads", "information, not a proposal: no option prices and no backtest")
+            lines.append(_table(["Expiry", "DTE", "Move"] + [f"{s.capitalize()} spread buy / sell" for s in sides], rows))
+        color = (GREEN if sides == ["call"] else RED if sides == ["put"] else AMBER) if sides else BLUE
+        title = f"{x['ticker']}: " + (" + ".join(f"{s.upper()} SPREAD" for s in sides) + " (technical)" if sides else "NO SPREAD TODAY")
+        cards.append(_card(title, color, cells, lines, subtitle=f"{'above' if x['above_pivot'] else 'below'} the pivot"))
+    return (_section("Index spreads, 1-3 DTE", "only on a call or put rule of the screener; no option prices and no backtest of "
+                     "the 1-3 DTE spread")
             + "".join(cards) + "<div style='font-size:12px;color:#666666'>Buy at the money, sell at the farthest key level "
             "inside the expected move (ATR \u00d7 \u221aDTE). Strikes rounded to a typical step, check the chain; expiry "
             "dates ignore market holidays.</div>")
@@ -4714,15 +4846,23 @@ def main(finviz_url: str = "", tickers: str = "", strategy: str = "all", max_tic
     for c in candidates:
         r = by_etf.get(c.get("sector_etf"))
         c["sector_rank"] = None if r is None else {k: r[k] for k in ("rank", "of", "acceleration", "rs63")}
+    mark_top(candidates, cfg)
     sizing = assign_positions(candidates, statuses, cfg, persist, closes_by_ticker)
     levels_today = None
     if intraday:
         partial = intraday_info(now, as_of)["partial"]
         wanted = {}  # ticker: (bars, roles, side)
+        rules = {}
         for name in ("QQQ", "SPY"):
             b = benchmark_bars.get(name) or context_bars.get(name)
             if b is not None:
                 wanted[name] = [b, ["market"], None]
+                if len(b) >= cfg["min_bars"]:
+                    index_series = compute(b, {x: benchmarks[x] for x in rs_benchmarks}, cfg, beta_closes)
+                    index_series.update(market_context(b.dates, reference, None, cfg["regime_slope_bars"]))
+                    index_series["sector_etf"] = None
+                    rules[name] = index_rules(b, index_series, strategies, market_info, run_cfg, name == rs_benchmarks[0],
+                                              recovery, extreme)
         for p in statuses:
             data = position_data.get(p["ticker"])
             if data is not None and not isinstance(data, str):
@@ -4736,7 +4876,8 @@ def main(finviz_url: str = "", tickers: str = "", strategy: str = "all", max_tic
             item = wanted.setdefault(c["ticker"], [b, [], None])
             item[1].append(f"proposal: {c['action'].replace('_', ' ')} {c['strategy']}")
             item[2] = "put" if c["direction"] == "short" else "call"
-        levels_today = [x for x in (intraday_levels(b, as_of, partial, roles, side) for b, roles, side in wanted.values()) if x]
+        levels_today = [x for x in (intraday_levels(b, as_of, partial, roles, side, rules.get(t))
+                                    for t, (b, roles, side) in wanted.items()) if x]
     swaps = plan_swaps(candidates, statuses, cfg) if persist else []
     backdrop = None
     if cfg["backdrop"]:
