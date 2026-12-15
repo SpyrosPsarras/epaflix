@@ -10,4 +10,4 @@ resources:
 
 images:
   - name: ghcr.io/librespeed/speedtest
-    newTag: 6.3.2
+    newTag: 6.3.3
