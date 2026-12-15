@@ -115,6 +115,10 @@ cleanup() {
   exit "$rc"
 }
 trap cleanup EXIT
+# The images are public. Pull them without this machine's registry logins: GHCR denies a stale one.
+DOCKER_HOST="$(docker context inspect --format '{{.Endpoints.docker.Host}}')"
+export DOCKER_HOST DOCKER_CONFIG="$secret_dir/docker"
+mkdir "$DOCKER_CONFIG"
 
 echo 'Decrypting the kit (age asks for the passphrase):'
 age -d "$kit" >"$secret_dir/kit.yaml"
