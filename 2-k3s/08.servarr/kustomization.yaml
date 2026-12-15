@@ -153,4 +153,4 @@ images:
   - name: ghcr.io/spyrospsarras/airvpn-bluetit
     digest: sha256:121030a8d6dd623b4226ca217cd3898085f925067054216522c595676c597028
   - name: ghcr.io/spyrospsarras/vpn-picker
-    digest: sha256:04c6a3d5459e1a317895428b7579866086d681587b8607379eeddfb26d5eba65
+    digest: sha256:77ad50f88ae2b6eb2e38b494ebe5178137d960d0cee1a0229782d97cad6d86d8
