@@ -7,8 +7,8 @@ FROM nvidia/cuda:12.9.2-runtime-ubuntu24.04@sha256:6d2a0dabc50c3bf14d27fc66822b6
 
 LABEL org.opencontainers.image.source=https://github.com/SpyrosPsarras/epaflix
 
-ARG PRISM_RELEASE=prism-b12335-2a9effa
-ARG PRISM_SHA256=112a934ac4e381aabce56d2a3e1dbec1c98cf9ce6f1b1a24a7fb1297af29cfe8
+ARG PRISM_RELEASE=prism-b12368-cefef7c
+ARG PRISM_SHA256=06abb10daa677ab2f98cb23237a3d8ef3565aa72710680d9c10659201402f3ec
 
 RUN set -eu; \
     apt-get update; \
