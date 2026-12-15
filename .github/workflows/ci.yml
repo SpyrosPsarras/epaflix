@@ -221,6 +221,33 @@ jobs:
           print("\nAll Helm chart pins resolve and values validate.")
           PY
 
+      # Overlook has no config check: a config it refuses (a renamed key) stops it at start,
+      # so start the pinned image with our config and dummy keys, sources unreachable.
+      - name: Overlook starts with our config
+        run: |
+          set -euo pipefail
+          image=$(python3 -c 'import yaml; i = [x for x in yaml.safe_load(open("2-k3s/41.overlook/kustomization.yaml"))["images"] if x["name"] == "ghcr.io/bnlqn/overlook"][0]; print(i["name"] + ":" + i["newTag"])')
+          grep -oE '\$\{[A-Z_]+\}' 2-k3s/41.overlook/overlook.yaml | tr -d '${}' | sort -u | sed 's/$/=dummy/' >"$RUNNER_TEMP/overlook.env"
+          docker run -d --name overlook --env-file "$RUNNER_TEMP/overlook.env" -p 127.0.0.1:18080:8080 \
+            -v "$PWD/2-k3s/41.overlook/overlook.yaml:/etc/overlook/overlook.yaml:ro" "$image" -config /etc/overlook/overlook.yaml >/dev/null
+          deadline=$((SECONDS + 30))
+          while (( SECONDS < deadline )); do
+            if [[ $(docker inspect -f '{{.State.Running}}' overlook) != true ]]; then
+              docker logs overlook
+              echo "::error::$image stopped at start with 2-k3s/41.overlook/overlook.yaml (refused config?)"
+              exit 1
+            fi
+            if [[ $(curl -s -o /dev/null -m 2 -w '%{http_code}' http://127.0.0.1:18080/ || true) == 200 ]]; then
+              docker logs overlook 2>&1 | grep -o 'overlook is serving.*' || true
+              docker rm -f overlook >/dev/null
+              exit 0
+            fi
+            sleep 0.5
+          done
+          docker logs overlook
+          echo "::error::$image neither served nor stopped within 30 s"
+          exit 1
+
       - name: CLIProxyAPI plugin pins match upstream checksums
         run: |
           python3 - <<'PY'
