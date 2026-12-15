@@ -8,3 +8,5 @@ metadata:
         path: ksops
 files:
   - renovate-ce.enc.yaml
+  # Pull-only login for the private registry, as a Renovate host rule.
+  - renovate-registry.enc.yaml
