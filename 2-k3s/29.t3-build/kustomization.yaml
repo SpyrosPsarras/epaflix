@@ -7,3 +7,5 @@ resources:
   - private
   - private-control.yaml
   - private-admission.yaml
+  - runner
+  - runner-cluster.yaml

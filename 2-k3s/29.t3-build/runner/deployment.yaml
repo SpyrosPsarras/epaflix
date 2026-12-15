@@ -1,0 +1,117 @@
+# Runs releases for one private repository after a push to its main branch.
+# Zero replicas until the registration and credential Secrets exist. See ../README.md.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: release-runner
+spec:
+  replicas: 0
+  # Two runner pods must never overlap: builds use fixed names in the sandbox.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: release-runner
+  template:
+    metadata:
+      labels:
+        app: release-runner
+    spec:
+      serviceAccountName: runner
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      nodeSelector:
+        kubernetes.io/arch: amd64
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      initContainers:
+        - name: runner-binary
+          image: data.forgejo.org/forgejo/runner:12.13.3@sha256:89b58bbed7d829a0a9f50044440c6d7139df656fdb0e47767c1d7b46e48da3ac
+          command: [cp, /bin/forgejo-runner, /opt/runner/forgejo-runner]
+          securityContext: &restricted
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {cpu: 250m, memory: 128Mi}
+          volumeMounts:
+            - {name: opt, mountPath: /opt/runner}
+        - name: bootstrap
+          image: &image ghcr.io/catthehacker/ubuntu:act-24.04@sha256:b61957198ea993423a935a2014dae245f26deaa90cc60834baab074910e8a006
+          command: [bash, /bootstrap/bootstrap.sh]
+          env:
+            # A reviewed commit of this repository. Move it after any change to the sandbox manifests.
+            - {name: EPAFLIX_COMMIT, value: 7855487f9b95300df13149f9e7384a80d9369a9f}
+            # The reviewed release tools in the private repository.
+            - {name: TOOLS_COMMIT, value: 8529069083f8e6f29dd46f1a0cfe4e4cadd97b75}
+          securityContext: *restricted
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {cpu: '1', memory: 1Gi, ephemeral-storage: 2Gi}
+          volumeMounts:
+            - {name: opt, mountPath: /opt/runner}
+            - {name: tmp, mountPath: /tmp}
+            - {name: bootstrap, mountPath: /bootstrap, readOnly: true}
+            - {name: tools-reader, mountPath: /credentials/tools-reader, readOnly: true}
+      containers:
+        - name: runner
+          image: *image
+          workingDir: /work
+          command: [/opt/runner/forgejo-runner]
+          args: [daemon, --config, /registration/config.yaml]
+          env:
+            - {name: HOME, value: /work}
+            - {name: PATH, value: /opt/runner/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin}
+            - {name: PYTHONPATH, value: /opt/runner/deps}
+            - {name: PYTHONDONTWRITEBYTECODE, value: '1'}
+            - {name: EPAFLIX_CHECKOUT, value: /opt/runner/epaflix}
+            - {name: RELEASE_TOOLS, value: /opt/runner/tools/release}
+            - {name: RELEASE_IDENTITY, value: system:serviceaccount:release-runner:runner}
+            - {name: CRANE, value: /opt/runner/bin/crane}
+          securityContext: *restricted
+          resources:
+            requests: {cpu: 100m, memory: 256Mi, ephemeral-storage: 512Mi}
+            limits: {cpu: '2', memory: 2Gi, ephemeral-storage: 4Gi}
+          volumeMounts:
+            # Tools and pins are read-only for jobs. Only work and tmp are writable.
+            - {name: opt, mountPath: /opt/runner, readOnly: true}
+            - {name: work, mountPath: /work}
+            - {name: tmp, mountPath: /tmp}
+            - {name: registration, mountPath: /registration, readOnly: true}
+            - {name: api, mountPath: /var/run/secrets/kubernetes.io/serviceaccount, readOnly: true}
+            - {name: tools-reader, mountPath: /credentials/tools-reader, readOnly: true}
+            - {name: source-reader, mountPath: /credentials/source-reader, readOnly: true}
+            - {name: registry-publisher, mountPath: /credentials/registry-publisher, readOnly: true}
+            - {name: registry-consumer, mountPath: /credentials/registry-consumer, readOnly: true}
+      volumes:
+        - name: opt
+          emptyDir: {sizeLimit: 1Gi}
+        - name: work
+          emptyDir: {sizeLimit: 2Gi}
+        - name: tmp
+          emptyDir: {sizeLimit: 1Gi}
+        - name: bootstrap
+          configMap: {name: runner-bootstrap}
+        - name: registration
+          secret: {secretName: runner-registration, defaultMode: 0440}
+        # Only the runner container gets the service account token.
+        - name: api
+          projected:
+            defaultMode: 0440
+            sources:
+              - serviceAccountToken: {path: token, expirationSeconds: 3600}
+              - configMap: {name: kube-root-ca.crt, items: [{key: ca.crt, path: ca.crt}]}
+              - downwardAPI: {items: [{path: namespace, fieldRef: {fieldPath: metadata.namespace}}]}
+        - name: tools-reader
+          secret: {secretName: tools-reader, defaultMode: 0440}
+        - name: source-reader
+          secret: {secretName: source-reader, defaultMode: 0440}
+        - name: registry-publisher
+          secret: {secretName: registry-publisher, defaultMode: 0440}
+        - name: registry-consumer
+          secret: {secretName: registry-consumer, defaultMode: 0440}
