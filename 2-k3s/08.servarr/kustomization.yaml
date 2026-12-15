@@ -120,7 +120,7 @@ images:
   - name: holyarrs/holyarrs
     newTag: 1.3.28@sha256:8f7761cd43a1556efa20173ad5c0641c5a246ab4ac54f8e11c1e1cb7d53464ac
   - name: ghcr.io/fredrikburmester/streamystats-aio
-    newTag: latest@sha256:aa9e1ef6d3abfd725207266dc83e2188a28e4ce08f0755fcec646d3676d80d17
+    newTag: latest@sha256:fd0e4e637d74b82cdd6b38042a25ffb1b2dbef74ee02a348f669e9aeddb3310e
   - name: ghcr.io/thephaseless/byparr
     digest: sha256:c66fa161187b8fa527bfad7eefa2647ea1c553f77df68cbffd6fe83366d1787b
   # TEMP OVERRIDE (batch-contract, see images/lingarr/README.md): overlay source is upstream
