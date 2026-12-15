@@ -1771,7 +1771,9 @@ def test_run_break_first_close_below_ema50_after_a_run():
     series = ss.compute(bars, {}, CFG)
     t = len(bars) - 1
     signal = ss.evaluate_run_break(bars, series, t, CFG)
-    assert signal["qualified"] and signal["direction"] == "short" and signal["score"] == 0
+    assert signal["qualified"] and signal["direction"] == "short" and 0 < signal["score"] <= 100
+    got = {x["name"] for x in signal["scoring"] if x["earned"]}
+    assert "selling_volume" in got and "weak_close" in got and sum(x["points"] for x in signal["scoring"]) == 100
     assert signal["levels"]["entry"] == 247.5 and signal["levels"]["reward_risk"] == 2.0
     assert signal["levels"]["stop"] == round(251 + 0.2 * series["atr14"][t], 2)
     assert signal["indicators"]["prior_run"] > 0.7 and "+74%" in ss._setup_text(signal)
@@ -1909,7 +1911,8 @@ def test_dead_cat_rejected_at_the_200_day_line():
     series = ss.compute(bars, {}, CFG)
     t = len(bars) - 1
     signal = ss.evaluate_dead_cat(bars, series, t, CFG)
-    assert signal["qualified"] and signal["direction"] == "short" and signal["score"] == 0
+    assert signal["qualified"] and signal["direction"] == "short" and signal["score"] > 0
+    assert sum(x["points"] for x in signal["scoring"]) == 100 and "sma200_falling" in {x["name"] for x in signal["scoring"]}
     assert signal["levels"]["line_name"] == "EMA200" and signal["levels"]["line"] == round(series["ema200"][t], 2)
     assert signal["levels"]["entry"] == 169.0 and signal["levels"]["stop"] == round(173.0 + 0.2 * series["atr14"][t], 2)
     assert ss._setup_text(signal).startswith("dead cat bounce rejected at the EMA200 172.0")
@@ -2595,18 +2598,24 @@ def test_key_levels_use_the_last_completed_session_and_todays_range():
     assert x["price"] == 102 and x["pivot"] == round((106 + 99 + 104) / 3, 2) and not x["daily_expiry"]
     assert all(s["price"] < 102 for s in x["supports"]) and all(r["price"] > 102 for r in x["resistances"])
     assert x["expiries"] and all(e["call_spread"]["sell"] > e["call_spread"]["buy"] > e["put_spread"]["sell"] for e in x["expiries"])
-    html = ss.intraday_levels_html([x])
-    assert "Intraday levels and 1-3 DTE spreads" in html and "no option prices" in html and "weekly only (Fridays)" in html
-    assert "\u25c0 the proposal&#x27;s side" in html and ss.intraday_levels_html([]) == ""
-    assert html.count("1-3 DTE SPREADS</b>") == 1 and "border-left:6px solid #0d47a1" in html  # one card per ticker
-    assert ">Call spread buy / sell</th>" in html and ">Put spread buy / sell</th>" in html and "<li>" not in html
+    none = ss.intraday_levels_html([x])  # no rule fires: no spread
+    assert "Index spreads, 1-3 DTE" in none and "AAA: NO SPREAD TODAY" in none and "no call or put rule" in none
+    assert "spread buy / sell" not in none and "border-left:6px solid #0d47a1" in none and ss.intraday_levels_html([]) == ""
+    put = [{"side": "put", "rule": "dead cat bounce", "score": 80, "why": "dead cat bounce rejected at the EMA200"}]
+    html = ss.intraday_levels_html([{**x, "rules": put}])
+    assert html.count("AAA: PUT SPREAD (technical)</b>") == 1 and "border-left:6px solid #b71c1c" in html
+    assert ">Put spread buy / sell</th>" in html and ">Call spread buy / sell</th>" not in html and "<li>" not in html
+    assert "put dead cat bounce (score 80): dead cat bounce rejected at the EMA200" in html and "weekly only (Fridays)" in html
     e = x["expiries"][0]
     assert f"{e['expiry']}</td><td {ss.TD}>{e['sessions']}</td><td {ss.TD}>\u00b1{e['move']:g}</td>" in html
     assert f"{e['put_spread']['buy']:g} / {e['put_spread']['sell']:g}" in html
+    call = [{"side": "call", "rule": "pullback", "score": 70, "why": "pullback"}]
+    mixed = ss.intraday_levels_html([{**x, "rules": call + put}])
+    assert "CALL SPREAD + PUT SPREAD" in mixed and "signals disagree" in mixed and "\u25c0 the proposal&#x27;s side" in mixed
     assert ss.intraday_levels_html([{**x, "roles": ["proposal: long breakout"]}]) == ""  # its card is below
     assert ss.intraday_levels_html([{**x, "roles": ["your position"]}]) == ""  # positions are in the evening email
     both = ss.intraday_levels_html([{**x, "roles": ["market", "your position", "proposal: long breakout"]}])
-    assert "1-3 DTE SPREADS" in both and "your position" not in both and "proposal: long" not in both
+    assert "AAA: NO SPREAD TODAY" in both and "your position" not in both and "proposal: long" not in both
     assert ss.intraday_levels(make_bars(rows[:10], "AAA"), bars.dates[-1], True, [], None) is None
 
 
@@ -2618,7 +2627,9 @@ def test_main_intraday_adds_levels_for_the_market_and_proposals(offline, monkeyp
     proposed = {c["ticker"] for c in result["candidates"] if c["action"] in ss.TRADE_ACTIONS}
     assert proposed and proposed <= set(by) and all(by[t]["side"] in ("call", "put") for t in proposed)
     sent = offline["_sent"][-1][2]
-    assert "Intraday levels and 1-3 DTE spreads" in sent and "(proposal: " not in sent and "proposal: long" not in sent
+    assert "Index spreads, 1-3 DTE" in sent and "(proposal: " not in sent and "proposal: long" not in sent
+    assert all(isinstance(by[t]["rules"], list) for t in ("QQQ", "SPY")) and ("QQQ: NO SPREAD TODAY" in sent or "QQQ: CALL SPREAD" in sent
+                                                                             or "QQQ: PUT SPREAD" in sent)
     subject = offline["_sent"][-1][1]
     assert " short-term setups" in subject and "positions" not in subject and "Intraday email: short-term trades" in sent
     assert "PULL: LONG" not in sent and "My positions" not in sent and "Sizing:" not in sent
@@ -2741,7 +2752,7 @@ def test_etf_breakout_needs_accelerating_rotation(offline):
     assert {"ticker": "USO", "reason": "chart data is for another ticker"} in result["etf_setups"]["missing"]
     assert all(e["ticker"] != "USO" for e in result["data_errors"])
     assert "<td>ETF: Biotech</td>" in ss.email_html({**result, "settings": {**result["settings"], "compact_report": 0}})
-    html = ss.email_html(result)
+    html = ss.email_html({**result, "settings": {**result["settings"], "min_proposal_score": 0}})
     assert "XBI: LONG" in html and "breakout setup · ETF: Biotech" in html and "<b>XBI</b> " in html and "<b>PROPOSED</b>" in html
     xbi = next(r for r in result["etf_setups"]["rotation"] if r["ticker"] == "XBI")
     assert set(xbi["levels"]) == {"close", "high_20", "low_20", "ema50", "ema200", "above_ema50", "above_ema200"}
@@ -2993,7 +3004,7 @@ def test_compact_email_is_the_default(offline):
     result = ss.main(tickers="PULL,RALY", email="trader@example.com")
     html = offline["_sent"][-1][2]
     assert result["settings"]["compact_report"] == 1 and "PROPOSED LONG" not in html
-    assert "Proposals <span style='color:#666666;font-size:12px'>1 of 1 setups, best first" in html
+    assert "Proposals <span style='color:#666666;font-size:12px'>1 of 1 proposed (top 5 and score above 75), best first" in html
     assert "1. PULL: LONG · top pick</b> <span style='color:#555555;font-size:13px'>pullback setup · Software · score 83" in html
     assert ">Entry</td>" in html and "".join(f"<td style='padding:0 14px 0 0;font-size:15px'><b>{v}</b></td>" for v in ("237.81", "170.25", "245.5", "0.11", "30 sessions",
                                                                          "2026-04-13", "10%")) in html
@@ -3032,9 +3043,10 @@ def test_compact_email_with_positions_and_nothing_proposed():
     assert "None recorded" not in ss.email_html({**email_result([]), "settings": {"compact_report": 1}})
 
 
-def test_unscored_setups_show_na_instead_of_a_zero_score():
-    assert ss.score_text({"strategy": "dead_cat", "score": 0}) == "n/a"
-    assert ss.score_text({"strategy": "run_break", "score": 0}) == "n/a"
+def test_run_break_and_dead_cat_are_scored_now():
+    assert ss.UNSCORED == ()
+    assert ss.score_text({"strategy": "dead_cat", "score": 0}) == "0"
+    assert ss.score_text({"strategy": "run_break", "score": None}) == "n/a"
     assert ss.score_text({"strategy": "pullback", "score": 0}) == "0"
     assert ss.score_text({"strategy": "breakout", "score": 72.5}) == "72.5"
     row = {"ticker": "PDD", "strategy": "dead_cat", "action": "bear_put_spread", "score": 0, "entry": 87.62, "stop": 91.97,
@@ -3043,10 +3055,10 @@ def test_unscored_setups_show_na_instead_of_a_zero_score():
            "put_spread": {"legs": [{"buy": 87.62, "sell": 83.24}], "expiry_after": "2026-12-14", "take_profit": 0.5,
                           "exit_by": "2026-12-07", "sessions": 5}}
     compact = ss.proposals_html([row])
-    assert "1. PDD: BEAR PUT SPREAD · top pick" in compact and "dead cat bounce setup · Retail · score n/a" in compact
-    assert "<b>n/a</b>" in compact and "<b>87.62-91.97</b>" in compact and ">Entry-stop</td>" in compact
+    assert "1. PDD: BEAR PUT SPREAD · top pick" in compact and "dead cat bounce setup · Retail · score 0" in compact
+    assert "<b>0</b>" in compact and "<b>87.62-91.97</b>" in compact and ">Entry-stop</td>" in compact
     long_html = ss.email_html({**email_result(None), "settings": {"compact_report": 0}, "candidates": [row]})
-    assert "<td>bear_put_spread</td><td>-</td><td>n/a</td>" in long_html
+    assert "<td>bear_put_spread</td><td>-</td><td>0</td>" in long_html
 
 
 def test_main_marks_unscored_candidates(offline):
@@ -3057,7 +3069,7 @@ def test_main_marks_unscored_candidates(offline):
 def test_compact_proposals_spread_row_and_notes():
     spread = {"legs": [{"buy": 301.08, "sell": 286.03}], "expiry_after": "2026-12-08", "take_profit": 0.5, "exit_by": "2026-12-01",
               "sessions": 5}
-    rows = [{"ticker": "AVGO", "strategy": "rally_rejection", "action": "bear_put_spread", "score": 61, "entry": 301.08, "stop": 320.5,
+    rows = [{"ticker": "AVGO", "strategy": "rally_rejection", "action": "bear_put_spread", "score": 81, "entry": 301.08, "stop": 320.5,
              "target": 270.0, "reward_risk": 1.6, "holding_days": 30, "time_exit": "2027-01-08", "put_spread": spread,
              "industry": "Semiconductors", "warnings": [], "position": None,
              "recommendation": "AVGO: PROPOSED BEAR PUT DEBIT SPREAD (x backtest). Why: rally rejected at resistance in a "
@@ -3187,7 +3199,7 @@ def test_score_breakdown_on_the_card():
     assert "<b>Score:</b> 17 of 100; got: wide daily range +17" in ss.proposals_html([row])
     zero = {**row, "score": 0, "scoring": [{**x, "earned": 0} for x in items]}
     assert ss.score_breakdown(zero).startswith("0 of 100; missed: stronger than its sector")
-    assert ss.score_breakdown({**row, "strategy": "dead_cat"}) == "" and ss.score_breakdown({**row, "scoring": []}) == ""
+    assert ss.score_breakdown({**row, "scoring": []}) == ""
     assert "<b>Score:</b>" not in ss.proposals_html([{**row, "scoring": []}])
 
 
@@ -3283,3 +3295,45 @@ def test_etf_watch_put_spread_flow_and_order(monkeypatch):
     assert html.index("PUT SPREAD") < html.index("CALL SPREAD") and "STRONG OUT" in html
     assert ">Entry-stop</td>" in html and f"<b>{put['close']:g}-{put['stop']:g}</b>" in html
     assert ss.etf_watch_html(None) == "" and ss.etf_watch_html({"signals": [], "levels": []}) == ""
+
+
+def test_select_proposals_keeps_the_top_scores_above_the_floor():
+    def row(t, score, action="long"):
+        return {"ticker": t, "strategy": "breakout", "action": action, "score": score, "entry": 10.0, "stop": 9.0, "target": 12.0,
+                "reward_risk": 2.0, "holding_days": 30, "time_exit": "2027-01-29", "industry": "x", "warnings": [], "position": None,
+                "recommendation": f"{t}: PROPOSED. Why: breakout."}
+    rows = [row("A", 60), row("B", 90), row("C", 75), row("D", 80), row("E", 99, "watch"), row("F", 76), row("G", 88),
+            row("H", 77), row("I", 95, "bear_put_spread"), row("J", None)]
+    cards, rest = ss.select_proposals(rows, 5, 75)
+    assert [r["ticker"] for r in cards] == ["I", "B", "G", "D", "H"]  # best score first, at most 5, watch rows never
+    assert {r["ticker"]: r["cut"] for r in rest} == {"A": "score 75 or less", "C": "score 75 or less", "F": "not in the top 5",
+                                                    "J": "score 75 or less"}
+    assert len(ss.select_proposals(rows, 0, 0)[0]) == 9 and ss.select_proposals(rows, 2, 0)[0][1]["ticker"] == "B"
+    html = ss.proposals_html(rows, 5, 75)
+    assert "5 of 9 proposed (top 5 and score above 75), best first" in html and "<b>Other proposals</b> (no card)" in html
+    assert "not in the top 5" in html and "1. I: BEAR_PUT_SPREAD · top pick" in html and "6. " not in html
+    low = ss.proposals_html([row("A", 60)], 5, 75)
+    assert "0 of 1 proposed" in low and "No proposal has a top 5 and score above 75 today" in low and "1. A:" not in low
+
+
+def test_mark_top_flags_the_cards_of_either_email():
+    rows = [{"ticker": t, "strategy": "breakout", "action": "long", "direction": "long", "score": s}
+            for t, s in (("A", 90), ("B", 70))] + [{"ticker": "C", "strategy": "breakdown", "action": "bear_put_spread",
+                                                    "direction": "short", "score": 80}, {"ticker": "D", "action": "watch"}]
+    ss.mark_top(rows, ss.DEFAULTS)
+    assert [r["top"] for r in rows] == [True, False, True, None]
+
+
+def test_index_rules_name_the_screener_rules_that_fire():
+    bars = make_bars(dead_cat_rows(), "SPY")
+    series = ss.compute(bars, {}, CFG)
+    series.update(ss.market_context(bars.dates, None, None, CFG["regime_slope_bars"]))
+    series["sector_etf"] = None
+    market = {"actions": {"dead_cat": "bear_put_spread"}, "index_put_spread": {"x": 1}, "index_long": None}
+    rules = ss.index_rules(bars, series, ["dead_cat"], market, CFG, reference=True)
+    assert [(r["side"], r["rule"]) for r in rules] == [("put", "dead cat bounce"), ("put", "index dead cat")]
+    assert rules[0]["score"] > 0 and rules[0]["why"].startswith("dead cat bounce rejected at the EMA200")
+    assert ss.index_rules(bars, series, ["dead_cat"], {"actions": {"dead_cat": "watch"}}, CFG) == []  # market rules say no spread
+    assert ss.index_rules(bars, series, ["rally_rejection"], {"actions": {"rally_rejection": "bear_put_spread"}}, CFG) == []
+    extreme = {"proposal": "put spread", "change": 0.045, "note": "stretched"}
+    assert ss.index_rules(bars, series, [], {}, CFG, True, None, extreme)[0]["rule"] == "extreme move"
