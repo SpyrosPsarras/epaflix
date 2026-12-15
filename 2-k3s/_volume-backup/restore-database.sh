@@ -3,7 +3,7 @@
 #
 #   restore-database.sh walrange <endpoint> <server> <backup-id>
 #       Prints the WAL segment names that backup needs to reach a consistent state.
-#   restore-database.sh segments <server> < backup.json
+#   restore-database.sh segments <backup-id> < backup.json
 #       The same, from barman-cloud-backup-show --format json output on stdin. Needs no docker.
 #   restore-database.sh restore <endpoint> <server> <backup-id> <work> <pgdata>
 #       Restores the base backup into <pgdata> (an empty directory), replays exactly those WAL segments,
@@ -25,10 +25,16 @@ plugin="$(grep -o 'plugin-barman-cloud/releases/download/v[0-9.]*' "$repo_root/2
 barman_image="${BARMAN_IMAGE:-ghcr.io/cloudnative-pg/plugin-barman-cloud-sidecar:${plugin##*/}}"
 die() { echo "ERROR: $*" >&2; exit 1; }
 
-segments() { # server: barman-cloud-backup-show JSON on stdin, keyed by server name
+segments() { # backup id: barman-cloud-backup-show JSON on stdin
   python3 -c '
 import json, sys
-info = json.load(sys.stdin)[sys.argv[1]]
+data = json.load(sys.stdin)
+# barman wraps the backup under the server name it recorded, which need not be the one asked for.
+# Take the only backup in the output and require it to be the requested one.
+entries = [data] if "begin_wal" in data else [v for v in data.values() if isinstance(v, dict) and "begin_wal" in v]
+if len(entries) != 1 or entries[0].get("backup_id") != sys.argv[1]:
+    sys.exit("barman-cloud-backup-show did not describe backup " + sys.argv[1])
+info = entries[0]
 begin, end = info["begin_wal"], info["end_wal"]
 if begin[:8] != end[:8]:
     sys.exit("the backup spans a timeline switch; restore it by hand")
@@ -43,7 +49,7 @@ for n in range(first, last + 1):
 
 mode=${1:-}
 if [ "$mode" = segments ]; then
-  [[ ${2:-} =~ ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$ ]] || die 'bad server name'
+  [[ ${2:-} =~ ^[0-9]{8}T[0-9]{6}$ ]] || die 'bad backup id'
   segments "$2"; exit 0
 fi
 endpoint=${2:-}; server=${3:-}; backup=${4:-}
@@ -61,7 +67,7 @@ barman() { # tool [docker options] -- tool arguments
 }
 
 walrange() {
-  barman barman-cloud-backup-show -- --format json s3://postgres-backups "$server" "$backup" | segments "$server"
+  barman barman-cloud-backup-show -- --format json s3://postgres-backups "$server" "$backup" | segments "$backup"
 }
 
 case "$mode" in
