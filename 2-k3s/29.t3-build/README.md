@@ -33,9 +33,9 @@ Argo CD Application `t3-build` syncs this directory with pruning.
 
 ## Private image handoff
 
-`private-build` shares only the namespace security settings, limits and network policies with the original builder. It cannot reach the private registry. `private-build-control` holds a separate operator identity with no RoleBinding. The existing builder gets no new rights.
+`private-build` shares only the namespace security settings, limits and network policies with the original builder. It cannot reach the private registry. `private-build-control/operator` can read the named template and Job, create Jobs and context Secrets, get and list Pods and forward Pod ports in `private-build` only. Keep unrelated Pods out of that namespace. The existing builder gets no new rights.
 
-The suspended `image-build` CronJob supplies a typed template to Kubernetes admission. Do not unsuspend it. Admission checks Jobs and immutable input Secrets only in `private-build`, using the namespace name rather than labels supplied by the caller. One fixed Job and input name serialize builds. Keep the operator unbound until both policies have passed independent review and the following server dry runs pass on the merged revision:
+The suspended `image-build` CronJob supplies a typed template to Kubernetes admission. Do not unsuspend it. Admission checks Jobs and immutable input Secrets only in `private-build`, using the namespace name rather than labels supplied by the caller. One fixed Job and input name serialize builds. Before issuing a short-lived operator credential, verify both policies and bindings match Git and run these server dry runs as an administrator. The operator cannot inspect admission policy or read Secrets:
 
 ```sh
 python3 2-k3s/29.t3-build/tools/check-admission.py

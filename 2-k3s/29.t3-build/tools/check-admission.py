@@ -11,7 +11,7 @@ NS = 'private-build'
 
 
 def get(kind, name):
-    return json.loads(subprocess.check_output(['kubectl', '-n', NS, 'get', kind, name, '-o', 'json']))
+    return json.loads(subprocess.check_output(['kubectl', '-n', NS, 'get', kind, name, '--show-managed-fields', '-o', 'json']))
 
 
 def probe(doc, case, denial=None):
@@ -25,12 +25,24 @@ def probe(doc, case, denial=None):
     print(f'{case}: {"denied" if denial else "accepted"}')
 
 
+def checked(policy):
+    metadata = policy['metadata']
+    status = policy.get('status', {})
+    if status.get('observedGeneration') != metadata['generation']:
+        return False
+    if 'typeChecking' in status:
+        return not status['typeChecking'].get('expressionWarnings')
+    # Kubernetes 1.36 can drop the empty object when the last warning clears.
+    return any(entry.get('manager') == 'validatingadmissionpolicy-status'
+               and entry.get('subresource') == 'status'
+               and {'f:observedGeneration', 'f:typeChecking'} <= entry.get('fieldsV1', {}).get('f:status', {}).keys()
+               for entry in metadata.get('managedFields', []))
+
+
 def main():
     for name in ['private-build-job', 'private-build-input']:
         policy = get('validatingadmissionpolicy', name)
-        status = policy.get('status', {})
-        if (status.get('observedGeneration') != policy['metadata']['generation']
-                or 'typeChecking' not in status or status['typeChecking'].get('expressionWarnings')):
+        if not checked(policy):
             sys.exit(f'{name}: missing or stale type checks, or expression warnings')
     spec = get('cronjob', 'image-build')['spec']['jobTemplate']['spec']
     job = {'apiVersion': 'batch/v1', 'kind': 'Job', 'metadata': {'namespace': NS, 'name': 'image-build'},

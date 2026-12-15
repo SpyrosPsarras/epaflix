@@ -4,6 +4,7 @@ namespace: private-build
 resources:
   - ../base/shared
   - template.yaml
+  - operator.yaml
 configMapGenerator:
   - name: export-image
     files: [export.py]
