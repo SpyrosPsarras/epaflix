@@ -19,7 +19,7 @@ spec:
   validations:
     - expression: >-
         object.metadata.name == 'image-build' && params.spec.suspend &&
-        object.spec.template.spec == params.spec.jobTemplate.spec.template.spec
+        object.spec.template.spec == dyn(params.spec.jobTemplate.spec.template.spec)
       message: Only the suspended image-build PodSpec is permitted.
     - expression: >-
         object.spec.parallelism == 1 && object.spec.completions == 1 &&
@@ -65,11 +65,16 @@ spec:
         operations: [CREATE, UPDATE]
         resources: [secrets]
         scope: Namespaced
+  # CEL receives canonical base64. At 850 KiB the last group contains one byte and two pads.
+  variables:
+    - name: context
+      expression: "string(object.data['context.tar.gz'])"
   validations:
     - expression: >-
         object.metadata.name == 'image-context' && object.type == 'Opaque' &&
         object.immutable == true && size(object.data) == 1 &&
-        size(object.data['context.tar.gz']) > 0 && size(object.data['context.tar.gz']) <= 870400
+        size(variables.context) > 0 && (size(variables.context) < 1160536 ||
+        (size(variables.context) == 1160536 && variables.context.endsWith('==')))
       message: Only the bounded immutable image context is permitted.
 ---
 apiVersion: admissionregistration.k8s.io/v1
