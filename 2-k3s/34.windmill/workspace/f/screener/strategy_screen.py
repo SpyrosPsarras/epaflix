@@ -315,7 +315,8 @@ DEFAULTS = {
     # in ALERT_LEVELS is crossed), 0 the long one with every setup and the full backdrop.
     "compact_report": 1,
     # Email proposal cards: at most max_proposals per email, only scores above min_proposal_score, best score first; the
-    # other proposed setups go to a small table below them. A choice for reading, not a backtested filter (0 turns each off).
+    # other proposed setups are left out of the email (the run result keeps them). A choice for reading, not a backtested
+    # filter (0 turns each off).
     "max_proposals": 5,
     "min_proposal_score": 75,
     # Intraday snapshot (1 on, 0 off), for a manual run while the market is open: keep today's unfinished bar with the
@@ -3797,17 +3798,9 @@ def mark_top(candidates, cfg):
         c["top"] = id(c) in shown if c["action"] in TRADE_ACTIONS else None
 
 
-def _action_text(r):
-    spread = _spread(r)
-    if spread:
-        leg = spread["legs"][0]
-        return f"bear put spread {_n(leg['buy'])}/{_n(leg['sell'])}"
-    return r["action"].replace("_", " ")
-
-
 def proposals_html(rows, limit=0, min_score=0):
-    """The best proposed setups as highlighted cards (select_proposals), the other proposed setups and the watch-only
-    setups in small tables."""
+    """The best proposed setups as highlighted cards (select_proposals), then the watch-only setups in a small table. The
+    other proposed setups are left out of the email; the run result keeps them."""
     if not rows:
         return _section("Proposals") + "<p>No setup qualified today.</p>"
     cards, rest = select_proposals(rows, limit, min_score)
@@ -3817,13 +3810,8 @@ def proposals_html(rows, limit=0, min_score=0):
     parts = [_section("Proposals", (f"{len(cards)} of {proposed} proposed" + (f" ({rule})" if rule else "") + ", best first")
                       if proposed else f"none today, {len(rows)} setups to watch only")]
     if proposed and not cards:
-        parts.append(f"<p style='font-size:13px'>No proposal has a {rule} today; the proposed setups are in the table below.</p>")
+        parts.append(f"<p style='font-size:13px'>No proposal has a {rule} today.</p>")
     parts += [proposal_card(i, r, top=i == 1) for i, r in enumerate(cards, 1)]
-    if rest:
-        parts.append("<div style='font-size:13px;color:#444444;margin-top:6px'><b>Other proposals</b> (no card)</div>" + _table(
-            ["Ticker", "Setup", "Trade", "Score", "Entry-stop", "Target", "No card because"],
-            [[r["ticker"], SETUP_NAMES.get(r["strategy"], r["strategy"]), _action_text(r), score_text(r), _entry_stop(r),
-              _n(r.get("target")), r["cut"]] for r in rest]))
     if watch:
         parts.append("<div style='font-size:13px;color:#444444;margin-top:6px'><b>Watch only</b> (no trade now)</div>" + _table(
             ["Ticker", "Setup", "Why not now", "Score", "Entry-stop", "Target", "Notes"],

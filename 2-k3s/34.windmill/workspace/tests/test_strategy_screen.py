@@ -3310,10 +3310,11 @@ def test_select_proposals_keeps_the_top_scores_above_the_floor():
                                                     "J": "score 75 or less"}
     assert len(ss.select_proposals(rows, 0, 0)[0]) == 9 and ss.select_proposals(rows, 2, 0)[0][1]["ticker"] == "B"
     html = ss.proposals_html(rows, 5, 75)
-    assert "5 of 9 proposed (top 5 and score above 75), best first" in html and "<b>Other proposals</b> (no card)" in html
-    assert "not in the top 5" in html and "1. I: BEAR_PUT_SPREAD · top pick" in html and "6. " not in html
+    assert "5 of 9 proposed (top 5 and score above 75), best first" in html and "Other proposals" not in html
+    assert ">F<" not in html and ">A<" not in html and "<b>Watch only</b>" in html
+    assert "1. I: BEAR_PUT_SPREAD · top pick" in html and "6. " not in html
     low = ss.proposals_html([row("A", 60)], 5, 75)
-    assert "0 of 1 proposed" in low and "No proposal has a top 5 and score above 75 today" in low and "1. A:" not in low
+    assert "0 of 1 proposed" in low and "No proposal has a top 5 and score above 75 today.</p>" in low and "1. A:" not in low
 
 
 def test_mark_top_flags_the_cards_of_either_email():
