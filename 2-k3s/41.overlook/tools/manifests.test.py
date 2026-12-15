@@ -120,9 +120,10 @@ class OverlookManifestTests(unittest.TestCase):
         ingress = resource("network-policy.yaml", "NetworkPolicy", "overlook")["spec"]["ingress"]
         self.assertEqual(ingress, [{"from": [TRAEFIK], "ports": [tcp(8080)]}])
 
-    def test_renovate_holds_overlook(self):
+    def test_renovate_automerges_overlook(self):
+        # Owner decision (2026-12-15): Overlook updates follow the normal rules, so minors and patches auto-merge.
         rules = json.loads((ROOT / ".github/renovate.json").read_text())["packageRules"]
-        self.assertTrue(any(rule.get("matchPackageNames") == ["ghcr.io/bnlqn/overlook"] and rule.get("automerge") is False for rule in rules))
+        self.assertFalse([rule for rule in rules if "ghcr.io/bnlqn/overlook" in rule.get("matchPackageNames", [])])
 
     def test_argo_lists_overlook(self):
         apps = ROOT / "2-k3s/11.argocd/apps"
