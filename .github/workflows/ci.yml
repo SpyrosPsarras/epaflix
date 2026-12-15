@@ -104,6 +104,21 @@ jobs:
           ./.github/hooks/test-unittest-shard.sh
           EOF
 
+      # One shell: each line of the parallel list above runs in its own.
+      - name: Drive restore copies one volume's repository
+        run: |
+          set -euo pipefail
+          vb_bin="$(mktemp -d)"
+          silo_image="$(sed -n 's/^ *image: *//p' 0-truenas/custom-apps/silo/docker-compose.yaml | head -n 1)"
+          restic_image="restic/restic:$(python3 -c 'import yaml; k = yaml.safe_load(open("2-k3s/40.homelable/kustomization.yaml")); print(next(i["newTag"] for i in k["images"] if i["name"] == "restic/restic"))')"
+          for pair in "silo|$silo_image|/usr/bin/silo" "restic|$restic_image|/usr/bin/restic"; do
+            IFS='|' read -r tool image path <<<"$pair"
+            docker create --name "vb-$tool" "$image" >/dev/null
+            docker cp "vb-$tool:$path" "$vb_bin/$tool"
+            docker rm "vb-$tool" >/dev/null
+          done
+          SILO="$vb_bin/silo" RESTIC="$vb_bin/restic" bash 2-k3s/_volume-backup/tools/restore-one.test.sh
+
       - name: Cache CI tools
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

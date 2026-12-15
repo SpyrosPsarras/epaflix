@@ -20,7 +20,7 @@ silo_image="$(sed -n 's/^ *image: *//p' "$repo_root/0-truenas/custom-apps/silo/d
 restic_image="$(python3 -c 'import sys, yaml; k = yaml.safe_load(open(sys.argv[1])); print(next("restic/restic:" + i["newTag"] for i in k["images"] if i["name"] == "restic/restic"))' "$repo_root/2-k3s/40.homelable/kustomization.yaml")"
 port=19000
 name="vb-restore-$$"
-case "$target_repo" in */*) ;; *) echo 'Second argument is <namespace>/<pvc>.' >&2; exit 2 ;; esac
+[[ $target_repo =~ ^[a-z0-9]([-a-z0-9]*[a-z0-9])?/[a-z0-9]([-.a-z0-9]*[a-z0-9])?$ ]] || { echo 'Second argument is <namespace>/<pvc>.' >&2; exit 2; }
 
 die() { echo "ERROR: $*" >&2; exit 1; }
 
@@ -147,15 +147,17 @@ conf=(--config "$secret_dir/rclone.conf")
 echo 'Google login (local browser only):'
 timeout 600 rclone --auto-confirm "${conf[@]}" config reconnect drive: </dev/null || die 'Google login failed; rerun with --new-client if Google deleted the OAuth client.'
 
+# Only this volume's repository: Silo serves one repository copied out of the bucket, and the rest stays in Drive.
 need=0
-for p in .minio.sys volume-backups; do
+for p in .minio.sys "volume-backups/$target_repo"; do
   bytes="$(rclone "${conf[@]}" size --json "crypt:$p" | jq -r .bytes)"
   need=$((need + bytes))
 done
 avail=$(( $(df -P -k "$scratch" | awk 'NR == 2 {print $4}') * 1024 ))
 [ "$avail" -gt $((need + need / 10)) ] || die "not enough space in $scratch for the $need-byte download."
 rclone "${conf[@]}" copy crypt:.minio.sys "$run_dir/.minio.sys"
-rclone "${conf[@]}" copy crypt:volume-backups "$run_dir/volume-backups"
+[ "$(rclone "${conf[@]}" size --json "crypt:volume-backups/$target_repo" | jq -r .count)" -gt 0 ] || die "Drive has no repository for $target_repo."
+rclone "${conf[@]}" copy "crypt:volume-backups/$target_repo" "$run_dir/volume-backups/$target_repo"
 
 docker run -d --name "$name" --user "$(id -u):$(id -g)" -p "127.0.0.1:$port:9000" \
   -v "$run_dir:/data1" -v "$secret_dir/silo-user:/run/silo-user:ro" -v "$secret_dir/silo-password:/run/silo-password:ro" \
