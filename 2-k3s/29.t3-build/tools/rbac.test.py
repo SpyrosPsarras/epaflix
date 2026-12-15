@@ -2,6 +2,7 @@
 """Allow/deny matrix for the t3-build ServiceAccounts."""
 from itertools import product
 from pathlib import Path
+import runpy
 import subprocess
 import unittest
 
@@ -98,11 +99,29 @@ class BuilderRbacTest(unittest.TestCase):
         self.assertEqual([d for d in self.docs if d['metadata'].get('namespace', d['metadata']['name'])
                           in BUILDERS], original)
 
-    def test_private_build_has_no_grant_or_active_workload(self):
+    def test_private_operator_grant(self):
+        role, = [d for d in self.docs if d['kind'] in ('Role', 'ClusterRole')
+                 and d['metadata'].get('namespace') not in BUILDERS]
+        binding, = [d for d in self.docs if d['kind'] in ('RoleBinding', 'ClusterRoleBinding')
+                    and d['metadata'].get('namespace') not in BUILDERS]
+        for doc in (role, binding):
+            self.assertEqual(doc['metadata']['namespace'], 'private-build')
+        self.assertEqual(binding['subjects'], [{'kind': 'ServiceAccount', 'name': 'operator',
+                                               'namespace': 'private-build-control'}])
+        self.assertEqual(binding['roleRef']['kind'], 'Role')
+        self.assertEqual(binding['roleRef']['name'], role['metadata']['name'])
+        rights = {(group, resource, verb, tuple(rule.get('resourceNames', []))) for rule in role['rules']
+                  for group in rule['apiGroups'] for resource in rule['resources'] for verb in rule['verbs']}
+        self.assertEqual(rights, {('batch', 'cronjobs', 'get', ('image-build',)),
+                                  ('batch', 'jobs', 'get', ('image-build',)), ('batch', 'jobs', 'create', ()),
+                                  ('', 'secrets', 'create', ()), ('', 'pods', 'get', ()), ('', 'pods', 'list', ()),
+                                  ('', 'pods/portforward', 'get', ()), ('', 'pods/portforward', 'create', ())})
+
+    def test_private_build_has_no_active_workload(self):
         private = [d for d in self.docs if d['metadata'].get('namespace') == 'private-build']
         self.assertEqual(sorted(d['kind'] for d in private), ['ConfigMap', 'CronJob', 'LimitRange',
-                         'NetworkPolicy', 'NetworkPolicy', 'ResourceQuota', 'ServiceAccount'])
-        self.assertFalse(any(d['kind'] in ('RoleBinding', 'ClusterRoleBinding', 'Job', 'Pod', 'Service')
+                         'NetworkPolicy', 'NetworkPolicy', 'ResourceQuota', 'Role', 'RoleBinding', 'ServiceAccount'])
+        self.assertFalse(any(d['kind'] in ('Job', 'Pod', 'Service')
                              for d in self.docs if d['metadata'].get('namespace') not in BUILDERS))
         cron, = [d for d in private if d['kind'] == 'CronJob']
         self.assertTrue(cron['spec']['suspend'])
@@ -119,6 +138,22 @@ class BuilderRbacTest(unittest.TestCase):
             self.assertRegex(c['image'], r'@sha256:[0-9a-f]{64}$')
         for ns in ['private-build', 'private-build-control']:
             self.assertFalse(allowed(self.docs, BUILDERS[0], 'create', 'batch', 'jobs', ns))
+
+    def test_admission_status_after_warning_clears(self):
+        checked = runpy.run_path(str(ROOT / 'tools/check-admission.py'))['checked']
+        status = {'observedGeneration': 2}
+        metadata = {'generation': 2}
+        policy = {'metadata': metadata, 'status': status}
+        self.assertFalse(checked(policy))
+        metadata['managedFields'] = [{'manager': 'validatingadmissionpolicy-status', 'subresource': 'status',
+                                      'fieldsV1': {'f:status': {'f:observedGeneration': {}, 'f:typeChecking': {}}}}]
+        self.assertTrue(checked(policy))
+        status['typeChecking'] = {'expressionWarnings': [{'warning': 'type error'}]}
+        self.assertFalse(checked(policy))
+        status['typeChecking'] = {}
+        self.assertTrue(checked(policy))
+        metadata['generation'] = 3
+        self.assertFalse(checked(policy))
 
     def test_admission_is_scoped_and_fails_closed(self):
         policies = {d['metadata']['name']: d['spec'] for d in self.docs if d['kind'] == 'ValidatingAdmissionPolicy'}
