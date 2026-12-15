@@ -46,7 +46,16 @@ class Pilot(unittest.TestCase):
         policies = {d['metadata']['name']: d['spec'] for d in docs if d['kind'] == 'NetworkPolicy'}
         self.assertEqual(set(policies), {'default-deny', 'checks'})
         self.assertEqual(policies['default-deny'], {'podSelector': {}, 'policyTypes': ['Ingress', 'Egress']})
-        self.assertEqual(set(resources), {'Namespace', 'ConfigMap', 'NetworkPolicy'})
+        self.assertEqual(set(resources), {'Namespace', 'ConfigMap', 'NetworkPolicy', 'Role', 'RoleBinding'})
+        role, binding = resources['Role'], resources['RoleBinding']
+        self.assertEqual(binding['subjects'], [{'kind': 'ServiceAccount', 'name': 'runner', 'namespace': 'release-runner'}])
+        self.assertEqual((binding['roleRef']['kind'], binding['roleRef']['name']), ('Role', role['metadata']['name']))
+        rights = {(g, r, v) for rule in role['rules'] for g in rule['apiGroups'] for r in rule['resources']
+                  for v in rule['verbs'] if 'resourceNames' not in rule}
+        self.assertEqual(rights, {('batch', 'jobs', 'create'), ('batch', 'jobs', 'get'), ('batch', 'jobs', 'list'),
+                                  ('', 'secrets', 'create'), ('', 'secrets', 'get'), ('', 'pods', 'get'),
+                                  ('', 'pods', 'list'), ('', 'pods/log', 'get'), ('', 'configmaps', 'get'),
+                                  ('networking.k8s.io', 'networkpolicies', 'list')})
         ns = resources['Namespace']['metadata']
         self.assertEqual(ns['labels']['pod-security.kubernetes.io/enforce'], 'restricted')
         policy = policies['checks']

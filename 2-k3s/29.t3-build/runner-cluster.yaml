@@ -1,0 +1,28 @@
+# What the release runner may read outside namespaced Roles: the two admission
+# policies it compares with Git before every build, and the test namespace's labels.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: release-runner
+rules:
+  - apiGroups: [admissionregistration.k8s.io]
+    resources: [validatingadmissionpolicies, validatingadmissionpolicybindings]
+    resourceNames: [private-build-job, private-build-input]
+    verbs: [get]
+  - apiGroups: ['']
+    resources: [namespaces]
+    resourceNames: [forgejo-checks]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: release-runner
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: release-runner
+subjects:
+  - kind: ServiceAccount
+    name: runner
+    namespace: release-runner
