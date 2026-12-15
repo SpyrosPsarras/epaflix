@@ -4,6 +4,7 @@ namespace: forgejo-checks
 resources:
   - namespace.yaml
   - network-policy.yaml
+  - runner-rbac.yaml
 
 # A template for one approved pilot run, not a continuous worker.
 configMapGenerator:

@@ -1,0 +1,7 @@
+# The runner's rights live next to the sandboxes they apply to:
+# ../private/operator.yaml, ../runner-cluster.yaml and 38.forgejo/checks/runner-rbac.yaml.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: runner
+automountServiceAccountToken: false

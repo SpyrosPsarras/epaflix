@@ -35,7 +35,7 @@ Argo CD Application `t3-build` syncs this directory with pruning.
 
 `private-build` shares only the namespace security settings, limits and network policies with the original builder. It cannot reach the private registry. `private-build-control/operator` can read the named template and Job, create Jobs and context Secrets, get and list Pods and forward Pod ports in `private-build` only. Keep unrelated Pods out of that namespace. The existing builder gets no new rights.
 
-The suspended `image-build` CronJob supplies a typed template to Kubernetes admission. Do not unsuspend it. Admission checks Jobs and immutable input Secrets only in `private-build`, using the namespace name rather than labels supplied by the caller. One fixed Job and input name serialize builds. Before issuing a short-lived operator credential, verify both policies and bindings match Git and run these server dry runs as an administrator. The operator cannot inspect admission policy or read Secrets:
+The suspended `image-build` CronJob supplies a typed template to Kubernetes admission. Do not unsuspend it. Admission checks Jobs and immutable input Secrets only in `private-build`, using the namespace name rather than labels supplied by the caller. One fixed Job and input name serialize builds. An administrator sends build requests as the operator through Kubernetes impersonation, so no operator token is issued. Before a build, and after any change to the policies, verify both policies and bindings match Git and run these server dry runs as an administrator. The operator cannot inspect admission policy or read Secrets:
 
 ```sh
 python3 2-k3s/29.t3-build/tools/check-admission.py
@@ -44,6 +44,22 @@ python3 2-k3s/29.t3-build/tools/check-admission.py
 Only reviewed Dockerfiles and source belong here. Public egress still permits uploads. No publishing credential belongs in either namespace. A launcher must verify policy and template revisions, refuse existing inputs and set the Job as owner of its new `image-context` Secret. The Job TTL is five minutes. Verify cleanup before reusing the names.
 
 Kaniko writes an OCI layout without pushing. After Kaniko exits, a capability-free init step runs as the file owner to make its mode-0600 layers readable on the disposable volume. The non-root exporter mounts that volume read-only, verifies the manifest, config and layers, then serves one archive on Pod loopback port 8080. The transfer has 120 seconds, including connection setup. A client must use a loopback-only port forward, read the eight-byte big-endian length and that many tar bytes, and acknowledge receipt with ASCII `1`. Treat the archive as untrusted. Validate paths, file types, sizes and hashes before use. The payload limit is 512 MiB plus tar framing. No publisher or upload runs here.
+
+## Release runner
+
+`release-runner` holds one Forgejo Actions runner that releases a private image after a push to its repository's `main` branch. The Deployment stays at zero replicas until its registration and credential Secrets exist.
+
+The runner calls reviewed release tools. Those tools test the commit in `forgejo-checks`, build it in `private-build`, publish the image to the private registry and run it once on a node. Image source code runs only in those two sandboxes. Production changes only when the digest is pinned in this repository.
+
+- **Pins.** `runner/bootstrap.sh` downloads `kubectl`, `kustomize` and `crane` and checks each against a SHA-256. It checks out this repository at `EPAFLIX_COMMIT` and the release tools at `TOOLS_COMMIT`. Jobs see all of that read-only. After a change to the sandbox manifests, move `EPAFLIX_COMMIT` to a merged commit that contains it, or the tools will stop on the difference.
+- **Identity.** Service account `release-runner/runner`. Only the runner container gets its token. Its rights are `release-runner` Roles in `private-build` and `forgejo-checks` (in `38.forgejo/checks`) and a ClusterRole that reads the two admission policies by name. `tools/rbac.test.py` pins them. Admission still limits what it can create in `private-build`. In `forgejo-checks` it can start any Job the restricted pod security level allows.
+- **Credentials.** Four Secrets, mounted as files: two read-only source accounts, the registry publisher and the pull-only registry account. The workflow on the private `main` branch runs next to the publisher account. Protect that branch. Anyone who can push a branch there can target this runner.
+- **Network.** DNS, Traefik's internal entrypoint for Forgejo and its registry, the Kubernetes API, and public HTTPS for the pinned downloads. Nothing else on the LAN.
+- **One at a time.** One replica, strategy `Recreate`, runner capacity 1. Builds use fixed names in the sandbox, so do not run the release tools by hand while the runner is enabled.
+
+To stop it, set `replicas: 0` by pull request. Queued jobs wait. Do not delete credentials or images as cleanup.
+
+Renovate tracks the private image with auto-merge off (`.github/renovate.json`). Whether it merges on its own, as the public image does, is an owner decision.
 
 ## How the pods use it
 
