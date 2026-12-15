@@ -1,18 +1,20 @@
 #!/usr/bin/env bash
-# Restore one volume's restic repository from the Google Drive copy of MinIO, without the homelab.
+# Restore one volume's restic repository, or the database cluster, from the Google Drive copy of MinIO, without the homelab.
 # Usage: restore-from-drive.sh [--keep] [--new-client] <kit.age> <namespace>/<pvc> <scratch-dir> [snapshot-id]
+#        restore-from-drive.sh [--keep] [--new-client] --database <kit.age> <server> <scratch-dir> [backup-id]
+# The database mode restores one CloudNativePG base backup (newest by default) with restore-database.sh.
 # Needs: age, rclone, docker, jq, python3 (PyYAML), sudo (tmpfs mount, ext4 journal check), findmnt, lsblk.
 # Without --keep (drill mode) everything is deleted afterwards. With --keep a verified restore stays in a 0700 wrapper.
 # Spec: docs/superpowers/specs/2026-12-06-volume-backups-design.md ("From Drive").
 set +x
 set -euo pipefail
 
-keep=0 new_client=0
-while [ "${1:-}" = --keep ] || [ "${1:-}" = --new-client ]; do
-  [ "$1" = --keep ] && keep=1 || new_client=1
+keep=0 new_client=0 database=0
+while [ "${1:-}" = --keep ] || [ "${1:-}" = --new-client ] || [ "${1:-}" = --database ]; do
+  case "$1" in --keep) keep=1 ;; --new-client) new_client=1 ;; --database) database=1 ;; esac
   shift
 done
-[ $# -ge 3 ] && [ $# -le 4 ] || { sed -n '3p' "$0" >&2; exit 2; }
+[ $# -ge 3 ] && [ $# -le 4 ] || { sed -n '3,4p' "$0" >&2; exit 2; }
 kit=$1 target_repo=$2 scratch=$3 snapshot=${4:-}
 here="$(cd "$(dirname "$0")" && pwd)"
 repo_root="$(cd "$here/../.." && pwd)"
@@ -20,7 +22,12 @@ silo_image="$(sed -n 's/^ *image: *//p' "$repo_root/0-truenas/custom-apps/silo/d
 restic_image="$(python3 -c 'import sys, yaml; k = yaml.safe_load(open(sys.argv[1])); print(next("restic/restic:" + i["newTag"] for i in k["images"] if i["name"] == "restic/restic"))' "$repo_root/2-k3s/40.homelable/kustomization.yaml")"
 port=19000
 name="vb-restore-$$"
-[[ $target_repo =~ ^[a-z0-9]([-a-z0-9]*[a-z0-9])?/[a-z0-9]([-.a-z0-9]*[a-z0-9])?$ ]] || { echo 'Second argument is <namespace>/<pvc>.' >&2; exit 2; }
+if [ "$database" = 1 ]; then
+  [[ $target_repo =~ ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$ ]] || { echo 'Second argument is the CloudNativePG server name.' >&2; exit 2; }
+  [ -z "$snapshot" ] || [[ $snapshot =~ ^[0-9]{8}T[0-9]{6}$ ]] || { echo 'A backup ID looks like 20261215T020001.' >&2; exit 2; }
+else
+  [[ $target_repo =~ ^[a-z0-9]([-a-z0-9]*[a-z0-9])?/[a-z0-9]([-.a-z0-9]*[a-z0-9])?$ ]] || { echo 'Second argument is <namespace>/<pvc>.' >&2; exit 2; }
+fi
 
 die() { echo "ERROR: $*" >&2; exit 1; }
 
@@ -147,6 +154,66 @@ conf=(--config "$secret_dir/rclone.conf")
 echo 'Google login (local browser only):'
 timeout 600 rclone --auto-confirm "${conf[@]}" config reconnect drive: </dev/null || die 'Google login failed; rerun with --new-client if Google deleted the OAuth client.'
 
+start_silo() {
+  docker run -d --name "$name" --user "$(id -u):$(id -g)" -p "127.0.0.1:$port:9000" \
+    -v "$run_dir:/data1" -v "$secret_dir/silo-user:/run/silo-user:ro" -v "$secret_dir/silo-password:/run/silo-password:ro" \
+    -e MINIO_ROOT_USER_FILE=/run/silo-user -e MINIO_ROOT_PASSWORD_FILE=/run/silo-password \
+    "$silo_image" server /data1 >/dev/null
+}
+silo_ready() {
+  python3 - "$port" <<'PY' || die 'the local Silo did not become ready within 2 minutes.'
+import sys, time, urllib.request
+for _ in range(240):
+    try:
+        urllib.request.urlopen(f"http://127.0.0.1:{sys.argv[1]}/minio/health/ready", timeout=2)
+        sys.exit(0)
+    except OSError:
+        time.sleep(0.5)
+sys.exit(1)
+PY
+}
+
+if [ "$database" = 1 ]; then
+  base="postgres-backups/$target_repo/base"
+  if [ -z "$snapshot" ]; then
+    snapshot="$(rclone "${conf[@]}" lsf --dirs-only "crypt:$base" | sed 's#/$##' | grep -E '^[0-9]{8}T[0-9]{6}$' | sort | tail -n 1 || true)"
+    [ -n "$snapshot" ] || die "Drive has no base backup for $target_repo."
+    echo "Newest base backup: $snapshot"
+  fi
+  need=0
+  for p in .minio.sys "$base/$snapshot"; do
+    bytes="$(rclone "${conf[@]}" size --json "crypt:$p" | jq -r .bytes)"
+    need=$((need + bytes))
+  done
+  # The compressed backup unpacks to about three times its size; leave room for that and the WAL.
+  avail=$(( $(df -P -k "$scratch" | awk 'NR == 2 {print $4}') * 1024 ))
+  [ "$avail" -gt $((need * 5)) ] || die "not enough space in $scratch: a $need-byte download needs about five times that."
+  rclone "${conf[@]}" copy crypt:.minio.sys "$run_dir/.minio.sys"
+  rclone "${conf[@]}" copy "crypt:$base/$snapshot" "$run_dir/$base/$snapshot"
+  # barman reads with the Silo root login, only on loopback. The login stays on the noswap tmpfs and is
+  # mounted read-only into each barman container. Both images run as uid 26.
+  export S3_CREDENTIALS="$secret_dir/s3-credentials"
+  { printf '[default]\naws_access_key_id = '; cat "$secret_dir/silo-user"
+    printf '\naws_secret_access_key = '; cat "$secret_dir/silo-password"; printf '\n'; } >"$S3_CREDENTIALS"
+  docker run --rm --user 0 --entrypoint sh -v "$S3_CREDENTIALS:/s3-credentials" -v "$run_dir:/w" -v "$restore_dir:/restore" \
+    "$restic_image" -c 'chown 26:26 /s3-credentials && chmod 0400 /s3-credentials && mkdir /w/barman && chown 26:26 /w/barman /restore'
+  start_silo; silo_ready
+  mapfile -t segments < <(bash "$here/restore-database.sh" walrange "http://127.0.0.1:$port" "$target_repo" "$snapshot")
+  [ "${#segments[@]}" -gt 0 ] || die "could not read the WAL range of $snapshot."
+  docker stop "$name" >/dev/null
+  for s in "${segments[@]}"; do
+    wals="postgres-backups/$target_repo/wals/${s:0:16}"
+    obj="$(rclone "${conf[@]}" lsf --dirs-only "crypt:$wals" | grep -E "^$s(\.[a-z0-9]+)?/\$" | head -n 1 || true)"
+    [ -n "$obj" ] || die "Drive has no WAL segment $s."
+    rclone "${conf[@]}" copy "crypt:$wals/${obj%/}" "$run_dir/$wals/${obj%/}"
+  done
+  docker start "$name" >/dev/null; silo_ready
+  bash "$here/restore-database.sh" restore "http://127.0.0.1:$port" "$target_repo" "$snapshot" "$run_dir/barman" "$restore_dir"
+  ok=1
+  if [ "$keep" = 1 ]; then echo "Verified, promoted data directory kept in $restore_dir (inside 0700 $wrapper)."; else echo 'Drill passed; cleaning up.'; fi
+  exit 0
+fi
+
 # Only this volume's repository: Silo serves one repository copied out of the bucket, and the rest stays in Drive.
 need=0
 for p in .minio.sys "volume-backups/$target_repo"; do
@@ -159,10 +226,7 @@ rclone "${conf[@]}" copy crypt:.minio.sys "$run_dir/.minio.sys"
 [ "$(rclone "${conf[@]}" size --json "crypt:volume-backups/$target_repo" | jq -r .count)" -gt 0 ] || die "Drive has no repository for $target_repo."
 rclone "${conf[@]}" copy "crypt:volume-backups/$target_repo" "$run_dir/volume-backups/$target_repo"
 
-docker run -d --name "$name" --user "$(id -u):$(id -g)" -p "127.0.0.1:$port:9000" \
-  -v "$run_dir:/data1" -v "$secret_dir/silo-user:/run/silo-user:ro" -v "$secret_dir/silo-password:/run/silo-password:ro" \
-  -e MINIO_ROOT_USER_FILE=/run/silo-user -e MINIO_ROOT_PASSWORD_FILE=/run/silo-password \
-  "$silo_image" server /data1 >/dev/null
+start_silo
 
 export RESTIC_REPOSITORY="s3:http://127.0.0.1:$port/volume-backups/$target_repo"
 restic() {

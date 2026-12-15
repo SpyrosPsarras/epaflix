@@ -93,6 +93,7 @@ jobs:
           python3 2-k3s/_volume-backup/minio-setup.test.py -v
           python3 2-k3s/_volume-backup/render.py --check
           python3 2-k3s/_volume-backup/tools/render.test.py -v
+          bash 2-k3s/_volume-backup/tools/walrange.test.sh
           docker run --rm --entrypoint sh -v "$PWD/2-k3s/_volume-backup:/vb:ro" restic/restic:0.20.0@sha256:93999df80d4ac6cb148e82d2ef1fe6a81996f17ff535e772723538211b31555a -c 'cp -r /vb /tmp/vb && chown -R 65534 /tmp/vb && su -s /bin/sh nobody -c "sh /tmp/vb/tools/backup.test.sh"'
           bash .github/hooks/test-renovate-hold-state.sh
           bash 2-k3s/_node-media-guard/k3s-media-guard.test.sh
@@ -105,7 +106,7 @@ jobs:
           EOF
 
       # One shell: each line of the parallel list above runs in its own.
-      - name: Drive restore copies one volume's repository
+      - name: Drive restores of one volume and of the database cluster
         run: |
           set -euo pipefail
           vb_bin="$(mktemp -d)"
@@ -118,6 +119,7 @@ jobs:
             docker rm "vb-$tool" >/dev/null
           done
           SILO="$vb_bin/silo" RESTIC="$vb_bin/restic" bash 2-k3s/_volume-backup/tools/restore-one.test.sh
+          SILO="$vb_bin/silo" bash 2-k3s/_volume-backup/tools/restore-database.test.sh
 
       - name: Cache CI tools
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

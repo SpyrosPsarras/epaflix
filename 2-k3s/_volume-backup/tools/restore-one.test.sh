@@ -12,6 +12,10 @@ for bad in volume '../x' 'ns/../pvc' 'ns/pvc/extra' 'NS/pvc' '-x/pvc' 'ns/pvc-' 
   set +e; bash "$script" kit.age "$bad" /nonexistent >/dev/null 2>&1; rc=$?; set -e
   [ "$rc" = 2 ] || fail "target '$bad' should be refused with exit 2, got $rc"
 done
+for bad in 'Bad_Name' 'ns/pvc' '-x' 'postgres-cluster-pg18 /x 2026' 'postgres-cluster-pg18 /x 20261215T02'; do
+  set +e; bash "$script" --database kit.age $bad /nonexistent >/dev/null 2>&1; rc=$?; set -e
+  [ "$rc" = 2 ] || fail "database target '$bad' should be refused with exit 2, got $rc"
+done
 echo 'ok  invalid targets are refused'
 
 : "${SILO:?path to the silo binary}" "${RESTIC:?path to the restic binary}"
