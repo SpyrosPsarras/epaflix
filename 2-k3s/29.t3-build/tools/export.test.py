@@ -43,6 +43,21 @@ class Export(unittest.TestCase):
             self.assertEqual(len(archive.getnames()), 5)
             self.assertTrue(all(m.isfile() for m in archive))
 
+    def test_prepares_only_regular_blobs_for_read_only_export(self):
+        layer = self.blobs / self.layer['digest'][7:]
+        layer.chmod(0o600)
+        export.prepare(self.root)
+        self.assertEqual(layer.stat().st_mode & 0o777, 0o444)
+        export.send(self.root, io.BytesIO())
+        target = self.root / 'other'
+        target.write_bytes(b'outside')
+        target.chmod(0o600)
+        layer.unlink()
+        layer.symlink_to(target)
+        with self.assertRaises((OSError, ValueError)):
+            export.prepare(self.root)
+        self.assertEqual(target.stat().st_mode & 0o777, 0o600)
+
     def test_rejects_modified_layer(self):
         (self.blobs / self.layer['digest'][7:]).write_bytes(b'other')
         with self.assertRaises(ValueError):
@@ -51,6 +66,8 @@ class Export(unittest.TestCase):
     def test_rejects_linked_directory(self):
         self.blobs.rename(self.root / 'other')
         self.blobs.symlink_to(self.root / 'other')
+        with self.assertRaises((OSError, ValueError)):
+            export.prepare(self.root)
         with self.assertRaises(ValueError):
             export.send(self.root, io.BytesIO())
 

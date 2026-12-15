@@ -43,7 +43,7 @@ python3 2-k3s/29.t3-build/tools/check-admission.py
 
 Only reviewed Dockerfiles and source belong here. Public egress still permits uploads. No publishing credential belongs in either namespace. A launcher must verify policy and template revisions, refuse existing inputs and set the Job as owner of its new `image-context` Secret. The Job TTL is five minutes. Verify cleanup before reusing the names.
 
-Kaniko writes an OCI layout without pushing. After Kaniko exits, the unprivileged exporter verifies the manifest, config and layers, then serves one archive on Pod loopback port 8080. The transfer has 120 seconds, including connection setup. A client must use a loopback-only port forward, read the eight-byte big-endian length and that many tar bytes, and acknowledge receipt with ASCII `1`. Treat the archive as untrusted. Validate paths, file types, sizes and hashes before use. The payload limit is 512 MiB plus tar framing. No publisher or upload runs here.
+Kaniko writes an OCI layout without pushing. After Kaniko exits, a capability-free init step runs as the file owner to make its mode-0600 layers readable on the disposable volume. The non-root exporter mounts that volume read-only, verifies the manifest, config and layers, then serves one archive on Pod loopback port 8080. The transfer has 120 seconds, including connection setup. A client must use a loopback-only port forward, read the eight-byte big-endian length and that many tar bytes, and acknowledge receipt with ASCII `1`. Treat the archive as untrusted. Validate paths, file types, sizes and hashes before use. The payload limit is 512 MiB plus tar framing. No publisher or upload runs here.
 
 ## How the pods use it
 
