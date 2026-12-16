@@ -9,7 +9,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 
 def documents(path):
-    return list(yaml.safe_load_all((ROOT / path).read_text()))
+    return [doc for doc in yaml.safe_load_all((ROOT / path).read_text()) if doc]
 
 
 def resource(path, kind, name):
@@ -30,6 +30,10 @@ class GpuAppsTests(unittest.TestCase):
             for bound in ["requests", "limits"]:
                 self.assertEqual(container["resources"][bound]["nvidia.com/gpu"], 1)
             self.assertIn({"name": "NVIDIA_DRIVER_CAPABILITIES", "value": "all"}, container["env"])
+
+    def test_k3s_agent_upgrade_reaches_gpu_worker(self):
+        plan = resource("2-k3s/maintenance/system-upgrade/plans/system-upgrade-plans.yaml", "Plan", "k3s-agent")
+        self.assertIn({"key": "nvidia.com/gpu", "operator": "Exists", "effect": "NoSchedule"}, plan["spec"]["tolerations"])
 
     def test_local_data_is_prebound_and_retained(self):
         for path, namespace, claims in [
