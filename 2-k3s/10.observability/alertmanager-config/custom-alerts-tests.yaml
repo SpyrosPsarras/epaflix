@@ -4332,7 +4332,7 @@ tests:
               component: holyarrs
             exp_annotations:
               summary: "HolyArrs is unavailable"
-              description: "HolyArrs has no available replica or its Deployment is absent, so seerr.epaflix.com, requests, searches and imports are down. Check the holyarrs Deployment in servarr."
+              description: "HolyArrs has no available replica or its Deployment is absent, so holyarrs.epaflix.com, requests, searches and imports are down. Check the holyarrs Deployment in servarr."
   - name: Volume backup older than 30 hours is overdue
     interval: 2m
     input_series:

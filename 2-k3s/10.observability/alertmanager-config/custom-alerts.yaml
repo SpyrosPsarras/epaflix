@@ -1638,7 +1638,7 @@ spec:
             component: holyarrs
           annotations:
             summary: "HolyArrs is unavailable"
-            description: "HolyArrs has no available replica or its Deployment is absent, so seerr.epaflix.com, requests, searches and imports are down. Check the holyarrs Deployment in servarr."
+            description: "HolyArrs has no available replica or its Deployment is absent, so holyarrs.epaflix.com, requests, searches and imports are down. Check the holyarrs Deployment in servarr."
         - alert: LingarrDown
           expr: (max(kube_deployment_status_replicas_available{namespace="servarr",deployment="lingarr"}) or vector(0)) == 0
           for: 15m
