@@ -59,7 +59,7 @@ The runner calls reviewed release tools. Those tools test the commit in `forgejo
 
 To stop it, set `replicas: 0` by pull request. Queued jobs wait. Do not delete credentials or images as cleanup.
 
-Renovate tracks the private image with auto-merge off (`.github/renovate.json`). Whether it merges on its own, as the public image does, is an owner decision.
+`servarr/vpn-picker` runs the private image, pinned by digest in `08.servarr/kustomization.yaml` and pulled with the read-only Secret `vpn-picker-registry-pull`. Renovate proposes each new `latest` and merges it after checks, like the other images. To roll back, revert that pull request.
 
 ## How the pods use it
 

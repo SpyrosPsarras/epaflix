@@ -342,11 +342,6 @@
       "matchManagers": ["kustomize"],
       "matchPackageNames": ["ghcr.io/spyrospsarras/charts/immich"],
       "enabled": false
-    },
-    {
-      "description": "Private VPN Picker image (2-k3s/29.t3-build/README.md, Release runner): a tested build moves its latest tag, and Renovate proposes the digest. Auto-merge stays off until the owner decides at cutover; without this rule the image would inherit the global automerge.",
-      "matchPackageNames": ["git.epaflix.com/homelab/vpn-picker"],
-      "automerge": false
     }
   ],
   "customManagers": [
