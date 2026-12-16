@@ -1,0 +1,23 @@
+apiVersion: v1
+kind: Secret
+metadata:
+    name: homelab-sync-registry-pull
+    namespace: homelable
+type: kubernetes.io/dockerconfigjson
+stringData:
+    .dockerconfigjson: ENC[AES256_GCM,data:fWa568X4XnIIU36DrXTkEuJ+ZFqJTLEpRJg8OnKhgPm7ntNCRrd2GekKPrWcSappsQp1XGzkvYuFTbkCv9qhmrFGPwnC6PGt1CHdXHPjI2tLv1TUUOiaVQF9VReli7eh1TFtZ5CDna+/sx1Ei2R+kIbZsLC77b4wDhx4h004KoVseMJe6T5/4zqra2/KK9fsWCQbmjrb/pc2mHrFAZQ1eLRiFxFRQekXN8yWq1YIE9rmGlRSe2HChcNvcnldcCmRn0iua1AaMUBYLiQtuTWVT7pElc+o50y/L/++7u5w,iv:6DphDsgCoRY+inxY05BSwe20TdeXdj9gDJt5M1tVPgY=,tag:q6mmhHP4jD1+Ayy0FTeEDA==,type:str]
+sops:
+    age:
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBKbktnSllsYnN0T2dmZjVO
+            bTE3eTZ4L0JjVEpQVXo4UDFJQ1JCdUNZeFhvCmxvaTNtb2xyMGFFaUZPRzJNYnBF
+            OTlIQVlSUnZZcmFkdUZjSGorSzFYN3MKLS0tIEJHQmNLd1BSczlMZFg1VVJWV2F0
+            ZElUMXcwM3Q1Q3EvbytLTUlvNnJ5NDQKau+4um06XnpxnlXP3kSEH+OpHXkXxIhe
+            Vj10jMVnMFujkCH8qSmbpzvpqdI7HqSaupZS86iGLLEbx7FVDKDV1Q==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1586thf5vkcdf5lcn3zwjpu8ltkwyq8efrhj8lr0vdrrt9k5f3qgsxeg7gx
+    encrypted_regex: ^(data|stringData)$
+    lastmodified: "2026-12-16T14:38:12Z"
+    mac: ENC[AES256_GCM,data:uEt/A2lD4633qnyWufnI2QA09pC5KBQjYnbaOhcpKNxBNXDSEQyDFcQpaoIEOzUbPzg3KURI13s1jW3MUJqlLKgAmkHByRm95x2NYNu/+uMWhe8DE2VHM/44cdU9uXdK5FPEFmXa7xuaQWskr531VeBjgp3FJ8uEWBvGJ1byp24=,iv:RT+7u50k7/9vAYgglAkzikZZXVQ0Hq6X8RdMENQ4tNc=,tag:RfR/QV01VfrBG9hvmpD6ew==,type:str]
+    version: 3.13.3

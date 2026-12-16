@@ -1,0 +1,23 @@
+apiVersion: v1
+kind: Secret
+metadata:
+    name: homelab-sync-infra
+    namespace: homelable
+type: Opaque
+stringData:
+    INFRA_REPO_TOKEN: ENC[AES256_GCM,data:i41nJZeT32wxJ1sPRsWeBGj6Mlgi04jwHibN7472o/2BJaW4182ebg==,iv:3vfSeGbf/dQ9vj/hIl9w0fxttryc/BmYD3UQ0lYqwyI=,tag:fky+kCH2Z/5ucSOg/hjQBA==,type:str]
+sops:
+    age:
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBGT2JUMzRGeFAyL3gvd1ZP
+            QmhEeWNmZys0MkNVUmNoZUFXa1VIcjc2MXh3ClMzSzZ0RWNjM1VoWnlmZk1iTTU4
+            a3VaQnlwaFdkSGt1QzZFeFdWSWg3ZUEKLS0tIGpmTVMrL0dBNlJTajhPSlBPRThN
+            QXVnb0QxMytqQXZkR0hkdUpReHhCL3MKb0hCocSOhfgzjsS2l6NnbdBs8cJN9Eza
+            B9SHTbcUTFKeccylX1HcD2YdjLSASGzF3ni4AaHa5EzqgqONRQk/nQ==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1586thf5vkcdf5lcn3zwjpu8ltkwyq8efrhj8lr0vdrrt9k5f3qgsxeg7gx
+    encrypted_regex: ^(data|stringData)$
+    lastmodified: "2026-12-16T14:38:12Z"
+    mac: ENC[AES256_GCM,data:1FowHznN9q3sU9WNJxndnHYME4u6nvi8LMk7otVHCZD2DyUiAk3QQq8Z42I5CyGOC8VOFAqu7I0/emXKBtpJqe+G1V+dkguF6v/1oiwOOlKtmVxTHnVIzCNFjwLeCvpNBFd/IJOTy6lGlcT/jTOWdkcqewc53xE+BLDwzK/uK98=,iv:peptJt/n4ghp4UwVpXlJ68Wd8gbwWbgsAshu15CZNnE=,tag:R55zTgDgh0Ph+FSX02W01Q==,type:str]
+    version: 3.13.3

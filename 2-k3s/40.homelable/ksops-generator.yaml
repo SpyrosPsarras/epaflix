@@ -10,3 +10,5 @@ metadata:
 files:
   - secrets.enc.yaml
   - volume-backup.enc.yaml
+  - homelab-sync-registry-pull.enc.yaml
+  - homelab-sync-infra.enc.yaml
