@@ -26,7 +26,7 @@ Before each runner run the owner registers a repository-scoped **ephemeral** run
 
 Verify the approved workflow SHA and that no other jobs are queued. Dispatch the manual check, then create one Job from the template with `kubectl -n forgejo-checks get configmap pilot-job -o jsonpath='{.data.job\.yaml}' | kubectl create -f -`. Verify both the workflow result and runner retirement in Forgejo. The Job expires after an hour. If it times out before receiving a job, stop and check the registration before retrying. Do not assume an unused registration has expired.
 
-The release runner in `29.t3-build` may start Jobs here and read their results (`checks/runner-rbac.yaml`). Its pod runs in its own namespace. The `runner-*.enc.yaml` files hold its registration for one private repository and the logins of four restricted Forgejo accounts it uses: two that can read one repository each, one that can publish packages and one that can only pull them.
+The release runner in `29.t3-build` may start Jobs here and read their results (`checks/runner-rbac.yaml`). Its pod runs in its own namespace. The `runner-*.enc.yaml` files hold its registration (one connection per released repository) and the logins of five restricted Forgejo accounts it uses: three that can read one repository each, one that can publish packages and one that can only pull them.
 
 ### Offline checks
 

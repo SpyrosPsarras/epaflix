@@ -1,0 +1,24 @@
+apiVersion: v1
+kind: Secret
+metadata:
+    name: sync-source-reader
+    namespace: release-runner
+type: Opaque
+stringData:
+    username: ENC[AES256_GCM,data:DHnse/ptNOndasbeLBQ49ehwJQ==,iv:+meS1Il/1+KE/u9KBYmLzGr0ZT3djvulGlebSV0gLxI=,tag:Md4+81vN4rHbtzf70aMEZA==,type:str]
+    password: ENC[AES256_GCM,data:OY2KQ6+u7JvQk0WOlAFMPXXPT4kDLhSRHlsyi5JCFfF68iLHlxD38Q==,iv:09fOZu+4A+cdnWYRll8jvLRGyu13hsYNSZtLj5vcJz0=,tag:4xbckWvUnnzj/Si8kFUZMA==,type:str]
+sops:
+    age:
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBpRno3Z2g0Z0xsOUlpOHY2
+            WkxYUUN5dTNadFJRZ1JXRHdWVlFJQ1prRmw0CmYrb0RRR2FLeURrUW5TZ0tkM2Nt
+            MTNudWFweld1cUdkanJjR1h4NERYNTQKLS0tIGtqNW96TnZIMUtLQzhBeU5HcWZr
+            TE94aThnaHFkVDdkOGRDY2RGWXFtY3MKy0eg1Rw/OAQjPZ7L5pqLhD7FnSeefi4J
+            JmtqCt08pOJo37Ul9/fDiWRjmmLRfhJs2kFxszvlmN+GrLeMImeJYw==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1586thf5vkcdf5lcn3zwjpu8ltkwyq8efrhj8lr0vdrrt9k5f3qgsxeg7gx
+    encrypted_regex: ^(data|stringData)$
+    lastmodified: "2026-12-16T14:22:26Z"
+    mac: ENC[AES256_GCM,data:ctPcyA248avdyU6BuOWriwBXuqzrsdnbWlGKVIGTn3RbTWpj4XWQmLoXTqYJ4CwVO+t67KeGmhWtYjsAE19hTeRwz2A1Mko6BMRo4ao79qhs0xhy+XHfJTDunTwte4k2N4I84oO3BfZABUX/0lU8ysjZ7Q9u0yZG5v9rmmV7/TA=,iv:qZ5UqsY4JVzI12qa9pQcyImZWra91TcH02hAhUm7gts=,tag:cpUDZt/zpdmPO+N8ldWBuA==,type:str]
+    version: 3.13.3
