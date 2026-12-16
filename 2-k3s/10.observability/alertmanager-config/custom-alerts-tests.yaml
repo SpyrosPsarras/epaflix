@@ -674,6 +674,17 @@ tests:
       - eval_time: 90m
         alertname: LidarrHealthIssue
         exp_alerts: []
+  - name: Lidarr indexer failures stay silent because prowlarr-indexer-health owns them
+    interval: 1m
+    input_series:
+      - series: 'lidarr_system_health_issues{job="lidarr",source="IndexerStatusCheck"}'
+        values: '1x90'
+      - series: 'lidarr_system_health_issues{job="lidarr",source="IndexerLongTermStatusCheck"}'
+        values: '1x90'
+    alert_rule_test:
+      - eval_time: 90m
+        alertname: LidarrHealthIssue
+        exp_alerts: []
   - name: Lidarr health issues fire after one hour and clear on recovery
     interval: 1m
     input_series:
