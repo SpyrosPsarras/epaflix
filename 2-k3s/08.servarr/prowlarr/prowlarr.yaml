@@ -66,6 +66,9 @@ spec:
                 secretKeyRef:
                   name: servarr-postgres
                   key: prowlarr-password
+            # Authentik forward auth guards the public route; LAN stays on :8443.
+            - name: PROWLARR__AUTH__METHOD
+              value: External
           ports:
             - containerPort: 9696
               name: http

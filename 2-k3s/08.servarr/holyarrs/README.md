@@ -22,7 +22,11 @@ HolyArrs matches a returning person by the Authentik user UUID (`sub_mode: user_
 
 ## Prowlarr
 
-Prowlarr syncs indexers to three HolyArrs apps, set in Prowlarr's UI: `HolyArrs Movies` and `HolyArrs TV shows` are untagged, and `HolyArrs Music` carries the `music` tag, as the old Lidarr app does. Prowlarr skips an indexer whose categories do not overlap the app's sync categories, and the `prowlarr-appsync-drift` check cannot see categories. An untagged music app made the check fail from 2026-12-06 on AvistaZ, which offers only movie and TV categories. Tag a new indexer `music` only if it carries audio categories. The old `Sonarr` and `Radarr` Prowlarr apps were deleted on 2026-12-11; `Lidarr` stays.
+Prowlarr syncs indexers to three HolyArrs apps, set in Prowlarr's UI: `HolyArrs Movies` and `HolyArrs TV shows` carry the `movies` tag since 2026-12-16, and `HolyArrs Music` carries the `music` tag, as the old Lidarr app does. Tag a new movie or TV indexer `movies`, or it does not reach HolyArrs. Prowlarr skips an indexer whose categories do not overlap the app's sync categories, and the `prowlarr-appsync-drift` check cannot see categories. An untagged music app made the check fail from 2026-12-06 on AvistaZ, which offers only movie and TV categories. Tag a new indexer `music` only if it carries audio categories. The old `Sonarr` and `Radarr` Prowlarr apps were deleted on 2026-12-11; `Lidarr` stays.
+
+RuTor (Prowlarr indexer 19) is untagged, so Prowlarr does not sync it. It labels every result category 8000 (Other), which the synced apps never search. HolyArrs has it as the hand-made Source `RuTor`, pointing at `http://prowlarr:9696/19/api` with categories 2000/5000 plus 8000 and the tag `rutor`. A tagged Source serves only titles with the same tag, so RuTor is searched only for titles an admin tags `rutor`. Its releases are mostly Russian dubs and HolyArrs reads no language from their names.
+
+`https://prowlarr.epaflix.com` is public behind Authentik forward auth (application `prowlarr`), for `authentik Admins` and `Prowlarr users`; Prowlarr uses External authentication. The LAN keeps the `internal` route.
 
 ## Callers
 
