@@ -10,7 +10,7 @@ resources:
 # the private image can be watched before any workload consumes it. Auto-merge is off for it.
 images:
   - name: git.epaflix.com/homelab/vpn-picker
-    digest: sha256:765ac3f8bc45911b14fab48498fe86d21b87e6c27fa1738e6f52b2bcedc34afb
+    digest: sha256:1f0a70a6ef2e6c11d6ac30af5a94418fa902743e3cc7cf0bf7c13b0bfb4dc550
 configMapGenerator:
   - name: runner-bootstrap
     files: [bootstrap.sh]
