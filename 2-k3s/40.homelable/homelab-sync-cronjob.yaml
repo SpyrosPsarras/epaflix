@@ -28,9 +28,11 @@ spec:
             runAsGroup: 1000
             fsGroup: 1000
             runAsNonRoot: true
+          imagePullSecrets:
+            - name: homelab-sync-registry-pull
           containers:
             - name: sync
-              image: ghcr.io/spyrospsarras/homelab-sync
+              image: git.epaflix.com/homelab/homelab-sync
               securityContext:
                 allowPrivilegeEscalation: false
                 readOnlyRootFilesystem: true
@@ -76,6 +78,14 @@ spec:
                       key: SNMP_NETGEAR_COMMUNITY
                 - name: REPO_URL
                   value: https://github.com/SpyrosPsarras/epaflix.git
+                # Host files live here; the sync indexes both repos for its "in Git" counts.
+                - name: INFRA_REPO_URL
+                  value: https://reader-homelab-infra@git-internal.epaflix.com/homelab/homelab-infra.git
+                - name: INFRA_REPO_TOKEN
+                  valueFrom:
+                    secretKeyRef:
+                      name: homelab-sync-infra
+                      key: INFRA_REPO_TOKEN
                 - name: SSH_KEY_FILE
                   value: /etc/homelab-scan/ssh-privatekey
                 - name: KNOWN_HOSTS_FILE

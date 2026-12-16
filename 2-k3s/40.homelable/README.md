@@ -32,7 +32,7 @@ The nightly sync owns the design `Homelab index` and rewrites it every night. Do
 
 ## Nightly sync
 
-CronJob `homelab-sync` runs at 03:30 Europe/Athens. It reads the Kubernetes API (never Secrets), runs the read-only scanner on every allowlisted host over SSH ([homelab-scan](../../1-proxmox/homelab-scan/README.md)), and clones the public repo for Git status. Then it:
+CronJob `homelab-sync` runs at 03:30 Europe/Athens. It reads the Kubernetes API (never Secrets), runs the read-only scanner on every allowlisted host over SSH (`images/homelab-sync/homelab-scan.md` in the private `homelab/homelab-sync` repo), and clones this repo and the private `homelab/homelab-infra` (read-only account `reader-homelab-infra`, token in Secret `homelab-sync-infra`) for Git status. Then it:
 
 1. commits the masked host files, package lists and ConfigMaps to Forgejo `homelab-bot/homelab-live`, after gitleaks drops anything it flags;
 2. reads `Homelab index` again and saves it with every host, Proxmox host, guest, Argo app and namespace as a node;
@@ -68,6 +68,8 @@ kubectl -n homelable logs -f job/homelab-sync-manual
 
 Each node's notes say what it is, why it is set up that way and how it updates. The homelab agent writes them, and people can edit them in the UI. Workload notes go in the app's notes. Do not edit the workload pages; the next run overwrites them.
 
+The image is built and node-tested by the release runner from the private `homelab/homelab-sync` repo (`29.t3-build/README.md`, Release runner), pinned by digest in `kustomization.yaml` and pulled with the read-only Secret `homelab-sync-registry-pull`. Renovate proposes each new `latest` and merges it after checks. To roll back, pin the previous digest by pull request and set `enabled: false` for `git.epaflix.com/homelab/homelab-sync` in `.github/renovate.json` until the fix is released.
+
 To change a node's notes from a script, `PATCH /api/v1/nodes/<id>` with `{"notes": "..."}`.
 
-To scan a new host: copy `1-proxmox/homelab-scan/homelab-scan.py` to `/usr/local/sbin/homelab-scan`, add the scan key line from [homelab-scan](../../1-proxmox/homelab-scan/README.md) for the host's SSH user, add its host key to `homelab-known-hosts.yaml`, its address to `homelab-sync-network-policy.yaml` and its entry to `HOSTS` in `homelab-sync-cronjob.yaml`.
+To scan a new host: copy `images/homelab-sync/homelab_scan.py` from the released `homelab/homelab-sync` commit to `/usr/local/sbin/homelab-scan`, add the scan key line from `homelab-scan.md` there for the host's SSH user, add its host key to `homelab-known-hosts.yaml`, its address to `homelab-sync-network-policy.yaml` and its entry to `HOSTS` in `homelab-sync-cronjob.yaml`.
