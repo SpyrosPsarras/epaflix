@@ -2,7 +2,8 @@
 """Private torrent hit-and-run check. Stdlib only. Run with --selftest.
 
 --mode early-stop: a private torrent in a Cleanuparr category is stopped or
-  queued (so not seeding) before the hit-and-run rule of every tracker on it is met, or has a host
+  queued (so not seeding) before the hit-and-run rule of every tracker on it is met
+  (a download that has fetched 0 bytes has no snatch and is skipped), or has a host
   that only looks like a listed host, or mixes listed and unlisted hosts
   (an unlisted host is outside Queue Cleaner's ignore list until the hourly
   private-guard tag; add it to tracker-rules.json).
@@ -130,7 +131,8 @@ def early_stop_findings(torrents, trackers_by_hash, rules):
             # The unknown host is unreviewed: its tracker's hit-and-run rule is not in
             # tracker-rules.json yet.
             found.append((t["hash"], "known and unknown tracker hosts"))
-        elif t.get("state") in STOPPED | QUEUED:
+        elif t.get("state") in STOPPED | QUEUED and not (
+                t["state"].endswith("DL") and t.get("downloaded") == 0):
             # Every tracker on the torrent must be satisfied; unknown hosts use the
             # private default.
             applicable = {id(o): o for o in owners if o} or {0: rules["default_private"]}
@@ -204,9 +206,11 @@ def scan(info, fetch_trackers, rules, check):
     return torrents, check(torrents, trackers, rules)
 
 
-def _torrent(h, state="stoppedUP", category="radarr", private=True, ratio=0.1, hours=1.0):
+def _torrent(h, state="stoppedUP", category="radarr", private=True, ratio=0.1, hours=1.0,
+             downloaded=2**20):
     return {"hash": h, "state": state, "category": category, "private": private,
             "ratio": ratio, "seeding_time": hours * 3600, "size": 2**30,
+            "downloaded": downloaded,
             "name": "Secret.Name.2026"}
 
 
@@ -219,13 +223,17 @@ def selftest_early_stop(rules):
     stopped = [_torrent(c * 40, state=s) for c, s in
                zip("1234", ("pausedDL", "pausedUP", "stoppedDL", "stoppedUP"))]
     stopped.append(_torrent("a" * 40, category="holyarrs"))
-    stopped += [_torrent("b" * 40, state="queuedUP"), _torrent("c" * 40, state="queuedDL")]
+    stopped += [_torrent("b" * 40, state="queuedUP"), _torrent("c" * 40, state="queuedDL"),
+                _torrent("e" * 40, state="stoppedUP", downloaded=0)]
     others = [_torrent("5" * 40, state="stalledUP"),
               _torrent("6" * 40, category="private-stalled"),
               _torrent("7" * 40, category="ratio-seed"),
               _torrent("8" * 40, private=False),
               _torrent("9" * 40, hours=336),
               _torrent("d" * 40, state="queuedUP", hours=336)]
+    # A download that has fetched nothing has no snatch to count as a hit-and-run.
+    others += [_torrent(c * 40, state=s, downloaded=0) for c, s in
+               zip("fgh", ("queuedDL", "pausedDL", "stoppedDL"))]
     torrents = stopped + others
     found = early_stop_findings(torrents, {t["hash"]: _trackers() for t in torrents}, rules)
     assert [h for h, _ in found] == [t["hash"] for t in stopped], found
