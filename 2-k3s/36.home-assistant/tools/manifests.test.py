@@ -538,9 +538,11 @@ class ManifestTests(unittest.TestCase):
                 self.assertIn(f'install_component {domain} {repo} {asset} "${prefix}_VERSION" "${prefix}_SHA256"{tag}\n', script)
         self.assertIn("https://github.com/$2/releases/download/${6-v}$4/$3", script)
         self.assertNotRegex(script, r"sha256sum -c[^\n]*\|\|")
-        self.assertRegex(env["SAMSUNG_LAUNDRY_CARD_COMMIT"], r"^[0-9a-f]{40}$")
+        self.assertRegex(env["SAMSUNG_LAUNDRY_CARD_VERSION"], r"^[0-9]+\.[0-9]+\.[0-9]+$")
         self.assertRegex(env["SAMSUNG_LAUNDRY_CARD_SHA256"], r"^[0-9a-f]{64}$")
-        self.assertIn('install_card samsung-laundry-card digitui/samsung-laundry-card "$SAMSUNG_LAUNDRY_CARD_COMMIT" "$SAMSUNG_LAUNDRY_CARD_SHA256"\n', script)
+        name = lines.index("            - name: SAMSUNG_LAUNDRY_CARD_VERSION")
+        self.assertEqual(lines[name + 1].strip(), "# renovate: datasource=github-releases depName=digitui/samsung-laundry-card")
+        self.assertIn('install_card samsung-laundry-card digitui/samsung-laundry-card "$SAMSUNG_LAUNDRY_CARD_VERSION" "$SAMSUNG_LAUNDRY_CARD_SHA256"\n', script)
 
     def run_init(self, root, shas, wget_fails=False):
         script = re.sub(r"(?<![\w/])/(config|defaults|tmp)\b", lambda m: f"{root}/{m[1]}", self.pod["initContainers"][0]["command"][2])
@@ -551,7 +553,7 @@ class ManifestTests(unittest.TestCase):
         for domain, prefix, _, _ in self.COMPONENTS:
             env[f"{prefix}_VERSION"] = "9.9.9"
             env[f"{prefix}_SHA256"] = shas[domain]
-        env["SAMSUNG_LAUNDRY_CARD_COMMIT"] = "f" * 40
+        env["SAMSUNG_LAUNDRY_CARD_VERSION"] = "9.9.9"
         env["SAMSUNG_LAUNDRY_CARD_SHA256"] = shas["card"]
         return subprocess.run(["sh", "-c", script], env=env, capture_output=True, text=True).returncode
 
@@ -607,7 +609,7 @@ class ManifestTests(unittest.TestCase):
                 tag = "9.9.9" if domain in self.UNPREFIXED_TAGS else "v9.9.9"
                 url = f"https://github.com/{repo}/archive/refs/tags/{tag}.zip" if domain in self.SOURCE_ARCHIVES else f"https://github.com/{repo}/releases/download/{tag}/{asset}"
                 self.assertIn(url, urls)
-            self.assertIn(f"https://github.com/digitui/samsung-laundry-card/raw/{'f' * 40}/dist/samsung-laundry-card.js", urls)
+            self.assertIn("https://github.com/digitui/samsung-laundry-card/releases/download/v9.9.9/samsung-laundry-card.js", urls)
             self.assertEqual(card.read_text(), "card 9.9.9")
             self.assertTrue((root / "config/configuration.yaml").read_text().endswith(card_url(b"card 9.9.9")))
             for target in targets.values():
@@ -640,7 +642,7 @@ class ManifestTests(unittest.TestCase):
         renovate = json.loads((ROOT / ".github/renovate.json").read_text())
         manager = next(m for m in renovate["customManagers"] if any("36\\.home-assistant/home-assistant" in p for p in m["managerFilePatterns"]))
         self.assertEqual(manager["customType"], "regex")
-        for repo in ("mrhedstrom/ha-tibber-pulse-mqtt", "custom-components/zaptec", "mbillow/localthings", "SpyrosPsarras/samsung-tv-notify", "vemboy200/homeconnect_local_hass", "SpyrosPsarras/samsung_ac_drc"):
+        for repo in ("mrhedstrom/ha-tibber-pulse-mqtt", "custom-components/zaptec", "mbillow/localthings", "SpyrosPsarras/samsung-tv-notify", "vemboy200/homeconnect_local_hass", "SpyrosPsarras/samsung_ac_drc", "digitui/samsung-laundry-card"):
             rule = next(r for r in renovate["packageRules"] if repo in r.get("matchPackageNames", []))
             self.assertNotIn("automerge", rule)
             self.assertEqual(rule["postUpgradeTasks"]["commands"], ["bash 2-k3s/36.home-assistant/tools/sync-checksums.sh"])
@@ -662,7 +664,7 @@ class ManifestTests(unittest.TestCase):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(domain.encode())
                 want[f"{prefix}_SHA256"] = hashlib.sha256(domain.encode()).hexdigest()
-            path = root / f"gh/digitui/samsung-laundry-card/raw/{env['SAMSUNG_LAUNDRY_CARD_COMMIT']}/dist/samsung-laundry-card.js"
+            path = root / f"gh/digitui/samsung-laundry-card/releases/download/v{env['SAMSUNG_LAUNDRY_CARD_VERSION']}/samsung-laundry-card.js"
             path.parent.mkdir(parents=True)
             path.write_bytes(b"card")
             want["SAMSUNG_LAUNDRY_CARD_SHA256"] = hashlib.sha256(b"card").hexdigest()
