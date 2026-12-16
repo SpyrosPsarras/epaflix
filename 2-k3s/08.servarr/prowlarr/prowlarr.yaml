@@ -41,6 +41,9 @@ spec:
               value: "568"
             - name: TZ
               value: "Europe/Oslo"
+            # Prowlarr also accepts localhost and the pod hostname; the probes send Host: localhost.
+            - name: PROWLARR__SERVER__ALLOWEDHOSTS
+              value: "prowlarr.epaflix.com,prowlarr,prowlarr.servarr,prowlarr.servarr.svc,prowlarr.servarr.svc.cluster.local"
             - name: PROWLARR__POSTGRES__HOST
               valueFrom:
                 secretKeyRef:
@@ -76,6 +79,8 @@ spec:
             httpGet:
               path: /
               port: http
+              httpHeaders:
+                - {name: Host, value: localhost}
             initialDelaySeconds: 60
             periodSeconds: 30
             timeoutSeconds: 10
@@ -83,6 +88,8 @@ spec:
             httpGet:
               path: /
               port: http
+              httpHeaders:
+                - {name: Host, value: localhost}
             initialDelaySeconds: 30
             periodSeconds: 10
             timeoutSeconds: 5
