@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Copy the inputs the T3 component and overlays share with 23.mcp-hub and
-# 1-proxmox/ssh. Kustomize refuses to read above its root, so the copies live
-# here. Run after editing 1-proxmox/ssh/homelab.conf,
-# 23.mcp-hub/tools/hub_clients.py or 23.mcp-hub/files/hub_services.py.
+# Copy the inputs the T3 component and overlays share with 23.mcp-hub.
+# Kustomize refuses to read above its root, so the copies live here. Run after
+# editing 23.mcp-hub/tools/hub_clients.py or 23.mcp-hub/files/hub_services.py.
+# 13.t3code-homelab/files/homelab-ssh.conf is promoted from homelab-infra
+# (inputs/infra/README.md).
 # `--check` exits 1 on drift.
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
@@ -10,7 +11,6 @@ pairs=(
   "$here/../../23.mcp-hub/tools/hub_clients.py:$here/files/hub_clients.py"
   "$here/../../23.mcp-hub/files/hub_services.py:$here/../../23.mcp-hub/tools/hub_services.py"
   "$here/../../23.mcp-hub/files/hub_services.py:$here/files/hub_services.py"
-  "$here/../../../1-proxmox/ssh/homelab.conf:$here/../../13.t3code-homelab/files/homelab-ssh.conf"
 )
 rc=0
 for pair in "${pairs[@]}"; do

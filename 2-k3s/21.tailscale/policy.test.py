@@ -23,9 +23,9 @@ class T3LinkPolicy(unittest.TestCase):
         self.assertTrue(allowed('tag:t3code', 'spylinux', T3_PORT))
 
     def test_pod_hosts_match_pihole_names(self):
-        dns = (Path(__file__).parents[2] / '1-proxmox/pihole/dnsmasq.d/40-tailnet.conf').read_text()
+        dns = json.loads((Path(__file__).parents[2] / 'inputs/infra/dns.json').read_text())['address']
         for name in ('t3code-homelab', 't3code-work'):
-            self.assertIn(f'address=/{name}.tailea078a.ts.net/{POLICY["hosts"][name]}', dns)
+            self.assertEqual(dns.get(f'{name}.tailea078a.ts.net'), POLICY['hosts'][name])
 
 
 if __name__ == '__main__':

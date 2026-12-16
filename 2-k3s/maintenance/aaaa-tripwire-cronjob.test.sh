@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Guards the nightly aaaa-tripwire CronJob against the two silent rots:
-# the mirror drifting from the canonical script, and the CronJob losing
+# the mirror drifting from the promoted script, and the CronJob losing
 # its wiring (secret mount, schedule, deps, alert). No cluster is touched.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
-canonical="$here/../../1-proxmox/pihole/aaaa-tripwire.sh"
+release="$here/../../inputs/infra/release.json"
 mirror="$here/files/aaaa-tripwire.sh"
 cronjob="$here/aaaa-tripwire-cronjob.yaml"
 alerts="$here/../../2-k3s/10.observability/alertmanager-config/custom-alerts.yaml"
@@ -13,11 +13,11 @@ kustomization="$here/kustomization.yaml"
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
-# The mirror must be byte-identical to the canonical script. Any edit to
-# 1-proxmox/pihole/aaaa-tripwire.sh must be re-copied, or the nightly run
-# silently checks a stale version of the rules.
-cmp -s "$canonical" "$mirror" \
-    || fail "files/aaaa-tripwire.sh drifted from 1-proxmox/pihole/aaaa-tripwire.sh - re-copy the canonical file"
+# The mirror must be the script promoted from homelab-infra (inputs/infra/README.md).
+# A hand edit here would make the nightly run check rules nobody reviewed there.
+want=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["files"]["aaaa-tripwire.sh"])' "$release")
+[[ $(sha256sum "$mirror" | cut -d' ' -f1) == "$want" ]] \
+    || fail "files/aaaa-tripwire.sh differs from the promoted input - promote it from homelab-infra instead of editing it"
 
 bash -n "$mirror" || fail "the mirrored tripwire script does not parse"
 

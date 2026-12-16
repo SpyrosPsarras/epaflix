@@ -729,12 +729,10 @@ class ManifestTests(unittest.TestCase):
             {"name": "roborock", "url": "https://192.168.10.116:555/admin", "hostname": "api-rr.epaflix.com"},
         ):
             self.assertIn(target, targets)
-        pihole = ROOT / "1-proxmox/pihole"
-        dnsmasq = (pihole / "dnsmasq.d/10-epaflix.conf").read_text().splitlines()
-        unbound = [line.strip() for line in (pihole / "unbound.conf.d/no-aaaa-leak.conf").read_text().splitlines()]
+        dns = json.loads((ROOT / "inputs/infra/dns.json").read_text())
         for host, ip in (("ha.epaflix.com", "192.168.10.102"), ("esphome.epaflix.com", "192.168.10.102"), ("api-rr.epaflix.com", "192.168.10.116")):
-            self.assertIn(f"address=/{host}/{ip}", dnsmasq)
-            self.assertIn(f'local-zone: "{host}." static', unbound)
+            self.assertEqual(dns["address"].get(host), ip)
+            self.assertEqual(dns["local_zone"].get(host), "static")
         rules = yaml.safe_load((ROOT / "2-k3s/10.observability/alertmanager-config/tls-alerts.yaml").read_text())["spec"]["groups"][0]["rules"]
         self.assertEqual(len(rules), 3)
         for rule in rules:

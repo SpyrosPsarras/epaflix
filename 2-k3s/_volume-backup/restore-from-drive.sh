@@ -18,7 +18,8 @@ done
 kit=$1 target_repo=$2 scratch=$3 snapshot=${4:-}
 here="$(cd "$(dirname "$0")" && pwd)"
 repo_root="$(cd "$here/../.." && pwd)"
-silo_image="$(sed -n 's/^ *image: *//p' "$repo_root/0-truenas/custom-apps/silo/docker-compose.yaml" | head -n 1)"
+silo_image="$(python3 -c 'import json, re, sys; i = json.load(open(sys.argv[1]))["silo_image"]; assert re.fullmatch(r"\S+:\S+@sha256:[0-9a-f]{64}", i); print(i)' "$repo_root/inputs/infra/release.json")" \
+  || { echo 'inputs/infra/release.json has no Silo image pinned by digest.' >&2; exit 2; }
 restic_image="$(python3 -c 'import sys, yaml; k = yaml.safe_load(open(sys.argv[1])); print(next("restic/restic:" + i["newTag"] for i in k["images"] if i["name"] == "restic/restic"))' "$repo_root/2-k3s/40.homelable/kustomization.yaml")"
 port=19000
 name="vb-restore-$$"
