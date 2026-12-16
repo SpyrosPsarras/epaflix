@@ -1,0 +1,10 @@
+{
+ "files": {
+  "aaaa-tripwire.sh": "bc9099f58a3374007599a0e3a87b472fc7d01dbe3e85c721eec14d7bca9ea4c0",
+  "dns.json": "a0053b87547f2e0a50f850553d37a6b409fcd3c17307434b315841fef2a9614e",
+  "homelab-ssh.conf": "91fc6aef0777789fcb1a7e6242f801624b5436476031b17d3b45b22e8d67893e"
+ },
+ "silo_image": "docker.io/pgsty/silo:RELEASE.2026-10-18T00-00-00Z@sha256:2636fc4155d9a7e41ff58cdb65ddd13ba9304e67184e13c25bc5cb34016269d7",
+ "source": "https://git.epaflix.com/homelab/homelab-infra.git",
+ "source_sha": "943b976e4824d7c2c6afe179af871ccb2a8541e8"
+}

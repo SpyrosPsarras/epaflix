@@ -1,5 +1,5 @@
 ---
-# Nightly re-run of the LAN AAAA tripwire (1-proxmox/pihole/aaaa-tripwire.sh)
+# Nightly re-run of the LAN AAAA tripwire (files/aaaa-tripwire.sh)
 # from inside the cluster, so the #1079 class of regression - an internal
 # *.epaflix.com name losing its Unbound local-zone or exact DNS-only
 # Cloudflare record and silently falling through to the proxied wildcard's
@@ -19,7 +19,7 @@
 #     a clean tripwire (#725 shape). A guard/<name> FAIL is the same
 #     no-guard case as aaaa/<name>, seen before the AAAA probes run.
 #
-# Mechanism, verbatim from 1-proxmox/pihole/aaaa-tripwire.sh: it SSHes to
+# Mechanism, verbatim from the script: it SSHes to
 # each Pi-hole (192.168.10.32 to .35, LXCs 1030 and 1033 to 1035), reads every
 # `address=/name/<ip>` line from /etc/dnsmasq.d/*.conf, and requires each
 # non-hairpin name (anything not on the public Traefik LB 192.168.10.101)
@@ -28,9 +28,10 @@
 # two hypervisor IPv6 checks, unreachable with the pihole-only key) are
 # expected and never fail the run.
 #
-# Script source of truth: 1-proxmox/pihole/aaaa-tripwire.sh. The copy in
-# files/ is a byte-for-byte mirror enforced by aaaa-tripwire-cronjob.test.sh
-# in CI; edit the canonical file and re-copy, never the other way round.
+# Script source of truth: 1-proxmox/pihole/aaaa-tripwire.sh in homelab-infra.
+# files/aaaa-tripwire.sh is promoted from there (inputs/infra/README.md), and
+# aaaa-tripwire-cronjob.test.sh checks it against inputs/infra/release.json.
+# Never edit the copy here.
 #
 # The SSH key comes from the cluster Secret `aaaa-tripwire-ssh`
 # (id_ed25519 = the vault's /SSH/t3code-pihole key, authorized on

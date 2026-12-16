@@ -90,6 +90,7 @@ jobs:
           python3 2-k3s/22.gh-runner/tools/manifests.test.py -v
           python3 2-k3s/41.overlook/tools/manifests.test.py -v
           python3 2-k3s/21.tailscale/policy.test.py -v
+          python3 inputs/infra/test_inputs.py -v
           python3 2-k3s/_volume-backup/minio-setup.test.py -v
           python3 2-k3s/_volume-backup/render.py --check
           python3 2-k3s/_volume-backup/tools/render.test.py -v
@@ -110,7 +111,7 @@ jobs:
         run: |
           set -euo pipefail
           vb_bin="$(mktemp -d)"
-          silo_image="$(sed -n 's/^ *image: *//p' 0-truenas/custom-apps/silo/docker-compose.yaml | head -n 1)"
+          silo_image="$(python3 -c 'import json; print(json.load(open("inputs/infra/release.json"))["silo_image"])')"
           restic_image="restic/restic:$(python3 -c 'import yaml; k = yaml.safe_load(open("2-k3s/40.homelable/kustomization.yaml")); print(next(i["newTag"] for i in k["images"] if i["name"] == "restic/restic"))')"
           for pair in "silo|$silo_image|/usr/bin/silo" "restic|$restic_image|/usr/bin/restic"; do
             IFS='|' read -r tool image path <<<"$pair"

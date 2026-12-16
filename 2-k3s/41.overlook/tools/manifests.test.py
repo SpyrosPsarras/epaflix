@@ -200,9 +200,9 @@ class OverlookExposureTests(unittest.TestCase):
         self.assertIn("traefik-api.yaml", yaml.safe_load((APP / "kustomization.yaml").read_text())["resources"])
 
     def test_dns_records_present(self):
-        pihole = ROOT / "1-proxmox/pihole"
-        self.assertIn("address=/overlook.epaflix.com/192.168.10.102\n", (pihole / "dnsmasq.d/10-epaflix.conf").read_text())
-        self.assertIn('local-zone: "overlook.epaflix.com." static\n', (pihole / "unbound.conf.d/no-aaaa-leak.conf").read_text())
+        dns = json.loads((ROOT / "inputs/infra/dns.json").read_text())
+        self.assertEqual(dns["address"].get("overlook.epaflix.com"), "192.168.10.102")
+        self.assertEqual(dns["local_zone"].get("overlook.epaflix.com"), "static")
 
 
 class LinkTargetTests(unittest.TestCase):
@@ -245,9 +245,9 @@ class LinkTargetTests(unittest.TestCase):
         outpost = next(d for d in routes if d["metadata"]["name"] == "prometheus-outpost-https")["spec"]["routes"][0]
         self.assertIn("PathPrefix(`/outpost.goauthentik.io/`)", outpost["match"])
         self.assertIn("ingress/prometheus-ingressroute.yaml", yaml.safe_load((ROOT / "2-k3s/10.observability/kustomization.yaml").read_text())["resources"])
-        pihole = ROOT / "1-proxmox/pihole"
-        self.assertIn(f"address=/{host}/192.168.10.102\n", (pihole / "dnsmasq.d/10-epaflix.conf").read_text())
-        self.assertIn(f'local-zone: "{host}." static\n', (pihole / "unbound.conf.d/no-aaaa-leak.conf").read_text())
+        dns = json.loads((ROOT / "inputs/infra/dns.json").read_text())
+        self.assertEqual(dns["address"].get(host), "192.168.10.102")
+        self.assertEqual(dns["local_zone"].get(host), "static")
 
     def test_roborock_admin_is_linked(self):
         self.assertEqual(self.links()["Roborock"], {"name": "Roborock", "url": "https://api-rr.epaflix.com:555/admin", "check": "RoborockDown"})
