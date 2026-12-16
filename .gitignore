@@ -70,8 +70,7 @@ charts/
 # Playwright MCP scratch - browser snapshots, which can capture account pages.
 .playwright-mcp/
 
-# Python bytecode. images/vpn-picker/ is the repo's only Python source; running
-# its selftest locally drops a __pycache__ next to it.
+# Python bytecode from running scripts and tests locally.
 __pycache__/
 
 # Scratch triage notes (#662) - per-issue investigation notes and baseline/

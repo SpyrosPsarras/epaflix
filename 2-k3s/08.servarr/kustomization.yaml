@@ -152,5 +152,5 @@ images:
     newTag: 5.3.1-1@sha256:e1f616788e97894585e831da5a104aa09c6d91526fd00d5d931fff047dc3d8bf
   - name: ghcr.io/spyrospsarras/airvpn-bluetit
     digest: sha256:121030a8d6dd623b4226ca217cd3898085f925067054216522c595676c597028
-  - name: ghcr.io/spyrospsarras/vpn-picker
-    digest: sha256:77ad50f88ae2b6eb2e38b494ebe5178137d960d0cee1a0229782d97cad6d86d8
+  - name: git.epaflix.com/homelab/vpn-picker
+    digest: sha256:1f0a70a6ef2e6c11d6ac30af5a94418fa902743e3cc7cf0bf7c13b0bfb4dc550

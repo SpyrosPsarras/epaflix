@@ -20,9 +20,11 @@ spec:
       labels:
         app: vpn-picker
     spec:
+      imagePullSecrets:
+        - name: vpn-picker-registry-pull
       containers:
         - name: vpn-picker
-          image: ghcr.io/spyrospsarras/vpn-picker:latest
+          image: git.epaflix.com/homelab/vpn-picker:latest
           securityContext:
             capabilities:
               drop: ["ALL"]
