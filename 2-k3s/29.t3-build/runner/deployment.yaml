@@ -48,7 +48,7 @@ spec:
             # A reviewed commit of this repository. Move it after any change to the sandbox manifests.
             - {name: EPAFLIX_COMMIT, value: fc21d59329275f40cd40e8e467daefa82a8b0763}
             # The reviewed release tools in the private repository.
-            - {name: TOOLS_COMMIT, value: 3d782968d01aa34f1b87045de7ad8051af8363d6}
+            - {name: TOOLS_COMMIT, value: 768cf984ae17e7bcb0ccb29ce09aa14ed8c2d3b2}
           securityContext: *restricted
           resources:
             requests: {cpu: 100m, memory: 256Mi}
