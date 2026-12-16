@@ -1,4 +1,4 @@
-# Runs releases for one private repository after a push to its main branch.
+# Runs releases for the private repositories it is registered for, after a push to their main branch.
 # Its registration and credential Secrets come from 38.forgejo/runner-*.enc.yaml. See ../README.md.
 apiVersion: apps/v1
 kind: Deployment
@@ -48,7 +48,7 @@ spec:
             # A reviewed commit of this repository. Move it after any change to the sandbox manifests.
             - {name: EPAFLIX_COMMIT, value: fc21d59329275f40cd40e8e467daefa82a8b0763}
             # The reviewed release tools in the private repository.
-            - {name: TOOLS_COMMIT, value: 27e4ec223273252d6414584a67d0109b28abc7c8}
+            - {name: TOOLS_COMMIT, value: 3d782968d01aa34f1b87045de7ad8051af8363d6}
           securityContext: *restricted
           resources:
             requests: {cpu: 100m, memory: 256Mi}
@@ -86,6 +86,7 @@ spec:
             - {name: api, mountPath: /var/run/secrets/kubernetes.io/serviceaccount, readOnly: true}
             - {name: tools-reader, mountPath: /credentials/tools-reader, readOnly: true}
             - {name: source-reader, mountPath: /credentials/source-reader, readOnly: true}
+            - {name: sync-source-reader, mountPath: /credentials/sync-source-reader, readOnly: true}
             - {name: registry-publisher, mountPath: /credentials/registry-publisher, readOnly: true}
             - {name: registry-consumer, mountPath: /credentials/registry-consumer, readOnly: true}
       volumes:
@@ -111,6 +112,8 @@ spec:
           secret: {secretName: tools-reader, defaultMode: 0440}
         - name: source-reader
           secret: {secretName: source-reader, defaultMode: 0440}
+        - name: sync-source-reader
+          secret: {secretName: sync-source-reader, defaultMode: 0440}
         - name: registry-publisher
           secret: {secretName: registry-publisher, defaultMode: 0440}
         - name: registry-consumer
