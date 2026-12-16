@@ -406,7 +406,8 @@ spec:
             description: "Lidarr has no available replica or Prometheus cannot scrape its exportarr target. Check the lidarr Deployment, ServiceMonitor and exportarr sidecar in servarr."
 
         - alert: LidarrHealthIssue
-          expr: max(lidarr_system_health_issues) > 0
+          # prowlarr-indexer-health owns indexer failures (alerts after 3 days or lost coverage).
+          expr: max(lidarr_system_health_issues{source!~"IndexerStatusCheck|IndexerLongTermStatusCheck"}) > 0
           for: 1h
           labels:
             severity: warning

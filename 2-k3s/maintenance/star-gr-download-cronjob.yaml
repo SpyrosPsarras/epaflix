@@ -764,7 +764,8 @@ spec:
                   memory: "128Mi"
                 limits:
                   cpu: "500m"
-                  memory: "256Mi"
+                  # A slow 94 min download of a 169 min episode OOMed at 256Mi (RSS 127Mi plus page cache).
+                  memory: "512Mi"
           volumes:
             - name: script
               configMap:
