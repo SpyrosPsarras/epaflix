@@ -65,7 +65,7 @@ Stage required owner inputs and coordinate downtime before merge, because
 automatic sync can roll each hub immediately. After merge, wait for ArgoCD
 rather than applying manifests directly.
 
-1. A1: Follow [the Pi-hole procedure](../../../1-proxmox/pihole/README.md).
+1. A1: Follow [the Pi-hole procedure](https://git.epaflix.com/homelab/homelab-infra/src/branch/main/1-proxmox/pihole/README.md).
    Copy the reviewed dnsmasq file:
 
    ```sh
