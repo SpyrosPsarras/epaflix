@@ -549,7 +549,7 @@ spec:
               install_card() {
                 target=/config/www/$1/$1.js
                 echo "$4  $target" | sha256sum -c - >/dev/null 2>&1 && return 0
-                if ! wget -q -T 30 -O "/tmp/$1.js" "https://github.com/$2/raw/$3/dist/$1.js"; then
+                if ! wget -q -T 30 -O "/tmp/$1.js" "https://github.com/$2/releases/download/v$3/$1.js"; then
                   echo "WARNING: could not download $1 $3, starting with the installed copy if any"
                   return 0
                 fi
@@ -557,7 +557,7 @@ spec:
                 mkdir -p "/config/www/$1"
                 mv "/tmp/$1.js" "$target"
               }
-              install_card samsung-laundry-card digitui/samsung-laundry-card "$SAMSUNG_LAUNDRY_CARD_COMMIT" "$SAMSUNG_LAUNDRY_CARD_SHA256"
+              install_card samsung-laundry-card digitui/samsung-laundry-card "$SAMSUNG_LAUNDRY_CARD_VERSION" "$SAMSUNG_LAUNDRY_CARD_SHA256"
               card_version=$(sha256sum /config/www/samsung-laundry-card/samsung-laundry-card.js 2>/dev/null | cut -c1-8)
               sed -i "s|samsung-laundry-card.js?v=installed|samsung-laundry-card.js?v=$card_version|" /config/configuration.yaml
           env:
@@ -591,11 +591,11 @@ spec:
               value: "0.1.8"
             - name: SAMSUNG_AC_DRC_SHA256
               value: "ba5ce7f5627cdc077a438840c3e78e70a5bf8f1af6c85e6f6bad4c64d2910d1b"
-            - name: SAMSUNG_LAUNDRY_CARD_COMMIT
-              # shortcut: pinned commit (v1.2.0) without Renovate, because the repo has no releases; switch to a github-releases marker once it tags one.
-              value: "d3105a10225ed4d3813bfdcc3c1595d2240eccbf"
+            - name: SAMSUNG_LAUNDRY_CARD_VERSION
+              # renovate: datasource=github-releases depName=digitui/samsung-laundry-card
+              value: "1.2.1"
             - name: SAMSUNG_LAUNDRY_CARD_SHA256
-              value: "429da9aa2c4ec0c838885ec750e3a78d32c263cc2173dcaebbdab080f5511008"
+              value: "c5fe651109b85968d7f7ab7dbcf9e5fce4de77fd3772dcac722a144602dc2ae7"
           volumeMounts:
             - name: config
               mountPath: /config
