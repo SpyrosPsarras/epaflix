@@ -51,7 +51,7 @@ After saving the rule, check both directions. A bot push that adds a root file f
 
 ## After deploy
 
-1. With the owner's approval, copy the dnsmasq config to Pi-hole and restart `pihole-FTL`. Add the matching Unbound local zone to the live file, then check and reload Unbound. See the [Pi-hole README](../../1-proxmox/pihole/README.md) for paths and commands.
+1. With the owner's approval, copy the dnsmasq config to Pi-hole and restart `pihole-FTL`. Add the matching Unbound local zone to the live file, then check and reload Unbound. See the [Pi-hole README](https://git.epaflix.com/homelab/homelab-infra/src/branch/main/1-proxmox/pihole/README.md) for paths and commands.
 2. Add the Authentik login source once. The client id and secret go from Secret `forgejo-secrets` straight into the pod and are not printed. They also live in provider `forgejo-sso` of `2-k3s/07.authentik-deployment/authentik-iac-blueprint.enc.yaml`; rotate both files in the same PR. Then find the source id with `forgejo admin auth list`, run the same pipe with `forgejo admin auth update-oauth --id <id> --key "$id" --secret "$secret"`, and restart Forgejo with `kubectl -n forgejo rollout restart deploy/forgejo`, because the running server keeps the old credentials.
 
    ```sh

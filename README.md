@@ -2,19 +2,19 @@
 
 A homelab as code. Four Proxmox hosts run the VMs: TrueNAS for storage and seven k3s nodes: three masters and one worker per host. Argo CD deploys everything under `2-k3s` from `main`. Secrets are SOPS files named `*.enc.yaml` that one age key decrypts.
 
+Host provisioning (TrueNAS apps and scripts, Proxmox host notes, Proxmox Backup Server config, Pi-hole DNS, the SSH inventory, ESPHome firmware) lives in the private repository [`homelab/homelab-infra`](https://git.epaflix.com/homelab/homelab-infra), with the same `0-truenas/`, `1-proxmox/` and `3-devices/` folders. Paths below under those folders are in that repository.
+
 | Folder | Holds |
 | --- | --- |
-| `0-truenas` | TrueNAS apps and scripts |
-| `1-proxmox` | Host reinstall notes, Proxmox Backup Server config, Pi-hole DNS, SSH inventory |
 | `2-k3s` | One folder per cluster app, numbered in install order |
-| `3-devices` | Firmware for home devices outside the cluster, such as ESPHome boards |
+| `inputs/infra` | The approved host inputs this repo tests against, promoted from homelab-infra |
 | `images` | Container images built by CI |
 
 All commands run from the repo root and need `kubectl`, `helm`, `kustomize`, `sops`, `ksops`, `openssl` and the age key. sops reads only `keys.txt` by default, so run `export SOPS_AGE_KEY_FILE=~/.config/sops/age/k3s-cluster.txt` first.
 
 ## Rebuild from zero
 
-1. Proxmox hosts. Notes exist for [patroklos](1-proxmox/patroklos/README.md) and [shypowder](1-proxmox/shypowder/README.md). takaros and evanthoulaki have none, and no VM definitions are in git.
+1. Proxmox hosts. Notes exist for [patroklos](https://git.epaflix.com/homelab/homelab-infra/src/branch/main/1-proxmox/patroklos/README.md) and [shypowder](https://git.epaflix.com/homelab/homelab-infra/src/branch/main/1-proxmox/shypowder/README.md). takaros and evanthoulaki have none, and no VM definitions are in git.
 2. Guests. The k3s nodes are Ubuntu 24.04 VMs with `eth0` on `192.168.10.0/24` and `eth1` on `10.0.0.0/24`. Pi-hole comes first because the nodes resolve through `192.168.10.30`. Each host runs one worker, named after its master. takaros runs k3s-master-51, k3s-worker-61, the nick VM, the template VM `ubuntu-24.04-cloudinit` and the LXC containers pihole-takaros and jump-box. evanthoulaki runs k3s-master-53, k3s-worker-63, the pdm VM (Proxmox Datacenter Manager), the vidar VM, the nick-2 VM (a standby for the nick VM, on another host, with the same TrueNAS share) and the LXC container pihole. patroklos runs k3s-master-52, k3s-worker-62 (its disk is a TrueNAS zvol, see `1-proxmox/patroklos/README.md`), the truenas VM and the LXC containers for the backup server and pihole-patroklos. shypowder runs k3s-worker-64 with the GPU, on its 10 TB HDD, and the LXC container pihole-shypowder. Every node has the label `topology.kubernetes.io/zone=<host>`.
 3. k3s `v1.36.5+k3s1`, the version in `2-k3s/maintenance/system-upgrade/plans`. Install with the upstream script. `/etc/rancher/k3s/config.yaml` on the first server:
 
@@ -117,7 +117,7 @@ To move the primary back to 61, cordon the replica's node first and the primary'
 
 ## Storage maintenance
 
-Every `truenas-iscsi` volume is a zvol under `pithari/k8s/iscsi/vols` on the TrueNAS pool `pithari`, a raidz2 of four 12 TB disks in patroklos. Paperless and Immich mount NFS from `pithari/paperless/data` and `pithari/immich`. All workers mount the media share from `mpara-tank-lan`, and k3s-worker-62 boots from a zvol on `mpara-tank-lan` ([patroklos README](1-proxmox/patroklos/README.md#worker-62-disk)). The `pithari` datasets are encrypted with HEX keys that TrueNAS keeps in its database and loads at boot (tested 2026-12-08), with a copy of each key in the vault. iSCSI sessions use a 600 s recovery timeout, but nothing guarantees how long writes survive an outage, so stop the consumers before planned downtime. Vaultwarden is one of them: the owner keeps SSH or console access that does not need it, and does any credential-dependent recovery that way.
+Every `truenas-iscsi` volume is a zvol under `pithari/k8s/iscsi/vols` on the TrueNAS pool `pithari`, a raidz2 of four 12 TB disks in patroklos. Paperless and Immich mount NFS from `pithari/paperless/data` and `pithari/immich`. All workers mount the media share from `mpara-tank-lan`, and k3s-worker-62 boots from a zvol on `mpara-tank-lan` ([patroklos README](https://git.epaflix.com/homelab/homelab-infra/src/branch/main/1-proxmox/patroklos/README.md#worker-62-disk)). The `pithari` datasets are encrypted with HEX keys that TrueNAS keeps in its database and loads at boot (tested 2026-12-08), with a copy of each key in the vault. iSCSI sessions use a 600 s recovery timeout, but nothing guarantees how long writes survive an outage, so stop the consumers before planned downtime. Vaultwarden is one of them: the owner keeps SSH or console access that does not need it, and does any credential-dependent recovery that way.
 
 Before TrueNAS stops (a TrueNAS-only restart or a patroklos reboot):
 

@@ -74,7 +74,7 @@ The sidecar also serves tailnet TCP 3773 to T3 on `127.0.0.1:3773`, from
 `env/files/tailscale-serve.json`. T3 itself still binds only loopback. The
 policy lets the owner's devices reach `tag:t3code` on TCP 3773. The phone uses
 Pi-hole with MagicDNS off, so
-[`40-tailnet.conf`](../../../1-proxmox/pihole/dnsmasq.d/40-tailnet.conf) maps
+[`40-tailnet.conf`](https://git.epaflix.com/homelab/homelab-infra/src/branch/main/1-proxmox/pihole/dnsmasq.d/40-tailnet.conf) maps
 each pod's `*.ts.net` name to its tailnet address. Update it if a pod is
 enrolled again and gets a new address. To pair a phone or desktop app, mint a
 code in the pod and open it at the pod's tailnet name. Scan the QR code on the

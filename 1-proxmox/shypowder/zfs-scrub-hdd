@@ -1,5 +1,0 @@
-# /etc/cron.d/zfs-scrub-hdd on shypowder: scrub pool hdd on the third Sunday at 00:24 local time,
-# one week after Debian's rpool scrub (zfsutils-linux, second Sunday). Skips while either pool
-# scrubs, and when their status cannot be read.
-PATH=/usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin
-24 0 15-21 * * root [ "$(date +\%w)" -eq 0 ] && s=$(zpool status hdd rpool) && case "$s" in *"scrub in progress"*) ;; *) zpool scrub hdd ;; esac
