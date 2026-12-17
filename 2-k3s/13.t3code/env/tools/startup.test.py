@@ -190,7 +190,7 @@ class StartupTest(unittest.TestCase):
                     self.assertFalse(container['securityContext']['allowPrivilegeEscalation'])
                     self.assertEqual(container['securityContext']['capabilities'], {'drop': ['ALL'], 'add': ['NET_ADMIN']})
                     self.assertEqual(container['command'], ['vpn', 'serve'])
-                    self.assertEqual({mount['name'] for mount in container['volumeMounts']}, {'vpn-config', 'vpn-control', 'vpn-tmp', 'tun'})
+                    self.assertEqual({mount['name'] for mount in container['volumeMounts']}, {'vpn-config', 'vpn-control', 'vpn-tmp'})
                     self.assertFalse(env)
                     self.assertNotIn('ports', container)
                 elif name == 'tailscale':

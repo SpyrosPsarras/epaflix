@@ -51,10 +51,10 @@ RUN if [ "$T3_RUNTIME_VARIANT" = work ]; then \
       && groupadd -g 1002 keeper && useradd -u 1002 -g 1002 -M -d /keeper -s /usr/sbin/nologin keeper; \
     fi \
     && rm /tmp/keeper-client.py
-# Work only: office VPN clients for the vpn sidecar, and the `vpn` command for every container.
+# Work only: WireGuard tools for the vpn sidecar, and the `vpn` command for every container.
 COPY env/files/vpn.sh /tmp/vpn.sh
 RUN if [ "$T3_RUNTIME_VARIANT" = work ]; then \
-      apt-get update && apt-get install -y --no-install-recommends iproute2 openvpn wireguard-tools \
+      apt-get update && apt-get install -y --no-install-recommends iproute2 wireguard-tools \
       && rm -rf /var/lib/apt/lists/* \
       && install -m 0555 /tmp/vpn.sh /usr/local/bin/vpn; \
     fi \
