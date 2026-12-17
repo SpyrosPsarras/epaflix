@@ -225,9 +225,10 @@ class SetupTests(unittest.TestCase):
             'cliproxy-textgen': {
             'baseUrl': 'http://proxy.test', 'api': 'anthropic-messages',
             'apiKey': '$CLIPROXYAPI_API_KEY', 'models': [{
-                'id': 'claude-haiku-5-5', 'name': 'Claude Haiku 5.5 (text generation)',
+                'id': f'claude-{family.lower()}-5-5', 'name': f'Claude {family} 5.5 (text generation)',
                 'reasoning': True, 'input': ['text'], 'contextWindow': 1000000,
-                'maxTokens': 128000, 'compat': {'forceAdaptiveThinking': True}}]}}})
+                'maxTokens': 128000, 'compat': {'forceAdaptiveThinking': True}}
+                for family in ('Sonnet', 'Haiku')]}}})
         self.assertNotIn('fake-key', path.read_text())
         self.assertEqual(path.stat().st_mode & 0o777, 0o600)
 
@@ -241,7 +242,8 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(data['userKey'], ['keep'])
         self.assertEqual(set(data['providers']), {'other', 'cliproxy', 'cliproxy-textgen'})
         self.assertEqual(data['providers']['other'], other)
-        self.assertEqual(data['providers']['cliproxy-textgen']['models'][0]['id'], 'claude-haiku-5-5')
+        self.assertEqual([model['id'] for model in data['providers']['cliproxy-textgen']['models']],
+                         ['claude-sonnet-5-5', 'claude-haiku-5-5'])
         before = path.read_bytes()
         self.write()
         self.assertEqual(path.read_bytes(), before)

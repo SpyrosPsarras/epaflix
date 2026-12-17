@@ -33,7 +33,8 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(data['defaultModelSelection'], {
             'instanceId': 'pi', 'model': 'cliproxy/claude-opus-5-5'})
         self.assertEqual(data['textGenerationModelSelection'], {
-            'instanceId': 'pi', 'model': 'cliproxy-textgen/claude-haiku-5-5'})
+            'instanceId': 'pi', 'model': 'cliproxy-textgen/claude-sonnet-5-5',
+            'options': [{'id': 'thinking', 'value': 'low'}]})
         codex = data['providerInstances']['codex']
         self.assertTrue(codex['enabled'])
         self.assertEqual(codex['config']['customModels'], ['codex-auto-review'])
@@ -88,7 +89,7 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(data['defaultModelSelection'], {
             'instanceId': 'pi', 'model': 'cliproxy/claude-opus-5-5'})
         self.assertEqual(data['textGenerationModelSelection'], {
-            'instanceId': 'pi', 'model': 'cliproxy-textgen/claude-haiku-5-5'})
+            'instanceId': 'pi', 'model': 'cliproxy-textgen/claude-sonnet-5-5'})
         data['providerInstances']['pi'].update(enabled=False, displayName='My Pi', driver='old')
         data['providerInstances']['pi']['config']['binaryPath'] = '/other/pi'
         self.path.write_text(json.dumps(data))
@@ -186,7 +187,7 @@ class SettingsTests(unittest.TestCase):
         self.assertTrue((self.home / 'userdata/.pi-cache-reset').is_file())
         selection = json.loads(self.path.read_text())['textGenerationModelSelection']
         self.assertEqual(selection['instanceId'], 'pi')
-        self.assertEqual(selection['model'], 'cliproxy-textgen/claude-haiku-5-5')
+        self.assertEqual(selection['model'], 'cliproxy-textgen/claude-sonnet-5-5')
         self.assertEqual(selection['options'], [{'id': 'thinking', 'value': 'low'}])
         cache.write_text('new')
         self.settings.migrate(self.home, '')
@@ -205,7 +206,7 @@ class SettingsTests(unittest.TestCase):
                 data = json.loads(self.path.read_text())
                 self.assertEqual(data['defaultModelSelection'], default)
                 self.assertEqual(data['textGenerationModelSelection'], {
-                    'instanceId': 'pi', 'model': 'cliproxy-textgen/claude-haiku-5-5', 'options': options})
+                    'instanceId': 'pi', 'model': 'cliproxy-textgen/claude-sonnet-5-5', 'options': options})
                 before = self.path.stat()
                 self.settings.migrate(self.home, 'http://proxy.test')
                 after = self.path.stat()

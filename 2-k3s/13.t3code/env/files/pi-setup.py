@@ -136,9 +136,10 @@ def write_models(home, base_url, account_overrides, model_limits):
             overrides.setdefault(model_id, {}).update(override)
     providers['cliproxy-textgen'] = {
         'baseUrl': base_url, 'api': 'anthropic-messages', 'apiKey': '$CLIPROXYAPI_API_KEY',
-        'models': [{'id': 'claude-haiku-5-5', 'name': 'Claude Haiku 5.5 (text generation)',
+        'models': [{'id': f'claude-{family.lower()}-5-5', 'name': f'Claude {family} 5.5 (text generation)',
                     'reasoning': True, 'input': ['text'], 'contextWindow': 1000000,
-                    'maxTokens': 128000, 'compat': {'forceAdaptiveThinking': True}}]}
+                    'maxTokens': 128000, 'compat': {'forceAdaptiveThinking': True}}
+                   for family in ('Sonnet', 'Haiku')]}
     write_json(path, models)
 
 

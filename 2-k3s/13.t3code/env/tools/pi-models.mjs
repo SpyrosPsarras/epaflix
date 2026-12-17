@@ -23,14 +23,13 @@ assert.equal(result.status, 0, result.stderr)
 const rows = result.stdout.replace(/\u001b\[[0-9;]*m/g, '').split('\n').map(line => line.trim().split(/\s+/))
   .filter(row => row.length > 1 && row[0] !== 'provider')
 assert.ok(rows.length, result.stdout)
-assert.ok(rows.every(row => row[0] === 'cliproxy' ||
-  (row[0] === 'cliproxy-textgen' && row[1] === 'claude-haiku-5-5')), result.stdout)
-assert.equal(rows.filter(row => row[0] === 'cliproxy-textgen' && row[1] === 'claude-haiku-5-5').length, 1,
-  `expected exactly one cliproxy-textgen/claude-haiku-5-5: ${result.stdout}`)
+assert.ok(rows.every(row => row[0] === 'cliproxy' || row[0] === 'cliproxy-textgen'), result.stdout)
+assert.deepEqual(rows.filter(row => row[0] === 'cliproxy-textgen').map(row => row[1]).sort(),
+  ['claude-haiku-5-5', 'claude-sonnet-5-5'], `expected cliproxy-textgen Sonnet and Haiku: ${result.stdout}`)
 for (const model of ['gpt-6-sol', 'claude-opus-5-5']) {
   assert.ok(rows.some(row => row[1] === model), `missing ${model}: ${result.stdout}`)
 }
 const sol = rows.find(row => row[0] === 'cliproxy' && row[1] === 'gpt-6-sol')
 assert.deepEqual([sol[2], sol[3], sol[5]], ['500K', '64K', 'no'], `gpt-6-sol ignores the proxy limits: ${result.stdout}`)
-console.log('smoke: --list-models lists only cliproxy and the single cliproxy-textgen Haiku model, with both mock models PASS')
+console.log('smoke: --list-models lists only cliproxy and the cliproxy-textgen Sonnet and Haiku models, with both mock models PASS')
 console.log('smoke: gpt-6-sol uses the context, output and input limits the proxy publishes PASS')
