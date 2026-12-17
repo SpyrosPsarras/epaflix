@@ -1,0 +1,24 @@
+apiVersion: v1
+kind: Secret
+metadata:
+    name: paperless-ingest-source-reader
+    namespace: release-runner
+type: Opaque
+stringData:
+    username: ENC[AES256_GCM,data:QGNTL65Fdg7UtscfQrsVdDF9sTPIzb4=,iv:l5hoqkfjl7ZOGzai8tnE64FoiSDFv6h4Gi0YebrxPeM=,tag:aJlQ1HkuVvDzCN3+SOt7ig==,type:str]
+    password: ENC[AES256_GCM,data:G+ilG31bVG0Vnqk8QEo+Vz0OzuMCXjzuAlnMC3FKhMY+a0AsPmOfnA==,iv:pC7bv5f35eLtK6evHhjEgmBGEmOYOkc1cuUNQrhOMT8=,tag:PAEsn1oyNv25d+azNAmGGA==,type:str]
+sops:
+    age:
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBKYlYwelRZNlRiRXNSakxG
+            bWNsSkRVb0hjQXBDVUYrSXNkZXhWU3VLa1dvClpuck1ZeXBnSklOdGVwWE5QN3dB
+            SUR5NVFCTEltZmpDRDVOcXBXUGkwaTAKLS0tIHNoZERlcTBwelVpTEp3VVNkSFJj
+            NVVYbzQ3Z3cwam1SUXIyT0xUNEVNb0UKmf2Yl3xcobK6l+FYX243FJXFy/2TulJh
+            cnAGTdOGyaNsRifdwIF0zoWge/Cj3Z4W92ZDkbAeZ64yV9bt9DQedw==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1586thf5vkcdf5lcn3zwjpu8ltkwyq8efrhj8lr0vdrrt9k5f3qgsxeg7gx
+    encrypted_regex: ^(data|stringData)$
+    lastmodified: "2026-12-17T08:39:00Z"
+    mac: ENC[AES256_GCM,data:y9XyX93whEUD9aEPRbbtsdDF8gH1qLrN8GlrqBaplFlhCw6N1HCKl6xs+J/G3bGLKQeFLDKlWhA07qU7De0Ff38FpSjOCOSqlt0AEQG7r+1llI4CDK8jMjNy09tDJb0CORovKkpUk++zKDzSQRM2aI8xwEK0o0wvUvL8rN1nhk8=,iv:R5ZWGA0j/w6U0g994mIVu1RUQGDZ/OK06Bqw8GQmGYY=,tag:tbZWGpUCO/wQnaXbDKnC8A==,type:str]
+    version: 3.13.3

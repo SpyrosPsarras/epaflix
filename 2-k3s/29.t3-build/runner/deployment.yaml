@@ -48,7 +48,7 @@ spec:
             # A reviewed commit of this repository. Move it after any change to the sandbox manifests.
             - {name: EPAFLIX_COMMIT, value: fc21d59329275f40cd40e8e467daefa82a8b0763}
             # The reviewed release tools in the private repository.
-            - {name: TOOLS_COMMIT, value: 768cf984ae17e7bcb0ccb29ce09aa14ed8c2d3b2}
+            - {name: TOOLS_COMMIT, value: fbd8b546a8c6fe7ba943aa5746b6cf725d99789e}
           securityContext: *restricted
           resources:
             requests: {cpu: 100m, memory: 256Mi}
@@ -87,6 +87,9 @@ spec:
             - {name: tools-reader, mountPath: /credentials/tools-reader, readOnly: true}
             - {name: source-reader, mountPath: /credentials/source-reader, readOnly: true}
             - {name: sync-source-reader, mountPath: /credentials/sync-source-reader, readOnly: true}
+            - {name: bread-source-reader, mountPath: /credentials/bread-source-reader, readOnly: true}
+            - {name: paperless-ingest-source-reader, mountPath: /credentials/paperless-ingest-source-reader, readOnly: true}
+            - {name: proxy-runtime-source-reader, mountPath: /credentials/proxy-runtime-source-reader, readOnly: true}
             - {name: registry-publisher, mountPath: /credentials/registry-publisher, readOnly: true}
             - {name: registry-consumer, mountPath: /credentials/registry-consumer, readOnly: true}
       volumes:
@@ -114,6 +117,12 @@ spec:
           secret: {secretName: source-reader, defaultMode: 0440}
         - name: sync-source-reader
           secret: {secretName: sync-source-reader, defaultMode: 0440}
+        - name: bread-source-reader
+          secret: {secretName: bread-source-reader, defaultMode: 0440}
+        - name: paperless-ingest-source-reader
+          secret: {secretName: paperless-ingest-source-reader, defaultMode: 0440}
+        - name: proxy-runtime-source-reader
+          secret: {secretName: proxy-runtime-source-reader, defaultMode: 0440}
         - name: registry-publisher
           secret: {secretName: registry-publisher, defaultMode: 0440}
         - name: registry-consumer

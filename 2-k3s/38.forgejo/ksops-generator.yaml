@@ -10,10 +10,13 @@ metadata:
 files:
   - secrets.enc.yaml
   - volume-backup.enc.yaml
-  # The release runner's registration (one connection per repository) and its five account logins, for namespace release-runner (29.t3-build).
+  # The release runner's registration (one connection per repository) and its eight account logins, for namespace release-runner (29.t3-build).
   - runner-registration.enc.yaml
   - runner-tools-reader.enc.yaml
   - runner-source-reader.enc.yaml
   - runner-sync-source-reader.enc.yaml
+  - runner-bread-source-reader.enc.yaml
+  - runner-paperless-ingest-source-reader.enc.yaml
+  - runner-proxy-runtime-source-reader.enc.yaml
   - runner-registry-publisher.enc.yaml
   - runner-registry-consumer.enc.yaml
