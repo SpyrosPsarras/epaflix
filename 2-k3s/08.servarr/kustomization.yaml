@@ -153,4 +153,4 @@ images:
   - name: ghcr.io/spyrospsarras/airvpn-bluetit
     digest: sha256:121030a8d6dd623b4226ca217cd3898085f925067054216522c595676c597028
   - name: git.epaflix.com/homelab/vpn-picker
-    digest: sha256:1f0a70a6ef2e6c11d6ac30af5a94418fa902743e3cc7cf0bf7c13b0bfb4dc550
+    digest: sha256:97035a1c1dad30b8266bb34a5ea566e44750299a1802daac0a4dc6e1f6062a5e
