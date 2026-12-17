@@ -1,0 +1,24 @@
+apiVersion: v1
+kind: Secret
+metadata:
+    name: bread-source-reader
+    namespace: release-runner
+type: Opaque
+stringData:
+    username: ENC[AES256_GCM,data:PqUVXsv3TCd9XYjL,iv:Si/kbOpMiL4SPyoN1jhGHcNTg3j1mQGq8t7/6n1iiVA=,tag:e7bi9gZZ79fL22w9NW8PAA==,type:str]
+    password: ENC[AES256_GCM,data:5RCxRiSFPt7QA0W2wdf7yS5z1MEbqbBrwtfY7wHOrrcEh8GfKe+xwQ==,iv:IyU7oLtxre7glow91kYJ28I2C4m+G6RVlQ1JtKcjANw=,tag:nUDsjzs275JAVbKcxV35GA==,type:str]
+sops:
+    age:
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBXN0x1dEFrcjlFVUdnN1dP
+            aDVmejhOWXU0TU5YdkRpTERvU1RpWW83SWp3ClNwSnZ6TytyZU85OEcrUEx0eU12
+            TnJSYkR5OVdZd0k2cTcyRllaYjI2TzQKLS0tIFlicDJicCtOVlk1TnZQZGh6RjQ2
+            WXIxUTJEa1Uxa1NaSTMrbkZvejBhS2MKETuJK+XieLO0QveAjac2T2Qy8awIEQGh
+            ZbNqY4j1WnWmCQR84lyzUqLGb31UTGYYQCmRdlQyRphfWAjLg8EDWw==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1586thf5vkcdf5lcn3zwjpu8ltkwyq8efrhj8lr0vdrrt9k5f3qgsxeg7gx
+    encrypted_regex: ^(data|stringData)$
+    lastmodified: "2026-12-17T08:38:59Z"
+    mac: ENC[AES256_GCM,data:8yIyYsbZTekHXWaKAIdsJw90fAM3fuApd4u0uUBwFQRSOgVsz3NCEWpxydOr7+scZtHgpt6bhMkcmdfGyLSdlC4cINUSsGW2F3VQv0dgkllu9uTDbsv02iiAklMTRiELMNG9EN2DYe0mjkLg1lrNYkcfSriE1XF/EfNn/5FXOZY=,iv:APQ7Zo/aGmBN7HBAs+K+7sFroN4wZvGSnAdPmI9esCA=,tag:n8oO6wRyDgceZiU5tJoc3g==,type:str]
+    version: 3.13.3

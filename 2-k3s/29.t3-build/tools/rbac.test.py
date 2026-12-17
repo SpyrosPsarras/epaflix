@@ -188,7 +188,8 @@ class BuilderRbacTest(unittest.TestCase):
         self.assertEqual({name for name, m in mounts.items() if not m.get('readOnly')}, {'work', 'tmp'})
         for init in pod['initContainers']:
             self.assertNotIn('api', [m['name'] for m in init['volumeMounts']])
-            self.assertFalse({'source-reader', 'sync-source-reader', 'registry-publisher', 'registry-consumer', 'registration'}
+            self.assertFalse({'source-reader', 'sync-source-reader', 'bread-source-reader', 'paperless-ingest-source-reader',
+                              'proxy-runtime-source-reader', 'registry-publisher', 'registry-consumer', 'registration'}
                              & {m['name'] for m in init['volumeMounts']})
         for container in (*pod['initContainers'], runner):
             self.assertRegex(container['image'], r'@sha256:[0-9a-f]{64}$')
@@ -196,7 +197,8 @@ class BuilderRbacTest(unittest.TestCase):
                              'readOnlyRootFilesystem': True, 'capabilities': {'drop': ['ALL']}})
         volumes = {v['name']: v for v in pod['volumes']}
         self.assertEqual({n for n, v in volumes.items() if 'secret' in v},
-                         {'registration', 'tools-reader', 'source-reader', 'sync-source-reader', 'registry-publisher', 'registry-consumer'})
+                         {'registration', 'tools-reader', 'source-reader', 'sync-source-reader', 'bread-source-reader',
+                          'paperless-ingest-source-reader', 'proxy-runtime-source-reader', 'registry-publisher', 'registry-consumer'})
         env = {e['name']: e['value'] for c in (*pod['initContainers'], runner) for e in c.get('env', [])}
         for pin in ('EPAFLIX_COMMIT', 'TOOLS_COMMIT'):
             self.assertRegex(env[pin], r'^[0-9a-f]{40}$')

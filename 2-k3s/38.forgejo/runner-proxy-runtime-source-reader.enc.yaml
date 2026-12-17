@@ -1,0 +1,24 @@
+apiVersion: v1
+kind: Secret
+metadata:
+    name: proxy-runtime-source-reader
+    namespace: release-runner
+type: Opaque
+stringData:
+    username: ENC[AES256_GCM,data:cBLRZBhyDki5aM1AouGDiYvbmWM=,iv:3F0AL3y62wEA8Xa0XsDKoqawUV+NqlFmxC0v1IlYELw=,tag:KA+gtxLcdMMe5LOrmw8fEQ==,type:str]
+    password: ENC[AES256_GCM,data:aqyiwwJAnK18fM/nqUwSoogf4ISrxL0rab9H4tG9SaFEPeGr6bI3Cg==,iv:tx2B0qSZw/WxI7ETRhfVf/FRosf8I/YFxBAnl9eljyY=,tag:jIFOdM1QznYy+zdzHR/u+Q==,type:str]
+sops:
+    age:
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBSeUZHZ2RBTXFOMUhCOHc0
+            dW5XZkgwNjNWVDlvL3dkeDIxK2FZUGt3bDBFCjVJTGtPR1BpZG1BOVhyeVBYNXpq
+            eVRzd3RSbjJ5bVIxWmwzSDI2alE0dlkKLS0tIFl1cGg5cUtPeXMxRkU0TG5HbjhJ
+            L3FKM3Iyd21UOEcya1NzZE5sYVNDckkKl0/MtZb7r896xv5JmyluFLhfeELumIkQ
+            jk7vMtpDhi6jcsAVnnYbHS7CA7rtBN8x4WQY1zAYzCR0YltQkOLLfA==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1586thf5vkcdf5lcn3zwjpu8ltkwyq8efrhj8lr0vdrrt9k5f3qgsxeg7gx
+    encrypted_regex: ^(data|stringData)$
+    lastmodified: "2026-12-17T08:39:00Z"
+    mac: ENC[AES256_GCM,data:PBHO9/EjooLpXJcyOBnfITYsEsopVbdk/rgPGZ9Dusvj5fclK5hDMdZGhzy2ehLyjxgSKp4T8ljZEAs66lyOpudq2cI1pezHm8EpM/1Sg9672o0bIFhcxjBeJ3mIqC/ZOxclkV/YeK9WCqUSColnwlQrlvEEd4MiOmUXIrEOp60=,iv:NTZ5EcBN5uSWkK3nz/rBm/BU1A9AHQ1P2lMh0nu+G5Q=,tag:6alUukPhA9Z3P+nGzgAOJg==,type:str]
+    version: 3.13.3
