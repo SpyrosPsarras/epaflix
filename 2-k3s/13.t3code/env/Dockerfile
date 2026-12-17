@@ -1,4 +1,4 @@
-FROM docker.io/library/node:26-bookworm@sha256:b355f0cc26c413eda7a4e04be3d14a992b5aa37ee2a5d772f626f01f77c47255
+FROM docker.io/library/node:26-bookworm@sha256:004bcd5f996f4775dd5b51b28043caed30a246c4f4f4037dd4b4de32187220d4
 LABEL org.opencontainers.image.source="https://github.com/SpyrosPsarras/epaflix"
 ARG T3_RUNTIME_VARIANT
 RUN case "$T3_RUNTIME_VARIANT" in homelab|work) ;; *) exit 1 ;; esac
