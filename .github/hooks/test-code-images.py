@@ -15,6 +15,8 @@ ROOT = Path(__file__).resolve().parents[2]
 CONSUMERS = [
     ('2-k3s/20.bread/deployment.yaml', 'Deployment', 'bread', 'bread', ['/code/.', '/html/'], 'html',
      'bread-registry-pull', '2-k3s/20.bread/kustomization.yaml'),
+    ('2-k3s/33.paperless/paperless.yaml', 'Deployment', 'paperless', 'paperless-ingest', ['/code/.', '/ingest/'], 'thread-sync',
+     'paperless-registry-pull', '2-k3s/33.paperless/kustomization.yaml'),
 ]
 
 

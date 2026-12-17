@@ -25,6 +25,8 @@ configMapGenerator:
       - ingest/thread_sync.py
 
 images:
+  - name: git.epaflix.com/homelab/paperless-ingest
+    digest: sha256:cb2bb569c32dd163da35b5cead131c5280397cc496bf980e4cc1b6c40726f2de
   - name: docker.io/apache/tika
     newTag: 3.4.0.0@sha256:9f3e5bb9da4229a971a4839416b3204499f20668ee834fa741a6a7504bbea7bf
   - name: docker.io/gotenberg/gotenberg
