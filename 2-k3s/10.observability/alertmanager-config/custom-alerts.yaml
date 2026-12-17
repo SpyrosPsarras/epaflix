@@ -545,6 +545,23 @@ spec:
           annotations:
             summary: "Windmill workers are unavailable"
             description: "Windmill has no available worker or the worker Deployment is absent. Scheduled screens do not run. Check the windmill-workers-default Deployment in windmill."
+        - alert: WindmillDeployOverdue
+          expr: |
+            time() - max by (namespace, cronjob) (
+              kube_cronjob_status_last_successful_time{namespace="windmill", cronjob="windmill-deploy"}
+            ) > 25 * 60
+            or (
+              max by (namespace, cronjob) (kube_cronjob_info{namespace="windmill", cronjob="windmill-deploy"})
+              unless on (namespace, cronjob)
+              max by (namespace, cronjob) (kube_cronjob_status_last_successful_time{namespace="windmill", cronjob="windmill-deploy"}) > 0
+            )
+          for: 15m
+          labels:
+            severity: warning
+            component: windmill
+          annotations:
+            summary: "Windmill screener deploy is overdue"
+            description: "CronJob windmill-deploy has not succeeded for over 40 minutes, or never, so the pinned screener bundle may not be live. It runs every 10 minutes. This also covers failures before deploy.mjs starts, such as a screener image that cannot be pulled or copied, which WindmillDeployFailed cannot see. Check the latest Job's pod events and the copy-screener init container. Runbook: 2-k3s/34.windmill/README.md, section Deploy."
 
     - name: prowlarr-indexer-health
       interval: 60s
