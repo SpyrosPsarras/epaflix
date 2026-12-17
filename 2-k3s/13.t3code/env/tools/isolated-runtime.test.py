@@ -172,7 +172,8 @@ class RuntimeChecks:
         self.prepare()
         path = self.home / '.t3/userdata/settings.json'
         path.parent.mkdir(parents=True)
-        canonical = {'instanceId': 'pi', 'model': 'cliproxy-textgen/claude-haiku-5-5'}
+        canonical = {'instanceId': 'pi', 'model': 'cliproxy-textgen/claude-sonnet-5-5',
+                     'options': [{'id': 'thinking', 'value': 'low'}]}
         options = [{'id': 'thinking', 'value': 'high'}]
         cases = [
             ({'instanceId': 'pi', 'model': 'cliproxy/fixture', 'options': options},

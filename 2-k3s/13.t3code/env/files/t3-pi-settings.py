@@ -9,7 +9,7 @@ import tempfile
 
 
 MODEL = 'cliproxy/claude-opus-5-5'
-TEXT_MODEL = 'cliproxy-textgen/claude-haiku-5-5'
+TEXT_MODEL = 'cliproxy-textgen/claude-sonnet-5-5'
 DIRECT_TOOLS = ('mcp__t3-code__orchestrator_capabilities', 'mcp__t3-code__delegate_task', 'mcp__t3-code__task_status')
 DIRECT_TOOL_ARGS = '--tools=' + ','.join('+' + name for name in DIRECT_TOOLS)
 
@@ -58,7 +58,8 @@ def migrate(home, base_url):
                                             '-c model_provider="cliproxy"',
                               'customModels': ['codex-auto-review']}}},
             'defaultModelSelection': {'instanceId': 'pi', 'model': MODEL},
-            'textGenerationModelSelection': {'instanceId': 'pi', 'model': TEXT_MODEL}}
+            'textGenerationModelSelection': {'instanceId': 'pi', 'model': TEXT_MODEL,
+                                             'options': [{'id': 'thinking', 'value': 'low'}]}}
     before = json.dumps(settings, sort_keys=True)
     instances = settings.setdefault('providerInstances', {})
     migrating = 'opencode' in instances
