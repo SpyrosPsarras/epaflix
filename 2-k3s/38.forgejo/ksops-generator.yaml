@@ -20,3 +20,5 @@ files:
   - runner-proxy-runtime-source-reader.enc.yaml
   - runner-registry-publisher.enc.yaml
   - runner-registry-consumer.enc.yaml
+  # Pull-only login for the bread code image, for namespace bread (20.bread is a SOPS-free overlay).
+  - bread-registry-pull.enc.yaml

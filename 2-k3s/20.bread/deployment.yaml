@@ -19,6 +19,26 @@ spec:
       enableServiceLinks: false
       securityContext:
         runAsNonRoot: true
+      imagePullSecrets:
+        - name: bread-registry-pull
+      # The page comes from the bread code image (homelab/bread on Forgejo), copied into an emptyDir
+      # that nginx serves read-only. The bread-html ConfigMap stays generated for rollback until P5.
+      initContainers:
+        - name: copy-html
+          image: git.epaflix.com/homelab/bread
+          args: [/code/., /html/]
+          securityContext:
+            runAsUser: 101
+            runAsGroup: 101
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - name: html
+              mountPath: /html
+          resources:
+            requests: {memory: "8Mi", cpu: "10m"}
+            limits: {memory: "32Mi"}
       containers:
         - name: nginx
           image: nginxinc/nginx-unprivileged:1.31.5-alpine   # tag tracked via kustomization.yaml images override (Renovate)
@@ -42,5 +62,4 @@ spec:
               memory: "64Mi"
       volumes:
         - name: html
-          configMap:
-            name: bread-html
+          emptyDir: {sizeLimit: 16Mi}
