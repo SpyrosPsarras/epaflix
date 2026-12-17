@@ -21,8 +21,12 @@ upstream and the harness config lives outside this repo.
 
 ## Production path: in-cluster (deployed)
 
-`deployment.yaml` + `service.yaml` + the `search-guard-scripts` ConfigMap run
-the guard as `search-guard.remote-pi` behind a pinned LoadBalancer IP:
+`deployment.yaml` + `service.yaml` run the guard as `search-guard.remote-pi`
+behind a pinned LoadBalancer IP. The script comes from the `proxy-runtime` code
+image (private `homelab/proxy-runtime` on Forgejo, `image/search-guard/`): an init
+container copies it into `/scripts`. The `search-guard-scripts` ConfigMap stays
+generated only for rollback until the old copies are removed. Change the script in
+`proxy-runtime`; its release is pinned here by digest.
 
 ```
 http://192.168.10.115:8893

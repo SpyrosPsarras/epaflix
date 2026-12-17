@@ -27,6 +27,8 @@ generators:
   - cpamanager/ksops-generator.yaml
 
 images:
+  - name: git.epaflix.com/homelab/proxy-runtime
+    digest: sha256:2c19910edfc581b23e1b75cad82a8f26e50c33d40dd8ad1bd1a82eac5e3376a8
   - name: restic/restic
     newTag: 0.20.0@sha256:93999df80d4ac6cb148e82d2ef1fe6a81996f17ff535e772723538211b31555a
   - name: alpine/kubectl

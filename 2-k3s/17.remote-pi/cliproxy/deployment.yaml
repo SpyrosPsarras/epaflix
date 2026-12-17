@@ -50,7 +50,24 @@ spec:
         fsGroupChangePolicy: OnRootMismatch
         seccompProfile:
           type: RuntimeDefault
+      imagePullSecrets:
+        - name: proxy-runtime-registry-pull
       initContainers:
+        # Scripts come from the proxy-runtime code image (homelab/proxy-runtime on Forgejo), copied into an emptyDir
+        # every container mounts read-only. The cliproxy-scripts ConfigMap stays generated for rollback until P5.
+        - name: copy-scripts
+          image: git.epaflix.com/homelab/proxy-runtime
+          args: [/code/cliproxy/., /scripts/]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+          resources:
+            requests: {cpu: 10m, memory: 8Mi}
+            limits: {memory: 32Mi}
         - name: fetch-pi-bridge
           image: docker.io/library/alpine:3.21
           command:
@@ -80,6 +97,7 @@ spec:
           volumeMounts:
             - name: scripts
               mountPath: /scripts
+              readOnly: true
             - name: plugins
               mountPath: /plugins
             - name: tmp
@@ -110,6 +128,7 @@ spec:
           volumeMounts:
             - name: scripts
               mountPath: /scripts
+              readOnly: true
             - name: plugins
               mountPath: /plugins
             - name: tmp
@@ -140,6 +159,7 @@ spec:
           volumeMounts:
             - name: scripts
               mountPath: /scripts
+              readOnly: true
             - name: plugins
               mountPath: /plugins
             - name: tmp
@@ -170,6 +190,7 @@ spec:
           volumeMounts:
             - name: scripts
               mountPath: /scripts
+              readOnly: true
             - name: plugins
               mountPath: /plugins
             - name: tmp
@@ -200,6 +221,7 @@ spec:
           volumeMounts:
             - name: scripts
               mountPath: /scripts
+              readOnly: true
             - name: plugins
               mountPath: /plugins
             - name: tmp
@@ -238,6 +260,7 @@ spec:
           volumeMounts:
             - name: scripts
               mountPath: /scripts
+              readOnly: true
             - name: ha-lib
               mountPath: /ha-lib
             - name: tmp
@@ -270,6 +293,7 @@ spec:
           volumeMounts:
             - name: scripts
               mountPath: /scripts
+              readOnly: true
             - name: work
               mountPath: /var/lib/cliproxy
               readOnly: true
@@ -328,6 +352,7 @@ spec:
           volumeMounts:
             - name: scripts
               mountPath: /scripts
+              readOnly: true
             - name: ha-lib
               mountPath: /ha-lib
               readOnly: true
@@ -399,6 +424,7 @@ spec:
               mountPath: /CLIProxyAPI/plugins
             - name: scripts
               mountPath: /scripts
+              readOnly: true
             - name: ha
               mountPath: /ha
           resources:
@@ -420,9 +446,7 @@ spec:
           emptyDir:
             sizeLimit: 256Mi
         - name: scripts
-          configMap:
-            name: cliproxy-scripts
-            defaultMode: 0555
+          emptyDir: {sizeLimit: 16Mi}
         - name: ha
           emptyDir:
             sizeLimit: 1Mi

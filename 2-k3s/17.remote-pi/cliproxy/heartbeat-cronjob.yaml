@@ -40,6 +40,24 @@ spec:
             fsGroup: 100
             seccompProfile:
               type: RuntimeDefault
+          imagePullSecrets:
+            - name: proxy-runtime-registry-pull
+          initContainers:
+            # Scripts come from the proxy-runtime code image (homelab/proxy-runtime on Forgejo), copied into an emptyDir
+            # every container mounts read-only. The cliproxy-heartbeat-scripts ConfigMap stays generated for rollback until P5.
+            - name: copy-scripts
+              image: git.epaflix.com/homelab/proxy-runtime
+              args: [/code/cliproxy/., /scripts/]
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: [ALL]}
+              volumeMounts:
+                - name: scripts
+                  mountPath: /scripts
+              resources:
+                requests: {cpu: 10m, memory: 8Mi}
+                limits: {memory: 32Mi}
           containers:
             - name: heartbeat
               image: docker.io/library/python:3.13-alpine
@@ -80,9 +98,7 @@ spec:
                   memory: "128Mi"
           volumes:
             - name: scripts
-              configMap:
-                name: cliproxy-heartbeat-scripts
-                defaultMode: 0555
+              emptyDir: {sizeLimit: 16Mi}
             - name: tmp
               emptyDir:
                 sizeLimit: 16Mi
