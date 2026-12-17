@@ -1,0 +1,68 @@
+# Open-source Renovate for the private repositories on Forgejo (homelab/*). Renovate CE above
+# only serves GitHub. Each repository opts in with its own renovate.json (requireConfig), and
+# nothing auto-merges: a merged dependency PR in an image repository starts its release, and the
+# GitOps digest PR then comes from Renovate CE as for every other image. README.md, Forgejo.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: renovate-forgejo
+spec:
+  # Inside the repositories' own window (after 2am and before 6am, Europe/Athens).
+  schedule: "15 2-5 * * *"
+  timeZone: Europe/Athens
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 3000
+      template:
+        metadata:
+          labels:
+            app: renovate-forgejo
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 12021
+            runAsGroup: 12021
+            fsGroup: 12021
+            seccompProfile: {type: RuntimeDefault}
+          containers:
+            - name: renovate
+              image: ghcr.io/renovatebot/renovate:44.262.1@sha256:9f571539ab94f0798d9439110ecf38c1e540920520794d87e111fbb97c322d50
+              env:
+                - {name: RENOVATE_PLATFORM, value: forgejo}
+                - {name: RENOVATE_ENDPOINT, value: "https://git.epaflix.com/api/v1/"}
+                - {name: RENOVATE_AUTODISCOVER, value: "true"}
+                - {name: RENOVATE_AUTODISCOVER_FILTER, value: "homelab/*"}
+                - {name: RENOVATE_ONBOARDING, value: "false"}
+                - {name: RENOVATE_REQUIRE_CONFIG, value: required}
+                - {name: RENOVATE_GIT_AUTHOR, value: "Renovate Bot <renovate@epaflix.com>"}
+                # Use the tools in the image; never download any at run time.
+                - {name: RENOVATE_BINARY_SOURCE, value: global}
+                - {name: RENOVATE_BASE_DIR, value: /tmp/renovate}
+                - {name: HOME, value: /tmp/home}
+                # First iteration: look up updates and log them, open no branches or PRs.
+                - {name: RENOVATE_DRY_RUN, value: lookup}
+                - {name: LOG_LEVEL, value: info}
+                - name: RENOVATE_TOKEN
+                  valueFrom:
+                    secretKeyRef:
+                      name: renovate-forgejo
+                      key: RENOVATE_TOKEN
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: [ALL]}
+              resources:
+                requests: {cpu: 100m, memory: 512Mi, ephemeral-storage: 256Mi}
+                limits: {cpu: '1', memory: 2Gi, ephemeral-storage: 4Gi}
+              volumeMounts:
+                - {name: tmp, mountPath: /tmp}
+          volumes:
+            - name: tmp
+              emptyDir: {sizeLimit: 4Gi}

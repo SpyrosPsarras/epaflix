@@ -42,7 +42,7 @@ class ManifestTests(unittest.TestCase):
             "valuesFile": "values.yaml",
         })
         self.assertEqual(kustomization["generators"], ["ksops-generator.yaml"])
-        self.assertEqual(only("ksops-generator.yaml")["files"], ["renovate-ce.enc.yaml", "renovate-registry.enc.yaml"])
+        self.assertEqual(only("ksops-generator.yaml")["files"], ["renovate-ce.enc.yaml", "renovate-registry.enc.yaml", "renovate-forgejo.enc.yaml"])
         for gone in ("cronjob.yaml", "secret-app.yaml"):
             self.assertNotIn(gone, kustomization["resources"])
             self.assertFalse((RENOVATE / gone).exists())
@@ -142,6 +142,42 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(monitor["spec"]["selector"], {"matchLabels": {"app.kubernetes.io/name": "mend-renovate-ce"}})
         self.assertEqual([(e["port"], e["path"]) for e in monitor["spec"]["endpoints"]], [("http", "/metrics")])
 
+
+
+class ForgejoTests(unittest.TestCase):
+    def setUp(self):
+        self.job = only("forgejo/cronjob.yaml")
+        self.pod = self.job["spec"]["jobTemplate"]["spec"]["template"]["spec"]
+        self.env = {e["name"]: e for e in self.pod["containers"][0]["env"]}
+
+    def test_listed(self):
+        resources = only("kustomization.yaml")["resources"]
+        self.assertIn("forgejo/cronjob.yaml", resources)
+        self.assertIn("forgejo/network-policy.yaml", resources)
+
+    def test_scope_and_no_automerge_surface(self):
+        value = lambda n: self.env[n]["value"]
+        self.assertEqual((value("RENOVATE_PLATFORM"), value("RENOVATE_ENDPOINT")), ("forgejo", "https://git.epaflix.com/api/v1/"))
+        self.assertEqual(value("RENOVATE_AUTODISCOVER_FILTER"), "homelab/*")
+        self.assertEqual((value("RENOVATE_ONBOARDING"), value("RENOVATE_REQUIRE_CONFIG")), ("false", "required"))
+        self.assertEqual(value("RENOVATE_BINARY_SOURCE"), "global")
+        self.assertEqual(self.env["RENOVATE_TOKEN"]["valueFrom"]["secretKeyRef"], {"name": "renovate-forgejo", "key": "RENOVATE_TOKEN"})
+
+    def test_restricted_pod(self):
+        self.assertIs(self.pod["automountServiceAccountToken"], False)
+        self.assertTrue(self.pod["securityContext"]["runAsNonRoot"])
+        container = self.pod["containers"][0]
+        self.assertRegex(container["image"], r"^ghcr\.io/renovatebot/renovate:[0-9.]+@sha256:[0-9a-f]{64}$")
+        self.assertEqual(container["securityContext"], {"allowPrivilegeEscalation": False, "readOnlyRootFilesystem": True, "capabilities": {"drop": ["ALL"]}})
+        self.assertEqual(self.job["spec"]["concurrencyPolicy"], "Forbid")
+
+    def test_network_policy(self):
+        policy = only("forgejo/network-policy.yaml")["spec"]
+        self.assertEqual(policy["podSelector"], {"matchLabels": {"app": "renovate-forgejo"}})
+        self.assertEqual(policy["policyTypes"], ["Ingress", "Egress"])
+        self.assertNotIn("ingress", policy)
+        ports = sorted(p["port"] for rule in policy["egress"] for p in rule["ports"])
+        self.assertEqual(ports, [53, 53, 443, 8443])
 
 if __name__ == "__main__":
     unittest.main()

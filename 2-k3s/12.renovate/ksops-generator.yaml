@@ -10,3 +10,5 @@ files:
   - renovate-ce.enc.yaml
   # Pull-only login for the private registry, as a Renovate host rule.
   - renovate-registry.enc.yaml
+  # Token of the Forgejo bot homelab-renovate, for the forgejo/ CronJob.
+  - renovate-forgejo.enc.yaml
