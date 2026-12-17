@@ -27,4 +27,4 @@ images:
   - name: ghcr.io/pouzor/homelable-frontend
     newTag: 3.8.0@sha256:629a18054f13b54e9c6dfbab059aca27bbf4bcc083a8366d43706d59aa5c6520
   - name: git.epaflix.com/homelab/homelab-sync
-    digest: sha256:0da26bea8245e3aa1b777f9b6f7365646c8fa35b4c9e050f04330227491a4f80
+    digest: sha256:74f2ac46fbb68d99343ea32a60de2ed84da2460631e35ccbf046f30c2db0f9c5
