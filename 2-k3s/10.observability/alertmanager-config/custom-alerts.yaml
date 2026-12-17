@@ -1463,6 +1463,7 @@ spec:
       interval: 60s
       rules:
         # The kube-prometheus-stack node rules match job="node-exporter" only, so the hosts need their own.
+        # Blind spot: an OOM kill before the first scrape after a boot starts the new counter above 0 and never rises, so it does not fire.
         - alert: ProxmoxHostOomKill
           expr: |
             (increase(node_vmstat_oom_kill{job=~"proxmox-node-exporter|shypowder-node-exporter"}[15m]) > 0)
