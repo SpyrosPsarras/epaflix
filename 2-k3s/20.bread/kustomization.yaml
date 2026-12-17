@@ -14,5 +14,7 @@ configMapGenerator:
       - index.html
 
 images:
+  - name: git.epaflix.com/homelab/bread
+    digest: sha256:97ede69907a93b4707719a6808a72f48cba93a7a0b7257c56303e5abb0ba0627
   - name: nginxinc/nginx-unprivileged
     newTag: 1.31.7-alpine
