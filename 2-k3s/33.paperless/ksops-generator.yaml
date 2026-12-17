@@ -11,3 +11,5 @@ files:
   - paperless-secrets.enc.yaml
   - paperless-gpt-secrets.enc.yaml
   - paperless-backup.enc.yaml
+  # Pull-only login for the paperless-ingest code image.
+  - paperless-registry-pull.enc.yaml

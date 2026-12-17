@@ -1,0 +1,23 @@
+apiVersion: v1
+kind: Secret
+metadata:
+    name: paperless-registry-pull
+    namespace: paperless
+type: kubernetes.io/dockerconfigjson
+stringData:
+    .dockerconfigjson: ENC[AES256_GCM,data:5Ps5uZID4eP/eGraw/Bm2kI6AIIV48gmuPXD0FYRRNi0Gml/6l1nIdPyIaVSQaVTpf4QxW2G5I3+LGvHQ8GHMNxqJkvGdK4QnuM/RaQiicZoFG0Fm409qFlj50tYCN1S55Uszew/B+iyrlOlIGIsp4dKhAB5N7emxW7gWRZgzzQKCZtX74usD7KpDAB8oewT0AZjA+9CGLdc4A+8kohlWgTSu2H0R6XddkKTyu4w+xPA2lU9DAzUvQ1SMYLjYohQLFHUWD2zAZKp5xAgBp9QamltaQGUExg2TUMaF4wL,iv:4/06kcEpak5fY5X7E8B3JTSvWezTvEbc5E8wXIBuTfE=,tag:+3Z5Wgt4ssVRNV/P+plTyQ==,type:str]
+sops:
+    age:
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBpTmZlRS82eEhoN3RVMHc2
+            alhKQTJuSy80dUJnbzNuYmNqblR1NFFxZUNFClV4QXBta2lPVDA2TVdsdm0rODQ4
+            dTJ0dVBmbGZkQXVFK1dlcEpHNGRDa00KLS0tIDdnQ0FMZ01pOW8vYk40ZzU1ZGtP
+            VUtHUVV6N2RhQjI2ZHoyOUlyblFtWTQKmQGUMWakwWeM5mJ03vP7GcOCKqwFhlOu
+            RKPQK/cwFsJ3eeN5yiRrqPQ2YjOMWmWvb54Acudw/+MKbYGd+0lcMw==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1586thf5vkcdf5lcn3zwjpu8ltkwyq8efrhj8lr0vdrrt9k5f3qgsxeg7gx
+    encrypted_regex: ^(data|stringData)$
+    lastmodified: "2026-12-17T09:12:23Z"
+    mac: ENC[AES256_GCM,data:MaLTcZb0LRfYttBR2fKCRH6Jklt0yDpvnXiIm71I1s56soC64vmAtdm58KahlcRDgrcEXV17XfvKMPwQrLAglhxEvxNapaYojHP5gP52JA2+WSwqak7LQQ9HfboZcT9gVceRYHtPFbx2ew/JiFGyfjj/QeEC/UolhjtnBf9ScqA=,iv:gpeKBF57AW04nSH49xYKScLHiavsMtJqmwrbE6uRQuQ=,tag:efISFwdVYMDcVtqho9XKNg==,type:str]
+    version: 3.13.3

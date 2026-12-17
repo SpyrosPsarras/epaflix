@@ -21,8 +21,29 @@ spec:
       enableServiceLinks: false
       automountServiceAccountToken: false
       terminationGracePeriodSeconds: 60
-      # A native sidecar starts and passes its startup probe before Paperless, which gives up after a few failed Redis pings.
+      imagePullSecrets:
+        - name: paperless-registry-pull
       initContainers:
+        # thread-sync's scripts come from the paperless-ingest code image (homelab/paperless-ingest on Forgejo),
+        # copied into an emptyDir the sidecar mounts read-only. The paperless-thread-sync ConfigMap stays
+        # generated for rollback until P5.
+        - name: copy-ingest
+          image: git.epaflix.com/homelab/paperless-ingest
+          args: [/code/., /ingest/]
+          securityContext:
+            runAsUser: 1000
+            runAsGroup: 1000
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - name: thread-sync
+              mountPath: /ingest
+          resources:
+            requests: {cpu: 10m, memory: 8Mi}
+            limits: {memory: 32Mi}
+        # A native sidecar starts and passes its startup probe before Paperless, which gives up after a few failed Redis pings.
         - name: valkey
           image: ghcr.io/valkey-io/valkey:9.1.3
           args: ["--bind", "127.0.0.1", "--port", "6379"]
@@ -197,8 +218,7 @@ spec:
         - name: scratch
           emptyDir: {}
         - name: thread-sync
-          configMap:
-            name: paperless-thread-sync
+          emptyDir: {sizeLimit: 16Mi}
         - name: llm-index
           persistentVolumeClaim:
             claimName: paperless-llm-index
