@@ -102,7 +102,7 @@ images:
   - name: ghcr.io/raydak-labs/configarr
     newTag: 1.41.1@sha256:7dcce2a8517f4f9424ce7e198cfd9e3e3779ce499127b8f56668b00f885b9120
   - name: ghcr.io/linuxserver/lidarr
-    newTag: 3.1.6@sha256:d5d36bde027db0f0a220998405133b91f2e0bb72126a581677457c05a251d6e4
+    newTag: 3.1.6@sha256:840da67c4cb3994238e3d05002851a0ff8f311eb0a37e622720b1e909ee987c9
   - name: ghcr.io/iuliandita/digarr
     newTag: 2.4.0@sha256:b0f9f08a419a21ab80eaad8136773070e88b2e0f731e95d2191254e7c4db3686
   - name: navidrome/navidrome
