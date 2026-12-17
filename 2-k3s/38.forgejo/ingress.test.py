@@ -14,6 +14,12 @@ class ForgejoIngress(unittest.TestCase):
         machine = routes['forgejo-token-https']
         self.assertEqual(machine['entryPoints'], ['internal'])
         self.assertEqual(len(machine['routes']), 2)
+        token = machine['routes'][0]
+        self.assertEqual(token['match'], browser['match'] +
+                         ' && (PathRegexp(`^/[^/]+/[^/]+/(info/refs|git-upload-pack|git-receive-pack)$`) || '
+                         '(PathPrefix(`/api/v1/`) && HeaderRegexp(`Authorization`, `^(token|[Bb]earer) `)))')
+        self.assertGreater(token['priority'], browser['priority'])
+        self.assertEqual(token['middlewares'], [{'name': 'security-headers', 'namespace': 'traefik-system'}])
         protocol = machine['routes'][1]
         self.assertEqual(protocol['match'], browser['match'] +
                          ' && (Path(`/v2`) || PathPrefix(`/v2/`) || '
