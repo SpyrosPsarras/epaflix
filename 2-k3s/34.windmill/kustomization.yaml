@@ -19,6 +19,7 @@ configMapGenerator:
       - deploy.mjs
       - package.json=deploy-cli/package.json
       - package-lock.json=deploy-cli/package-lock.json
+      - wmill.yaml=workspace/wmill.yaml
 
 helmCharts:
   - name: windmill

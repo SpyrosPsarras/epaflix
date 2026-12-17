@@ -301,12 +301,12 @@ data:
               severity: warning
               component: windmill
             annotations:
-              summary: "Windmill deploy from main failed"
+              summary: "Windmill screener deploy failed"
               description: >-
                 The windmill-deploy CronJob failed 3 or more times in 35 minutes
-                (a broken deploy retries at least every 10 minutes; single
-                GitHub download or npm blips do not count), so merged changes
-                are not live. The failed lines carry the commit and error:
+                (it runs every 10 minutes; single npm blips do not count), so the
+                pinned screener bundle is not live. The failed lines carry the error;
+                a rejected bundle fails every run until the pin moves:
                 {namespace="windmill", container="windmill-deploy"} |= "outcome"
           - alert: DiscordModelUsageHigh
             # Each transcript line is "<timestamp> <JSON record>"; strip the timestamp so json can parse it.

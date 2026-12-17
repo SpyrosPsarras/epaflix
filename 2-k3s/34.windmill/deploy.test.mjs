@@ -1,60 +1,89 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { gunzipSync, gzipSync } from "node:zlib";
 
-import { committedAt, commitOf, due, retry } from "./deploy.mjs";
+import { deploy, retry } from "./deploy.mjs";
 
-const git = (...args) => execFileSync("git", args, { cwd: import.meta.dirname, maxBuffer: 1 << 26 });
+const REVISION = "0123456789abcdef0123456789abcdef01234567";
 
-test("reads the commit from a git archive tarball", () => {
-  const tarball = git("archive", "--format=tar.gz", "HEAD", "--", "README.md");
-  assert.equal(commitOf(tarball), git("rev-parse", "HEAD").toString().trim());
-});
-
-test("rejects a tarball without a commit id", () => {
-  const tarball = git("archive", "--format=tar.gz", "HEAD^{tree}", "--", "README.md");
-  assert.throws(() => commitOf(tarball), /no commit id/);
-});
-
-test("reads the commit time from a git archive tarball", () => {
-  const tarball = git("archive", "--format=tar.gz", "HEAD", "--", "README.md");
-  assert.equal(committedAt(tarball), Number(git("log", "-1", "--format=%ct", "HEAD").toString().trim()));
-});
-
-test("rejects a tarball without a positive commit time", () => {
-  const tar = gunzipSync(git("archive", "--format=tar.gz", "HEAD", "--", "README.md"));
-  const size = parseInt(tar.subarray(124, 136).toString(), 8);
-  const entry = 512 + Math.ceil(size / 512) * 512;
-  for (const value of ["00000000000", "invalid"]) {
-    tar.fill(0, entry + 136, entry + 148);
-    tar.write(value, entry + 136);
-    assert.throws(() => committedAt(gzipSync(tar)), /no commit time/);
+function fixture(files = {}) {
+  const root = mkdtempSync(join(tmpdir(), "deploy-test-"));
+  const bundle = join(root, "bundle");
+  const scripts = join(root, "scripts");
+  const all = { "f/screener/run_screen.py": "print('hi')\n", "wmill-lock.yaml": "locks: {}\n", REVISION: `${REVISION}\n`, ...files };
+  for (const [name, content] of Object.entries(all)) {
+    if (content === null) continue;
+    mkdirSync(dirname(join(bundle, name)), { recursive: true });
+    writeFileSync(join(bundle, name), content);
   }
+  mkdirSync(scripts);
+  for (const name of ["wmill.yaml", "package.json", "package-lock.json"]) writeFileSync(join(scripts, name), `${name} from GitOps\n`);
+  return { bundle, scripts };
+}
+
+function recorder() {
+  const calls = [];
+  return { calls, run: (command, args, options) => calls.push({ command, args, cwd: options.cwd }) };
+}
+
+const noWait = async () => {};
+
+test("pushes the bundle with the GitOps wmill.yaml and returns its revision", async () => {
+  const { bundle, scripts } = fixture({ "f/other/flow.py": "x = 1\n" });
+  const { calls, run } = recorder();
+  assert.equal(await deploy({ bundle, scripts, run, wait: noWait }), REVISION);
+  assert.deepEqual(calls.map((call) => [call.command.split("/").at(-1), call.args[0]]), [["npm", "ci"], ["wmill", "sync"]]);
+  assert.deepEqual(calls[1].args, ["sync", "push", "--yes", "--auto-metadata", "--keep-deleted"]);
+  const workspace = calls[1].cwd;
+  assert.equal(readFileSync(join(workspace, "wmill.yaml"), "utf8"), "wmill.yaml from GitOps\n");
+  assert.equal(readFileSync(join(workspace, "f/screener/run_screen.py"), "utf8"), "print('hi')\n");
+  assert.equal(readFileSync(join(workspace, "f/other/flow.py"), "utf8"), "x = 1\n");
+  assert.equal(readFileSync(join(workspace, "wmill-lock.yaml"), "utf8"), "locks: {}\n");
+  assert.equal(existsSync(join(workspace, "REVISION")), false);
 });
 
-test("deploys commits younger than 15 minutes", () => {
-  const now = new Date("2026-11-09T12:03:00Z");
-  assert.equal(due(now.getTime() / 1000 - 14 * 60 - 59, now), true);
-  assert.equal(due(now.getTime() / 1000 - 15 * 60, now), false);
-  assert.equal(due(now.getTime() / 1000 - 15 * 60 - 1, now), false);
+for (const [name, files, error] of [
+  ["a missing lock", { "wmill-lock.yaml": null }, /no wmill-lock\.yaml/],
+  ["a missing revision", { REVISION: null }, /REVISION/],
+  ["a revision that is not a commit", { REVISION: "main\n" }, /REVISION/],
+  ["a wmill.yaml at the root", { "wmill.yaml": "includes: ['**']\n" }, /unexpected file: wmill\.yaml/],
+  ["a wmill.yaml under f/", { "f/screener/wmill.yaml": "includes: ['**']\n" }, /unexpected file: f\/screener\/wmill\.yaml/],
+  ["a file outside f/", { "u/admin/script.py": "x = 1\n" }, /unexpected file: u\/admin\/script\.py/],
+]) {
+  test(`rejects ${name} before any call`, async () => {
+    const { bundle, scripts } = fixture(files);
+    const { calls, run } = recorder();
+    await assert.rejects(deploy({ bundle, scripts, run, wait: noWait }), error);
+    assert.deepEqual(calls, []);
+  });
+}
+
+test("rejects a symlink before any call", async () => {
+  const { bundle, scripts } = fixture();
+  symlinkSync("/etc/passwd", join(bundle, "f/screener/link.py"));
+  const { calls, run } = recorder();
+  await assert.rejects(deploy({ bundle, scripts, run, wait: noWait }), /not a regular file: f\/screener\/link\.py/);
+  assert.deepEqual(calls, []);
 });
 
-test("deploys older commits every 10 UTC minutes", () => {
-  const now = new Date("2026-11-09T12:20:00Z");
-  assert.equal(due(now.getTime() / 1000 - 3600, now), true);
-  assert.equal(due(now.getTime() / 1000 - 3600, new Date("2026-11-09T14:20:00+02:00")), true);
-  assert.equal(due(now.getTime() / 1000 - 3600, new Date("2026-11-09T12:21:00Z")), false);
+test("rejects a linked directory before any call", async () => {
+  const { bundle, scripts } = fixture();
+  symlinkSync("/etc", join(bundle, "f/etc"));
+  const { calls, run } = recorder();
+  await assert.rejects(deploy({ bundle, scripts, run, wait: noWait }), /not a regular file: f\/etc/);
+  assert.deepEqual(calls, []);
 });
 
 test("retries a failing step twice, 10 s then 20 s apart, and returns its result", async () => {
   const waits = [];
   let calls = 0;
   const result = await retry(async () => {
-    if (++calls < 3) throw new Error("fetch failed");
-    return "tarball";
+    if (++calls < 3) throw new Error("npm exited with 1");
+    return "installed";
   }, undefined, async (ms) => waits.push(ms));
-  assert.equal(result, "tarball");
+  assert.equal(result, "installed");
   assert.equal(calls, 3);
   assert.deepEqual(waits, [10_000, 20_000]);
 });
@@ -83,4 +112,17 @@ test("stops retrying when the next wait would pass the deadline", async () => {
   }, [10_000, 20_000], async (ms) => waits.push(ms), Date.now() + 5_000), /wmill exited with 1/);
   assert.equal(calls, 1);
   assert.deepEqual(waits, []);
+});
+
+test("a failing push is retried with the same staged workspace", async () => {
+  const { bundle, scripts } = fixture();
+  const calls = [];
+  let pushes = 0;
+  const run = (command, args, options) => {
+    calls.push(options.cwd);
+    if (args[0] === "sync" && ++pushes < 2) throw new Error("wmill exited with 1");
+  };
+  assert.equal(await deploy({ bundle, scripts, run, wait: noWait }), REVISION);
+  assert.equal(pushes, 2);
+  assert.equal(calls[1], calls[2]);
 });
