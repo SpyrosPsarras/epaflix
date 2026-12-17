@@ -8,3 +8,5 @@ metadata:
         path: ksops
 files:
   - cliproxy/cliproxy-secrets.enc.yaml
+  # Pull-only login for the proxy-runtime code image (cliproxy, heartbeat, search-guard).
+  - cliproxy/proxy-runtime-registry-pull.enc.yaml

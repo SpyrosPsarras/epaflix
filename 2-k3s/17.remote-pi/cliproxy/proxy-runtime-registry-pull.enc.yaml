@@ -1,0 +1,23 @@
+apiVersion: v1
+kind: Secret
+metadata:
+    name: proxy-runtime-registry-pull
+    namespace: remote-pi
+type: kubernetes.io/dockerconfigjson
+stringData:
+    .dockerconfigjson: ENC[AES256_GCM,data:rMkxuwB+A8MfcJjk2amM+4po1m5nMdyy/UqWtG9VDswO4spv2cdPjhNVSjObswkOr0RaQC/4IzOkPqFOMWCs/NReqmy8huALbcsD+GD+FEHlvIh+cE9SAHeQUIcvSGEClFUiXBKsTrHazXG/P8aqhYzqopivpXIm5f0iotzh0BQvv63uAby/gwDTOJstbkhir1c02XQbVFu0+Livdu9xTWQUy2hHxTFV62a4IX1YCesQgRx9B652e5VtOf849+/fmsFdLtxq/FkGVw/ZXV5u2l3J9WGzixyPMiw1Jipn,iv:7sJsPxKnuAxlpBpktO+Wo9NOPhU/SBKkmcb0OIyf6e4=,tag:xv/4MNmsbIswehzzCHOICA==,type:str]
+sops:
+    age:
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBMU1FjL1JwNWdHTlQ5UDdr
+            dGxQc3pHUkFTYmduWFM0cEU5RDduZnh1R0hZCmozd2xuTHUwblY0dEVNQnpMREFl
+            ai9SaHdjY040MWMyTlhNSTFLQmFQY0EKLS0tIGNBVzhyall0UlN5MkhQTDlCSFdC
+            dmtyMVpETjRBTTEwenVyb2l1RFVUQ0UKKmSdxYNrUDzl40gpizLjceiT7jHHPfuv
+            lAVs0colD3+ng+DwR7fMZ1Erq8iOiWu42frWzGjcFVQHlrp3uZ/hug==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1586thf5vkcdf5lcn3zwjpu8ltkwyq8efrhj8lr0vdrrt9k5f3qgsxeg7gx
+    encrypted_regex: ^(data|stringData)$
+    lastmodified: "2026-12-17T09:13:47Z"
+    mac: ENC[AES256_GCM,data:5wzxn+fDMTN0IivjDJIjfMQa72/xtpfo5yh8ysjAAfzX2DqSI7ybphjtn6+IJci/AG8KHnIT4gYEZ8TkwR7KTrl1rwvkB9j4/5aaro1LdVBl8+eemtXDI7oekMW99SgnpYThjkvsqJLRCOBeBQ0ZjxOKSNBsItMPt2QbDyTFlow=,iv:kEGsvezGO16aA007DIX95t/JPqH/O1m7HVnzfEjcvWk=,tag:8hiheYU5KibUxSy0XiIdjw==,type:str]
+    version: 3.13.3

@@ -17,6 +17,12 @@ CONSUMERS = [
      'bread-registry-pull', '2-k3s/20.bread/kustomization.yaml'),
     ('2-k3s/33.paperless/paperless.yaml', 'Deployment', 'paperless', 'paperless-ingest', ['/code/.', '/ingest/'], 'thread-sync',
      'paperless-registry-pull', '2-k3s/33.paperless/kustomization.yaml'),
+    ('2-k3s/17.remote-pi/cliproxy/deployment.yaml', 'Deployment', 'cliproxy', 'proxy-runtime', ['/code/cliproxy/.', '/scripts/'], 'scripts',
+     'proxy-runtime-registry-pull', '2-k3s/17.remote-pi/kustomization.yaml'),
+    ('2-k3s/17.remote-pi/cliproxy/heartbeat-cronjob.yaml', 'CronJob', 'cliproxy-heartbeat', 'proxy-runtime', ['/code/cliproxy/.', '/scripts/'], 'scripts',
+     'proxy-runtime-registry-pull', '2-k3s/17.remote-pi/kustomization.yaml'),
+    ('2-k3s/17.remote-pi/search-guard/deployment.yaml', 'Deployment', 'search-guard', 'proxy-runtime', ['/code/search-guard/.', '/scripts/'], 'scripts',
+     'proxy-runtime-registry-pull', '2-k3s/17.remote-pi/kustomization.yaml'),
 ]
 
 
