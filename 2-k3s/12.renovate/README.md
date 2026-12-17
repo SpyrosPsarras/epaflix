@@ -1,6 +1,6 @@
 # Renovate
 
-Mend Renovate Community Edition (`mend-renovate-ce` Helm chart) runs Renovate for `SpyrosPsarras/epaflix` only. A GitHub App sends webhooks, so a rebase checkbox, a PR edit, a finished check or a push to `main` starts a job within seconds. An hourly scheduled job catches new upstream releases, which send no webhook. Design: `docs/superpowers/specs/2026-12-04-renovate-ce-design.md`.
+Mend Renovate Community Edition (`mend-renovate-ce` Helm chart) runs Renovate for `SpyrosPsarras/epaflix` and the five public image packaging repos (`airvpn-bluetit`, `lingarr-image`, `llama-prism-image`, `openclaw-discord-image`, `immich-chart`). A GitHub App sends webhooks, so a rebase checkbox, a PR edit, a finished check or a push to `main` starts a job within seconds. An hourly scheduled job catches new upstream releases, which send no webhook. Design: `docs/superpowers/specs/2026-12-04-renovate-ce-design.md`.
 
 ## What runs
 
@@ -11,7 +11,7 @@ Mend Renovate Community Edition (`mend-renovate-ce` Helm chart) runs Renovate fo
 
 ## GitHub App
 
-App `epaflix-homelab-renovate` on the personal account, installed on `SpyrosPsarras/epaflix` only, and an "Always allow" bypass actor on the `owner-only` ruleset so it can push `renovate/*`.
+App `epaflix-homelab-renovate` on the personal account, installed on `SpyrosPsarras/epaflix` and the five packaging repos, and an "Always allow" bypass actor on the `owner-only` ruleset so it can push `renovate/*`.
 
 - Repository permissions: Administration read, Checks write, Commit statuses write, Contents write, Dependabot alerts read, Issues write, Metadata read, Pull requests write, Workflows write.
 - Events: Check run, Check suite, Issues, Pull request, Push, Repository, Security advisory, Status.
