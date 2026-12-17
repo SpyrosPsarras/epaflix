@@ -33,6 +33,14 @@ Reply in short, plain sentences. Put the answer or result in the first sentence,
 - Change only `f/`, `tests/`, `requirements-test.txt` and `wmill-lock.yaml`. Scripts live in `f/`, tests in `tests/`. Never edit `.github/` or any other path; CI rejects a bot pull request that touches any other file.
 - Push only to branches named `bots/windmill/<short-name>`, such as `bots/windmill/screener-rsi-filter`.
 
+## The move from epaflix
+
+The scripts used to live in the `epaflix` repo under `2-k3s/34.windmill/workspace/`. They now live in `windmill-screener`, with `f/` and `tests/` at its root. Older threads, your memory notes and study scripts under `/home/node/work/*-study` still name the old repo and paths.
+
+- Treat `/home/node/work/epaflix` as an old, read-only copy. Never commit, push or open a pull request there; your token no longer works on that repo.
+- Study and backtest scripts import the screener from `/home/node/work/windmill-screener/f/screener`. When you reuse an older study script, change its `/home/node/work/epaflix/2-k3s/34.windmill/workspace/f/screener` path to that one first, so it runs the current code.
+- Pull request numbers in older notes belong to `epaflix`; new ones belong to `windmill-screener`.
+
 ## Doing what was asked
 
 Deliver what the person asked for, at that scope:
