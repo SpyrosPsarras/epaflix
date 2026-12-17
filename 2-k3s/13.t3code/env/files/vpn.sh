@@ -65,20 +65,16 @@ status() {
 
 sites() {
   local file
-  for file in "$config"/*.ovpn "$config"/*.conf; do
-    if [[ -f $file ]]; then file=${file##*/}; printf '%s\n' "${file%.*}"; fi
+  for file in "$config"/*.conf; do
+    if [[ -f $file ]]; then file=${file##*/}; printf '%s\n' "${file%.conf}"; fi
   done
   for file in "$private"/vpn-*.conf; do
     if [[ -f $file ]]; then file=${file##*/vpn-}; printf '%s\n' "${file%.conf}"; fi
   done
-  if [[ ${#pid[@]} -gt 0 ]]; then printf '%s\n' "${!pid[@]}"; fi
 }
 
 profile() {
-  local file
-  for file in "$config/$1.ovpn" "$config/$1.conf"; do
-    if [[ -f $file ]]; then echo "$file"; return; fi
-  done
+  if [[ -f $config/$1.conf ]]; then echo "$config/$1.conf"; fi
 }
 
 requested() {
@@ -93,59 +89,31 @@ requested() {
   done
 }
 
-netmask() {
-  local mask=$(((0xffffffff << (32 - $1)) & 0xffffffff))
-  echo "$((mask >> 24 & 255)).$((mask >> 16 & 255)).$((mask >> 8 & 255)).$((mask & 255))"
-}
-
 connect() {
   local site=$1 file=$2 dev=vpn-$1 addrs addr
-  local -a args=()
-  if [[ $file == *.ovpn ]]; then
-    if [[ -z ${pid[$site]:-} ]]; then
-      addrs=$(requested "$site") || return 0
-      for addr in $addrs; do
-        [[ $addr == */* ]] || addr+=/32
-        args+=(--route "${addr%/*}" "$(netmask "${addr#*/}")")
-      done
-      echo "vpn: $site: connecting"
-      # Like NetworkManager's never-default: only the office's own routes, never the pod's default route.
-      openvpn --config "$file" --dev "$dev" --dev-type tun --pull-filter ignore redirect-gateway "${args[@]}" &
-      pid[$site]=$!
-    elif ! kill -0 "${pid[$site]}" 2>/dev/null; then
-      echo "vpn: $site: openvpn exited"
-      unset "pid[$site]"
-      rm -f "$control/$site.on"
-    fi
-  elif [[ ! -e $private/$dev.conf ]]; then
-    addrs=$(requested "$site") || return 0
-    echo "vpn: $site: connecting"
-    # Office DNS would replace the pod's resolver, and wg-quick needs resolvconf for it. Kept until `wg-quick down`.
-    # Table = off: never-default. wg-quick's catch-all fwmark routing needs sysctls a container cannot set.
-    sed -E -e '/^[[:space:]]*(DNS|Table)[[:space:]]*=/d' -e '/^[[:space:]]*\[Interface\]/a Table = off' "$file" >"$private/$dev.conf"
-    if ! wg-quick up "$private/$dev.conf"; then
-      echo "vpn: $site: wg-quick failed"
-      rm -f "$private/$dev.conf" "$control/$site.on"
-      return 0
-    fi
-    for addr in $(sed -nE 's/^[[:space:]]*AllowedIPs[[:space:]]*=//p' "$file" | tr ',' ' ') $addrs; do
-      [[ $addr == */0 ]] && continue
-      ip route replace "$addr" dev "$dev" && continue
-      echo "vpn: $site: route $addr failed"
-      wg-quick down "$private/$dev.conf" || true
-      rm -f "$private/$dev.conf" "$control/$site.on"
-      return 0
-    done
+  if [[ -e $private/$dev.conf ]]; then return 0; fi
+  addrs=$(requested "$site") || return 0
+  echo "vpn: $site: connecting"
+  # Office DNS would replace the pod's resolver, and wg-quick needs resolvconf for it. Kept until `wg-quick down`.
+  # Table = off: never-default. wg-quick's catch-all fwmark routing needs sysctls a container cannot set.
+  sed -E -e '/^[[:space:]]*(DNS|Table)[[:space:]]*=/d' -e '/^[[:space:]]*\[Interface\]/a Table = off' "$file" >"$private/$dev.conf"
+  if ! wg-quick up "$private/$dev.conf"; then
+    echo "vpn: $site: wg-quick failed"
+    rm -f "$private/$dev.conf" "$control/$site.on"
+    return 0
   fi
+  for addr in $(sed -nE 's/^[[:space:]]*AllowedIPs[[:space:]]*=//p' "$file" | tr ',' ' ') $addrs; do
+    [[ $addr == */0 ]] && continue
+    ip route replace "$addr" dev "$dev" && continue
+    echo "vpn: $site: route $addr failed"
+    wg-quick down "$private/$dev.conf" || true
+    rm -f "$private/$dev.conf" "$control/$site.on"
+    return 0
+  done
 }
 
 disconnect() {
   local site=$1 dev=vpn-$1
-  if [[ -n ${pid[$site]:-} ]]; then
-    kill "${pid[$site]}" 2>/dev/null || true
-    wait "${pid[$site]}" 2>/dev/null || true
-    unset "pid[$site]"
-  fi
   if [[ -e $private/$dev.conf ]]; then
     wg-quick down "$private/$dev.conf" || true
     rm -f "$private/$dev.conf"
@@ -163,7 +131,7 @@ publish() {
 }
 
 active() {
-  [[ -n ${pid[$1]:-} || -e $private/vpn-$1.conf || -e $net/vpn-$1 ]]
+  [[ -e $private/vpn-$1.conf || -e $net/vpn-$1 ]]
 }
 
 snapshot() {
@@ -188,10 +156,10 @@ snapshot() {
 
 serve() {
   umask 077
-  declare -gA pid=() requested=()
+  declare -gA requested=()
   local published=- site file
   local -a list
-  trap 'kill "${pid[@]}" 2>/dev/null || true; exit 0' TERM INT
+  trap 'exit 0' TERM INT
   while :; do
     mapfile -t list < <(sites | sort -u | grep -E "$site_re" || true)
     snapshot "${list[@]}"

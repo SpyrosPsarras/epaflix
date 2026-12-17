@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline checks for env/files/vpn.sh with stub openvpn, wg-quick and ip."""
+"""Offline checks for env/files/vpn.sh with stub wg-quick and ip."""
 import os
 from pathlib import Path
 import signal
@@ -10,17 +10,6 @@ import unittest
 
 SCRIPT = Path(__file__).resolve().parents[1] / 'files/vpn.sh'
 STUBS = {
-    'openvpn': '''#!/bin/bash
-echo "$*" >"$VPN_ROOT/openvpn.args"
-echo $$ >"$VPN_ROOT/openvpn.pid"
-config=$2
-while [[ $1 != --dev ]]; do shift; done
-dev=$2
-grep -q FAIL "$config" && exit 1
-grep -q HANG "$config" || mkdir "$VPN_ROOT/sys/class/net/$dev"
-trap 'rmdir "$VPN_ROOT/sys/class/net/$dev" 2>/dev/null; exit 0' TERM
-while :; do sleep 0.1; done
-''',
     'wg-quick': '''#!/bin/bash
 name=${2##*/}
 dev=${name%.conf}
@@ -82,30 +71,24 @@ class VpnTests(unittest.TestCase):
     def vpn(self, *args):
         return subprocess.run(['bash', str(SCRIPT), *args], env=self.env, capture_output=True, text=True, timeout=90)
 
-    def test_up_status_down_for_openvpn_and_wireguard(self):
-        self.start({'alpha.ovpn': 'client\n', 'beta.conf': '[Interface]\nDNS = 10.0.0.1\nAddress = x\n',
-                    'Bad_Name.conf': ''})
+    def test_up_status_down(self):
+        self.start({'alpha.conf': '[Interface]\n', 'beta.conf': '[Interface]\nDNS = 10.0.0.1\nAddress = x\n',
+                    'Bad_Name.conf': '', 'gamma.ovpn': 'client\n'})
         self.assertEqual(self.vpn('status').stdout, 'alpha: down\nbeta: down\n')
         self.assertEqual(self.vpn('up', 'alpha').stdout, 'alpha: up\n')
-        args = (self.root / 'openvpn.args').read_text()
-        self.assertIn('--dev vpn-alpha --dev-type tun --pull-filter ignore redirect-gateway', args)
         self.assertEqual(self.vpn('up', 'beta').stdout, 'beta: up\n')
         self.assertEqual((self.root / 'wg.conf').read_text(), '[Interface]\nTable = off\nAddress = x\n')
         self.assertEqual(self.vpn('status').stdout, 'alpha: up\nbeta: up\n')
         self.assertEqual(self.vpn('down', 'alpha').stdout, 'alpha: down\n')
         self.assertEqual(self.vpn('down', 'beta').stdout, 'beta: down\n')
-        self.assertEqual((self.root / 'wg.down').read_text(), 'vpn-beta\n')
+        self.assertEqual((self.root / 'wg.down').read_text(), 'vpn-alpha\nvpn-beta\n')
         self.assertFalse((self.root / 'tmp/vpn-beta.conf').exists())
         self.assertEqual(self.vpn('status').stdout, 'alpha: down\nbeta: down\n')
-        for site in ('nope', 'Bad_Name', '../beta'):
+        for site in ('nope', 'Bad_Name', '../beta', 'gamma'):
             self.assertEqual(self.vpn('up', site).returncode, 2)
 
     def test_tunnels_route_only_their_networks_and_the_requested_addresses(self):
-        self.start({'alpha.ovpn': 'client\n',
-                    'beta.conf': '[Interface]\nTable = auto\n[Peer]\nAllowedIPs = 0.0.0.0/0, ::/0, 10.1.0.0/16\n'})
-        self.assertEqual(self.vpn('up', 'alpha', '20.60.1.4', '20.60.0.0/22').stdout, 'alpha: up\n')
-        self.assertIn('--route 20.60.1.4 255.255.255.255 --route 20.60.0.0 255.255.252.0',
-                      (self.root / 'openvpn.args').read_text())
+        self.start({'beta.conf': '[Interface]\nTable = auto\n[Peer]\nAllowedIPs = 0.0.0.0/0, ::/0, 10.1.0.0/16\n'})
         self.assertEqual(self.vpn('up', 'beta', '20.60.1.4').stdout, 'beta: up\n')
         self.assertEqual((self.root / 'wg.conf').read_text(),
                          '[Interface]\nTable = off\n[Peer]\nAllowedIPs = 0.0.0.0/0, ::/0, 10.1.0.0/16\n')
@@ -133,23 +116,11 @@ class VpnTests(unittest.TestCase):
         self.assertEqual(self.vpn('status').stdout, 'beta: down\n')
 
     def test_a_tunnel_that_fails_is_reported_and_dropped(self):
-        self.start({'alpha.ovpn': 'FAIL\n', 'beta.conf': 'FAIL\n'})
-        for site in ('alpha', 'beta'):
-            result = self.vpn('up', site)
-            self.assertEqual((result.returncode, result.stdout), (1, ''))
-            self.assertIn(f'{site}: failed', result.stderr)
-        self.assertEqual(self.vpn('status').stdout, 'alpha: down\nbeta: down\n')
-
-    def test_down_stops_a_tunnel_that_is_still_connecting(self):
-        self.start({'alpha.ovpn': 'HANG\n'})
-        (self.root / 'run/t3-vpn/alpha.on').touch()
-        self.wait_for(lambda: self.vpn('status').stdout == 'alpha: connecting\n', 'never connecting')
-        pid_file = self.root / 'openvpn.pid'
-        self.wait_for(lambda: pid_file.exists() and pid_file.read_text().strip(), 'openvpn never wrote its pid')
-        pid = int(pid_file.read_text())
-        self.assertEqual(self.vpn('down', 'alpha').stdout, 'alpha: down\n')
-        with self.assertRaises(ProcessLookupError):
-            os.kill(pid, 0)
+        self.start({'beta.conf': 'FAIL\n'})
+        result = self.vpn('up', 'beta')
+        self.assertEqual((result.returncode, result.stdout), (1, ''))
+        self.assertIn('beta: failed', result.stderr)
+        self.assertEqual(self.vpn('status').stdout, 'beta: down\n')
 
     def test_down_during_a_slow_wireguard_start_waits_for_teardown(self):
         self.start({'beta.conf': 'SLOW\n'})
@@ -173,14 +144,14 @@ class VpnTests(unittest.TestCase):
         self.assertEqual((self.root / 'wg.up').read_text(), 'vpn-alpha\n')
 
     def test_removing_an_active_profile_takes_its_tunnel_down(self):
-        self.start({'alpha.ovpn': 'client\n', 'beta.conf': '[Interface]\n'})
+        self.start({'alpha.conf': '[Interface]\n', 'beta.conf': '[Interface]\n'})
         self.vpn('up', 'alpha')
         self.vpn('up', 'beta')
-        for name in ('alpha.ovpn', 'beta.conf'):
+        for name in ('alpha.conf', 'beta.conf'):
             (self.root / 'run/t3-vpn-config' / name).unlink()
         self.wait_for(lambda: self.vpn('status').returncode == 1, 'removed sites still listed')
         self.assertEqual(list((self.root / 'sys/class/net').iterdir()), [])
-        self.assertEqual((self.root / 'wg.down').read_text(), 'vpn-beta\n')
+        self.assertEqual(sorted((self.root / 'wg.down').read_text().split()), ['vpn-alpha', 'vpn-beta'])
 
     def test_without_the_secret_there_are_no_sites(self):
         result = self.vpn('status')
