@@ -42,6 +42,10 @@ spec:
               - matchExpressions:
                   - key: node-role.kubernetes.io/control-plane
                     operator: DoesNotExist
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values:
+                      - k3s-worker-61
         # Never share a node with the homelab runtime: either one at full CPU starves the other.
         podAntiAffinity:
           requiredDuringSchedulingIgnoredDuringExecution:
