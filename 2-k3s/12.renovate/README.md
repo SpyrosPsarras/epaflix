@@ -50,3 +50,11 @@ On 2026-12-04, PR #2626 (nvidia_gpu_exporter 1.18.0 to 1.19.0), times in UTC:
 | New pod running | 14:58:30 | 80 s after the merge |
 
 A Renovate job takes 11 to 15 minutes, mostly ghcr.io tag lookups at 1 request per second, so each auto-merge PR takes about 17 minutes from one merge to the next. Before Renovate CE it was about an hour.
+
+## Forgejo
+
+Renovate CE serves only GitHub. CronJob `renovate-forgejo` (`forgejo/`) runs the open-source Renovate image against the private Forgejo repositories, four times a night between 02:15 and 05:15 Europe/Athens. It logs in as the restricted bot `homelab-renovate`, which has write access to each private repository it serves; its token is in `renovate-forgejo.enc.yaml`. Only repositories with a `renovate.json` are processed (`requireConfig`), with no onboarding PR.
+
+Nothing auto-merges on Forgejo: the private repositories have no checks that run on PRs. A dependency PR in an image repository is reviewed and merged by hand; the push to `main` starts its release, and the GitOps digest PR then comes from Renovate CE here, as for every other image. A `homelab-infra` PR is merged, then its offline checks run on the merged commit (`release/offline.py`) before anything is applied by hand.
+
+The CronJob starts with `RENOVATE_DRY_RUN=lookup`, which only logs the updates it finds. Read the first runs (`kubectl -n renovate logs job/<job>`), then remove that line by PR to let it open PRs. Its NetworkPolicy allows DNS, Forgejo through Traefik's internal entrypoint and public HTTPS, nothing else. It has no GitHub token, and Renovate's GitHub release and tag lookups need one, so the private repositories track upstream versions through registry tags instead (for example gitleaks through `ghcr.io/gitleaks/gitleaks`).

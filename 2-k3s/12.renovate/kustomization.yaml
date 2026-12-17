@@ -7,6 +7,8 @@ resources:
   - ingressroute.yaml
   - network-policy.yaml
   - servicemonitor.yaml
+  - forgejo/cronjob.yaml
+  - forgejo/network-policy.yaml
 
 helmCharts:
   - name: mend-renovate-ce
