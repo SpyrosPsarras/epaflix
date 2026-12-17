@@ -18,7 +18,7 @@ export async function refresh(env) {
       Authorization: `Bearer ${jwt}`,
       "X-GitHub-Api-Version": "2022-11-28",
     },
-    body: JSON.stringify({ repositories: ["epaflix"], permissions: { contents: "write", pull_requests: "write", checks: "read", statuses: "read", actions: "read" } }),
+    body: JSON.stringify({ repositories: ["windmill-screener"], permissions: { contents: "write", pull_requests: "write", checks: "read", statuses: "read", actions: "read" } }),
   });
   if (!response.ok) throw new Error(`GitHub returned ${response.status}: ${(await response.text()).slice(0, 300)}`);
   const { token } = await response.json();

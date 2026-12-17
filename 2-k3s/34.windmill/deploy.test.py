@@ -33,7 +33,7 @@ class DeployTests(unittest.TestCase):
 
     def test_schedule_and_history(self):
         spec = self.cronjob["spec"]
-        self.assertEqual(spec["schedule"], "* * * * *")
+        self.assertEqual(spec["schedule"], "*/10 * * * *")
         self.assertEqual(spec["concurrencyPolicy"], "Forbid")
         self.assertEqual(spec["successfulJobsHistoryLimit"], 1)
         self.assertEqual(spec["failedJobsHistoryLimit"], 3)
@@ -61,7 +61,33 @@ class DeployTests(unittest.TestCase):
         self.assertEqual(env["HOME"]["value"], "/tmp")
         self.assertEqual(volumes[mounts["/scripts"]]["configMap"]["name"], "windmill-deploy-script")
         generator = documents("kustomization.yaml")[0]["configMapGenerator"]
-        self.assertIn({"name": "windmill-deploy-script", "namespace": "windmill", "files": ["deploy.mjs", "package.json=deploy-cli/package.json", "package-lock.json=deploy-cli/package-lock.json"]}, generator)
+        self.assertIn({"name": "windmill-deploy-script", "namespace": "windmill", "files": ["deploy.mjs", "package.json=deploy-cli/package.json", "package-lock.json=deploy-cli/package-lock.json", "wmill.yaml=workspace/wmill.yaml"]}, generator)
+
+    def test_bundle_comes_from_the_pinned_screener_image(self):
+        [init] = self.pod["initContainers"]
+        self.assertEqual(init["name"], "copy-screener")
+        self.assertRegex(init["image"], r"^ghcr\.io/spyrospsarras/windmill-screener:latest@sha256:[0-9a-f]{64}$")
+        self.assertEqual(init["args"], ["/bundle/.", "/screener/"])
+        self.assertNotIn("command", init)
+        self.assertIs(init["securityContext"]["readOnlyRootFilesystem"], True)
+        self.assertIs(init["securityContext"]["allowPrivilegeEscalation"], False)
+        self.assertEqual(init["securityContext"]["capabilities"]["drop"], ["ALL"])
+        self.assertIn("memory", init["resources"]["limits"])
+        volumes = {volume["name"]: volume for volume in self.pod["volumes"]}
+        self.assertEqual(init["volumeMounts"], [{"name": "bundle", "mountPath": "/screener"}])
+        self.assertIn("emptyDir", volumes["bundle"])
+        mount = next(m for m in self.container["volumeMounts"] if m["name"] == "bundle")
+        self.assertEqual(mount, {"name": "bundle", "mountPath": "/bundle", "readOnly": True})
+        self.assertIn('bundle = "/bundle"', self.script)
+        self.assertNotIn("codeload", self.script)
+
+    def test_renovate_promotes_the_screener_bundle_at_any_time(self):
+        config = json.loads((HERE.parents[1] / ".github/renovate.json").read_text())
+        [rule] = [r for r in config["packageRules"] if r.get("matchPackageNames") == ["ghcr.io/spyrospsarras/windmill-screener"]]
+        self.assertEqual(rule["schedule"], ["at any time"])
+        self.assertIsNone(rule["minimumReleaseAge"])
+        self.assertIs(rule["automerge"], True)
+        self.assertIn("/^2-k3s/34\\.windmill/deploy-cronjob\\.yaml$/", config["kubernetes"]["managerFilePatterns"])
 
     def test_token_comes_only_from_the_secret(self):
         env = {entry["name"]: entry for entry in self.container["env"]}

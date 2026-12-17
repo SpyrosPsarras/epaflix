@@ -1,35 +1,30 @@
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { copyFileSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { gunzipSync } from "node:zlib";
+import { basename, dirname, join } from "node:path";
 
-const SOURCE = "https://codeload.github.com/SpyrosPsarras/epaflix/tar.gz/refs/heads/main";
-const TOP = "epaflix-main";
-const WORKSPACE = "2-k3s/34.windmill/workspace";
-
-// git archive stores the commit id as the "comment" of a leading pax global header.
-export function commitOf(tarball) {
-  const tar = gunzipSync(tarball);
-  const size = parseInt(tar.subarray(124, 136).toString(), 8);
-  const header = tar[156] === 0x67 ? tar.subarray(512, 512 + size).toString() : "";
-  const commit = header.match(/^\d+ comment=([0-9a-f]{40})$/m)?.[1];
-  if (!commit) throw new Error("tarball has no commit id");
-  return commit;
-}
-
-// git archive sets every entry's mtime to the commit time.
-export function committedAt(tarball) {
-  const tar = gunzipSync(tarball);
-  const size = parseInt(tar.subarray(124, 136).toString(), 8);
-  const entry = 512 + Math.ceil(size / 512) * 512;
-  const committed = parseInt(tar.subarray(entry + 136, entry + 148).toString(), 8);
-  if (tar[156] !== 0x67 || !Number.isSafeInteger(committed) || committed <= 0) throw new Error("tarball has no commit time");
-  return committed;
-}
-
-export function due(committed, now) {
-  return now.getTime() / 1000 - committed < 15 * 60 || now.getUTCMinutes() % 10 === 0;
+// Lists the bundle the init container copied from the pinned windmill-screener image. Only regular files under
+// f/ and the workspace lock may be pushed; REVISION names the commit. Anything else fails before any call.
+export function bundleFiles(root) {
+  const files = [];
+  const walk = (relative) => {
+    for (const name of readdirSync(join(root, relative)).sort()) {
+      const path = relative ? `${relative}/${name}` : name;
+      const stat = lstatSync(join(root, path));
+      if (stat.isDirectory()) walk(path);
+      else if (!stat.isFile()) throw new Error(`not a regular file: ${path}`);
+      else files.push(path);
+    }
+  };
+  walk("");
+  for (const path of files) {
+    const allowed = path === "wmill-lock.yaml" || path === "REVISION" || (path.startsWith("f/") && basename(path) !== "wmill.yaml");
+    if (!allowed) throw new Error(`unexpected file: ${path}`);
+  }
+  if (!files.includes("wmill-lock.yaml")) throw new Error("bundle has no wmill-lock.yaml");
+  const revision = files.includes("REVISION") ? readFileSync(join(root, "REVISION"), "utf8").trim() : "";
+  if (!/^[0-9a-f]{40}$/.test(revision)) throw new Error("bundle REVISION is not a commit id");
+  return { files: files.filter((path) => path !== "REVISION"), revision };
 }
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -51,39 +46,35 @@ function run(command, args, options = {}) {
   if (result.status !== 0) throw new Error(result.error?.message ?? `${command} exited with ${result.status ?? result.signal}`);
 }
 
-if (import.meta.main) {
-  let commit = null;
-  const deadline = Date.now() + 240_000;
+// Stages the bundle with the protected wmill.yaml from GitOps, installs the pinned CLI and pushes.
+export async function deploy({ bundle = "/bundle", scripts = import.meta.dirname, run: exec = run, wait = sleep, deadline = Infinity } = {}) {
+  const { files, revision } = bundleFiles(bundle);
   const left = () => Math.max(1_000, deadline - Date.now());
+  const work = mkdtempSync(join(tmpdir(), "deploy-"));
+  const workspace = join(work, "workspace");
+  const cli = join(work, "cli");
+  for (const path of files) {
+    mkdirSync(dirname(join(workspace, path)), { recursive: true });
+    copyFileSync(join(bundle, path), join(workspace, path));
+  }
+  copyFileSync(join(scripts, "wmill.yaml"), join(workspace, "wmill.yaml"));
+  mkdirSync(cli);
+  for (const file of ["package.json", "package-lock.json"]) copyFileSync(join(scripts, file), join(cli, file));
+  await retry(() => exec("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund"], { cwd: cli, timeout: left() }),
+    undefined, wait, deadline);
+  await retry(() => exec(join(cli, "node_modules/.bin/wmill"), ["sync", "push", "--yes", "--auto-metadata", "--keep-deleted"], {
+    cwd: workspace,
+    timeout: left(),
+  }), undefined, wait, deadline);
+  return revision;
+}
+
+if (import.meta.main) {
   try {
-    const tarball = await retry(async () => {
-      const response = await fetch(SOURCE, { signal: AbortSignal.timeout(Math.min(30_000, left())) });
-      if (!response.ok) throw new Error(`download failed with HTTP ${response.status}`);
-      return Buffer.from(await response.arrayBuffer());
-    }, undefined, sleep, deadline);
-    commit = commitOf(tarball);
-    if (!due(committedAt(tarball), new Date())) {
-      console.log(JSON.stringify({ commit, outcome: "skipped" }));
-      process.exit(0);
-    }
-    const work = mkdtempSync(join(tmpdir(), "deploy-"));
-    const archive = join(work, "source.tar.gz");
-    const source = join(work, "source");
-    const cli = join(work, "cli");
-    writeFileSync(archive, tarball);
-    mkdirSync(source);
-    run("tar", ["-xzf", archive, "-C", source, "--strip-components=1", `${TOP}/${WORKSPACE}`]);
-    mkdirSync(cli);
-    for (const file of ["package.json", "package-lock.json"]) copyFileSync(join(import.meta.dirname, file), join(cli, file));
-    await retry(() => run("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund"], { cwd: cli, timeout: left() }),
-      undefined, sleep, deadline);
-    await retry(() => run(join(cli, "node_modules/.bin/wmill"), ["sync", "push", "--yes", "--auto-metadata", "--keep-deleted"], {
-      cwd: join(source, WORKSPACE),
-      timeout: left(),
-    }), undefined, sleep, deadline);
-    console.log(JSON.stringify({ commit, outcome: "deployed" }));
+    const revision = await deploy({ deadline: Date.now() + 240_000 });
+    console.log(JSON.stringify({ revision, outcome: "deployed" }));
   } catch (error) {
-    console.log(JSON.stringify({ commit, outcome: "failed", error: error.message }));
+    console.log(JSON.stringify({ outcome: "failed", error: error.message }));
     process.exitCode = 1;
   }
 }

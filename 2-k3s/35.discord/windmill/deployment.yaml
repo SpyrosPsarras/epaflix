@@ -147,10 +147,10 @@ spec:
             - -c
             - |
               set -eu
-              repo=/home/node/work/epaflix
+              repo=/home/node/work/windmill-screener
               if [ ! -e "$repo" ]; then
                 rm -rf "$repo.partial"
-                git clone https://github.com/SpyrosPsarras/epaflix.git "$repo.partial"
+                git clone https://github.com/SpyrosPsarras/windmill-screener.git "$repo.partial"
                 mv "$repo.partial" "$repo"
               fi
               # GitHub links bot commits by the bot user ID, which differs from the App ID and is public.
