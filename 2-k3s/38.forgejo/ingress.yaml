@@ -30,7 +30,9 @@ spec:
   entryPoints:
     - internal
   routes:
-    - match: Host(`git.epaflix.com`) && (PathRegexp(`^/[^/]+/[^/]+/(info/refs|git-upload-pack|git-receive-pack)$`) || (PathPrefix(`/api/v1/`) && HeaderRegexp(`Authorization`, `^token `)))
+    # Git over HTTP, and the API with a Forgejo token in either scheme Forgejo accepts (Renovate
+    # sends "Bearer"). Forgejo checks the token itself; without one, Authentik handles the request.
+    - match: Host(`git.epaflix.com`) && (PathRegexp(`^/[^/]+/[^/]+/(info/refs|git-upload-pack|git-receive-pack)$`) || (PathPrefix(`/api/v1/`) && HeaderRegexp(`Authorization`, `^(token|[Bb]earer) `)))
       kind: Rule
       priority: 20
       middlewares:
