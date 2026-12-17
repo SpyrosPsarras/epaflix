@@ -4664,3 +4664,75 @@ tests:
             exp_annotations:
               summary: "shypowder SSD for local-ssd reports SMART errors"
               description: "The Kingston Savage (serial 50026B7265034244, /dev/sdc) failed its SMART health check or counted a new uncorrectable error or reallocation in the last day. It has no redundancy and holds VM 1064's models and Jellyfin's cache, which can both be rebuilt. Run `smartctl -a /dev/sdc` on shypowder and plan a replacement before it fails."
+
+  - name: ProxmoxHostOomKill fires on a shypowder OOM kill and names the host
+    interval: 1m
+    input_series:
+      - series: 'node_vmstat_oom_kill{endpoint="http-metrics",namespace="observability",instance="192.168.10.13",job="shypowder-node-exporter",service="shypowder-node-exporter"}'
+        values: "0x5 1x20"
+      - series: 'node_uname_info{endpoint="http-metrics",namespace="observability",instance="192.168.10.13",job="shypowder-node-exporter",service="shypowder-node-exporter",nodename="shypowder"}'
+        values: "1x25"
+      - series: 'node_vmstat_oom_kill{endpoint="http-metrics",namespace="observability",instance="192.168.10.10",job="proxmox-node-exporter",service="proxmox-node-exporter"}'
+        values: "3x25"
+      - series: 'node_uname_info{endpoint="http-metrics",namespace="observability",instance="192.168.10.10",job="proxmox-node-exporter",service="proxmox-node-exporter",nodename="takaros"}'
+        values: "1x25"
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: ProxmoxHostOomKill
+        exp_alerts: []
+      - eval_time: 7m
+        alertname: ProxmoxHostOomKill
+        exp_alerts:
+          - exp_labels:
+              endpoint: http-metrics
+              instance: 192.168.10.13
+              job: shypowder-node-exporter
+              namespace: observability
+              service: shypowder-node-exporter
+              nodename: shypowder
+              severity: warning
+              component: proxmox-host
+            exp_annotations:
+              summary: "The kernel OOM killer ran on Proxmox host shypowder"
+              description: "node_vmstat_oom_kill on shypowder (192.168.10.13) rose in the last 15 minutes, so the host killed a process to free memory. On a Proxmox host that can be a VM's kvm process. Read `journalctl -k -b 0 | grep -i \"out of memory\"` and `uname -r` on the host. Kernel 7.0.14-31 had a known CMA accounting bug (Proxmox bugs 7813, 7816, 8310); 7.0.14-33 fixed it. Q40 trigger for shypowder: Spyros revisits a RAM purchase (matched 4x16 GB)."
+      - eval_time: 24m
+        alertname: ProxmoxHostOomKill
+        exp_alerts: []
+
+  - name: ProxmoxHostOomKill ignores the cluster node exporter
+    interval: 1m
+    input_series:
+      - series: 'node_vmstat_oom_kill{instance="10.0.0.64:9100",job="node-exporter"}'
+        values: "0x5 1x20"
+      - series: 'node_uname_info{instance="10.0.0.64:9100",job="node-exporter",nodename="k3s-worker-64"}'
+        values: "1x25"
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: ProxmoxHostOomKill
+        exp_alerts: []
+
+  - name: ShypowderHostMemoryLow fires after 10 minutes below 1 GiB
+    interval: 1m
+    input_series:
+      - series: 'node_memory_MemAvailable_bytes{endpoint="http-metrics",namespace="observability",instance="192.168.10.13",job="shypowder-node-exporter",service="shypowder-node-exporter"}'
+        values: "2700000000x5 900000000x15"
+      - series: 'node_memory_MemAvailable_bytes{endpoint="http-metrics",namespace="observability",instance="192.168.10.10",job="proxmox-node-exporter",service="proxmox-node-exporter"}'
+        values: "500000000x20"
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: ShypowderHostMemoryLow
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: ShypowderHostMemoryLow
+        exp_alerts:
+          - exp_labels:
+              endpoint: http-metrics
+              instance: 192.168.10.13
+              job: shypowder-node-exporter
+              namespace: observability
+              service: shypowder-node-exporter
+              severity: warning
+              component: proxmox-host
+            exp_annotations:
+              summary: "shypowder has less than 1 GiB of memory available"
+              description: "node_memory_MemAvailable_bytes on shypowder (192.168.10.13) has been below 1 GiB for 10 minutes. VM 1064 (k3s-worker-64) holds most of the host's RAM, locked for GPU passthrough, and the host has no swap, so the next step is the kernel OOM killer. The steady state is about 2.5 GiB. Check `free -m` and the ZFS ARC size on shypowder. Q40 trigger for shypowder: Spyros revisits a RAM purchase (matched 4x16 GB)."

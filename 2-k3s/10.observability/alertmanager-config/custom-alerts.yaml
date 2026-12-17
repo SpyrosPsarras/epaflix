@@ -1459,6 +1459,45 @@ spec:
               prometheus-node-exporter runs on shypowder and that
               192.168.10.13:9100 answers from the cluster.
 
+    - name: proxmox-host-memory
+      interval: 60s
+      rules:
+        # The kube-prometheus-stack node rules match job="node-exporter" only, so the hosts need their own.
+        # Blind spot: an OOM kill before the first scrape after a boot starts the new counter above 0 and never rises, so it does not fire.
+        - alert: ProxmoxHostOomKill
+          expr: |
+            (increase(node_vmstat_oom_kill{job=~"proxmox-node-exporter|shypowder-node-exporter"}[15m]) > 0)
+              * on (instance) group_left (nodename)
+              node_uname_info{job=~"proxmox-node-exporter|shypowder-node-exporter"}
+          labels:
+            severity: warning
+            component: proxmox-host
+          annotations:
+            summary: "The kernel OOM killer ran on Proxmox host {{ $labels.nodename }}"
+            description: >-
+              node_vmstat_oom_kill on {{ $labels.nodename }} ({{ $labels.instance }}) rose in the
+              last 15 minutes, so the host killed a process to free memory. On a Proxmox host that
+              can be a VM's kvm process. Read `journalctl -k -b 0 | grep -i "out of memory"` and
+              `uname -r` on the host. Kernel 7.0.14-31 had a known CMA accounting bug (Proxmox
+              bugs 7813, 7816, 8310); 7.0.14-33 fixed it. Q40 trigger for shypowder: Spyros
+              revisits a RAM purchase (matched 4x16 GB).
+
+        - alert: ShypowderHostMemoryLow
+          expr: node_memory_MemAvailable_bytes{job="shypowder-node-exporter"} < 1073741824
+          for: 10m
+          labels:
+            severity: warning
+            component: proxmox-host
+          annotations:
+            summary: "shypowder has less than 1 GiB of memory available"
+            description: >-
+              node_memory_MemAvailable_bytes on shypowder ({{ $labels.instance }}) has been below
+              1 GiB for 10 minutes. VM 1064 (k3s-worker-64) holds most of the host's RAM,
+              locked for GPU passthrough, and the host has no swap, so the next step is the
+              kernel OOM killer. The steady state is about 2.5 GiB. Check `free -m` and the
+              ZFS ARC size on shypowder. Q40 trigger for shypowder: Spyros revisits a RAM
+              purchase (matched 4x16 GB).
+
     - name: vaultwarden
       interval: 60s
       rules:
