@@ -44,7 +44,7 @@ jobs:
               SpyrosPsarras/pi-mcp-ext), which merges our upstream PR 3 (PI_MCP_EXT_SKILL_AUTO_APPROVE) and
               PR 4 (skills in the system prompt, /mcp-skill commands).
               If upstream shipped both, nothing is needed: this probe checked the release's source and published
-              it in pi-mcp-ext-skill-prs.json on branch bots/release-watch. Once the release is 3 days old,
+              it in pi-mcp-ext-skill-prs.json on branch bots/release-watch. Then
               Renovate's pi-mcp-ext-skill-prs custom manager moves the pin to it in the t3code runtime inputs
               group PR and auto-merges it, desktops follow main through follow-pi-mcp-ext.py, and this probe
               goes quiet. If the source lacks the features, nothing switches and you decide by hand.

@@ -24,14 +24,7 @@
   "commitMessagePrefix": "[renovate]",
   "automerge": true,
   "platformAutomerge": true,
-  "minimumReleaseAge": "3 days",
-  "minimumReleaseAgeBehaviour": "timestamp-optional",
   "packageRules": [
-    {
-      "description": "Majors wait for review. First in the list, so the rules below still override it.",
-      "matchUpdateTypes": ["major"],
-      "automerge": false
-    },
     {
       "description": "Forgejo majors auto-merge too, by owner decision. A Forgejo major migrates its database one way. To roll back, recover the forgejo database from the daily CNPG cluster backup; changes since that backup are lost.",
       "matchManagers": ["kustomize"],
@@ -52,18 +45,11 @@
       "automerge": false
     },
     {
-      "description": "Node majors for the Windmill deploy CronJob: review by hand, since no CI job runs windmill-cli on that image.",
-      "matchFileNames": ["2-k3s/34.windmill/deploy-cronjob.yaml"],
-      "matchUpdateTypes": ["major"],
-      "automerge": false
-    },
-    {
-      "description": "windmill-cli for the deploy CronJob must equal the Windmill server tag in 2-k3s/34.windmill/values.yaml (deploy.test.py fails otherwise), so both move in one PR. A server bump runs database migrations: review by hand. Alone, the CLI bump failed every rebase of #2291. No release-age wait for this group: the server image has no release timestamp, so it skipped the 3-day wait while the CLI waited, which split them in #2697 (server 1.902.2, CLI 1.897.0).",
+      "description": "windmill-cli for the deploy CronJob must equal the Windmill server tag in 2-k3s/34.windmill/values.yaml (deploy.test.py fails otherwise), so both move in one PR. A server bump runs database migrations: review by hand. Alone, the CLI bump failed every rebase of #2291.",
       "matchFileNames": ["2-k3s/34.windmill/deploy-cli/**", "2-k3s/34.windmill/values.yaml"],
       "matchPackageNames": ["windmill-cli", "ghcr.io/windmill-labs/windmill"],
       "groupName": "windmill server and cli",
-      "automerge": false,
-      "minimumReleaseAge": null
+      "automerge": false
     },
     {
       "description": "The openclaw-discord image: the OpenClaw base image and its @openclaw/discord and @openclaw/searxng-plugin pins must move together (the plugins declare a peer on the matching openclaw), so one group, reviewed by hand. sync-lock.sh rebuilds the lock with the base image's npm: Renovate left #2290's lock stale, and its own npm 12 step refused registry tarballs (EALLOWREMOTE) on #2560 and committed a broken lock, so Renovate's lock update is skipped and only sync-lock.sh writes it.",
@@ -93,7 +79,7 @@
       }
     },
     {
-      "description": "T3 pod CLI pins. Native npm updates the package and lock together; ArgoCD rolls merged updates. Majors wait for review under the t3code runtime inputs majors rule at the end of this list.",
+      "description": "T3 pod CLI pins. Native npm updates the package and lock together; ArgoCD rolls merged updates.",
       "matchManagers": ["npm"],
       "matchFileNames": ["2-k3s/13.t3code/env/tools/package.json"],
       "rangeStrategy": "pin"
@@ -144,7 +130,7 @@
       "automerge": false
     },
     {
-      "description": "HolyArrs: every update auto-merges, majors too, by owner decision (2026-12-16), after the usual 3-day release age. A release can migrate its SQLite database one way. To roll back, restore holyarrs-config-pithari from its daily volume backup (CronJob backup-holyarrs-config-pithari) together with the older image; changes since that backup are lost.",
+      "description": "HolyArrs: every update auto-merges, majors too, by owner decision (2026-12-16). A release can migrate its SQLite database one way. To roll back, restore holyarrs-config-pithari from its daily volume backup (CronJob backup-holyarrs-config-pithari) together with the older image; changes since that backup are lost.",
       "matchFileNames": ["2-k3s/08.servarr/kustomization.yaml"],
       "matchDatasources": ["docker"],
       "matchPackageNames": ["holyarrs/holyarrs"],
@@ -224,12 +210,11 @@
       "allowedVersions": "<6"
     },
     {
-      "description": "t3 follows the npm nightly dist-tag. The desktop app on the laptop runs nightly and shows every server on an older version as behind. Its updates join the group below. A nightly is never 3 days old, so it skips the release age wait.",
+      "description": "t3 follows the npm nightly dist-tag. The desktop app on the laptop runs nightly and shows every server on an older version as behind. Its updates join the group below.",
       "matchManagers": ["npm"],
       "matchFileNames": ["2-k3s/13.t3code/env/tools/package.json"],
       "matchPackageNames": ["t3"],
-      "followTag": "nightly",
-      "minimumReleaseAge": null
+      "followTag": "nightly"
     },
     {
       "description": "Group non-major runtime input updates so the npm CLI and Pi extension pins, versions.env and Node base-image changes rewrite one inputs-<hash> image tag together. Helm and Kustomize remain separate to match the CI renderer; majors require review under the next rule. Runs at any time; the pod switches after 30 idle minutes.",
@@ -237,13 +222,6 @@
       "matchPackageNames": ["!helm/helm", "!kubernetes-sigs/kustomize"],
       "schedule": ["at any time"],
       "groupName": "t3code runtime inputs"
-    },
-    {
-      "description": "t3code runtime inputs majors: review by hand (a node base-image or CLI major can change the runtime under every agent session). They land in the separate major- group branch, so this does not block the minor/patch group.",
-      "matchFileNames": ["2-k3s/13.t3code/env/tools/package.json", "2-k3s/13.t3code/versions.env", "2-k3s/13.t3code/env/Dockerfile"],
-      "matchPackageNames": ["!helm/helm", "!kubernetes-sigs/kustomize"],
-      "matchUpdateTypes": ["major"],
-      "automerge": false
     },
     {
       "description": "Tdarr nodes refuse a server of another version, and the pinned DoVi flow plugins target one Tdarr release, so server and node move together in one PR, reviewed by hand.",
@@ -299,11 +277,10 @@
       }
     },
     {
-      "description": "Deploy each llama-prism image by owner decision: Renovate follows the release tag in 2-k3s/32.ai/kustomization.yaml, pins its digest and auto-merges, and Argo rolls llama-server. Our own build, so no release-age wait. The llama-server startup probe fails a release that cannot answer a test prompt, and LlamaServerDown reports it to Discord.",
+      "description": "Deploy each llama-prism image by owner decision: Renovate follows the release tag in 2-k3s/32.ai/kustomization.yaml, pins its digest and auto-merges, and Argo rolls llama-server. The llama-server startup probe fails a release that cannot answer a test prompt, and LlamaServerDown reports it to Discord.",
       "matchPackageNames": ["ghcr.io/spyrospsarras/llama-prism"],
       "versioning": "regex:^prism-b(?<patch>\\d+)-[0-9a-f]+$",
-      "automerge": true,
-      "minimumReleaseAge": null
+      "automerge": true
     },
     {
       "description": "Strata serves llama-server (2-k3s/32.ai). Review by hand: Strata releases every few days, and its launcher re-checks and re-prepares the model files on start. Docker versioning keeps the -cuda13 suffix. The startup probe fails a release that cannot answer a test prompt, and LlamaServerDown reports it.",

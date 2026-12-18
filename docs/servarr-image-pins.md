@@ -31,7 +31,7 @@ LinuxServer publishes clean three-component tags alongside build tags. Docker ve
 
 The LinuxServer images come from ghcr.io/linuxserver, not lscr.io. Renovate's lookups of the lscr.io names failed on the Dependency Dashboard (issue #31), and its logs showed lscr.io answering tag-list and blob requests with HTTP 429. ghcr.io serves the same digests.
 
-Digest, patch and minor updates in this images block auto-merge on green CI, except for the manual-review images below. Major updates wait for review. The required `renovate-breaking-change/hold` check holds any Renovate PR whose release notes carry a breaking-change heading or `BREAKING CHANGE`; add label `renovate:breaking-reviewed` to release it. A release that ships a migration without flagging it in its notes still merges.
+Every update in this images block auto-merges on green CI, majors too, except for the manual-review images below. The required `renovate-breaking-change/hold` check holds any Renovate PR whose release notes carry a breaking-change heading or `BREAKING CHANGE`; add label `renovate:breaking-reviewed` to release it. A release that ships a migration without flagging it in its notes still merges.
 
 ## Scope and exceptions
 
@@ -43,7 +43,7 @@ All twelve originally listed digest-only entries were assessed. CleanUparr and J
 | airvpn-bluetit | `images/airvpn-bluetit/Dockerfile` pins AirVPN Suite 2.1.0 with a checksum. `entrypoint.sh` regenerates daemon config and starts Bluetit. The bundled Python agent writes JSON observations and Prometheus output, not relational migrations. The registry publishes `latest` and commit hashes only. Keep digest updates; the vendored Suite has its own Renovate manager and checksum review. |
 | vpn-picker | The Dockerfile in the private `homelab/vpn-picker` repository installs Python and ping, with no database driver. `vpn_picker.py` persists validated JSON verdicts, rankings and measured bases through atomic file replacement. It does not run relational migrations. The private registry publishes `latest` and `candidate-<commit>-<digest>` tags only. Keep digest updates. This is persistent JSON state, not a claim that the service is stateless. |
 | Lingarr | Self-built batch-contract overlay (`ghcr.io/spyrospsarras/lingarr`, upstream release 1.5.0 commit 1d451c6 + `images/lingarr/batch-contract.patch`) pinned by digest. Revert condition in the images block comment; excluded from Renovate, both the overlay image and the upstream base digest (`images/lingarr/Dockerfile` FROM - the upstream `:main` tag regressed twice, PRs #1368 and #1434). Update signal: upstream-release-watch row #270, baselined at release 1.5.0; the build guard fails closed on a commit/digest mismatch. |
-| HolyArrs | `holyarrs/holyarrs` replaced Sonarr, Radarr, Bazarr and Seerr on 2026-12-06. It ships several releases a day and a release can migrate its SQLite database without a way back. Since 2026-12-16 Renovate auto-merges every update, majors too, after the 3-day release age, by owner decision. Roll back by restoring `holyarrs-config-pithari` from its daily volume backup with the older image. |
+| HolyArrs | `holyarrs/holyarrs` replaced Sonarr, Radarr, Bazarr and Seerr on 2026-12-06. It ships several releases a day and a release can migrate its SQLite database without a way back. Since 2026-12-16 Renovate auto-merges every update, majors too, by owner decision. Roll back by restoring `holyarrs-config-pithari` from its daily volume backup with the older image. |
 | Streamystats AIO | Added since the original issue; owns PostgreSQL data. The current digest matches `latest` and commit `1a154af6e59b5f6a5407f1e18704cc6bd5ac15bf`, but none of the six published release tags, v2.18.0 through v2.20.0. Require review for every update until a matching release is adopted. |
 
 Paths in the table are relative to `2-k3s/08.servarr/` unless they start with `images/`. The evidence is scoped to these deployed configurations and source versions. Reassess an exception if it gains a database or persistent migration mechanism.
@@ -58,7 +58,7 @@ v=$(kubectl -n renovate exec deploy/renovate -- renovate --version) && [ -n "$v"
   RENOVATE_ROOT=/tmp/servarr-renovate/node_modules/renovate node .github/hooks/test-servarr-renovate.mjs
 ```
 
-The check invokes Renovate's actual Kustomize extractor, versioning APIs, update classifier and ordered package rules. It checks valid digest-bearing dependencies, Sonarr 4 to 5 classification, patch discovery, automerge for digest, patch and minor updates but not majors, and the manual-review exceptions (Seerr, Streamystats, Rangarr, HolyArrs and Tdarr). Registry tag-to-digest checks are separate because tags can legitimately be rebuilt after this change.
+The check invokes Renovate's actual Kustomize extractor, versioning APIs, update classifier and ordered package rules. It checks valid digest-bearing dependencies, Sonarr 4 to 5 classification, patch discovery, automerge for every update type, and the manual-review exceptions (Seerr, Streamystats, Rangarr and Tdarr). Registry tag-to-digest checks are separate because tags can legitimately be rebuilt after this change.
 
 The issue's withdrawn `imagePullPolicy` item does not require a manifest change. A changed digest changes the pod template and starts a rollout regardless of pull policy.
 
