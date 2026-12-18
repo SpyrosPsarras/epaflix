@@ -8,6 +8,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[3]
 RUNTIME = {'app.kubernetes.io/name': 't3code'}
 ROLLOUT = {'app.kubernetes.io/name': 't3code-idle-rollout'}
+RUNNER = {'app.kubernetes.io/name': 't3code-runner'}
 
 
 def matches(selector, labels):
@@ -183,6 +184,25 @@ class NetworkPolicyTest(unittest.TestCase):
                     self.assertTrue(self.allowed(environment, 'Ingress', address, 2222))
                     for port in (22, 3773, 8087):
                         self.assertFalse(self.allowed(environment, 'Ingress', address, port))
+
+    def test_runners_take_ssh_only_from_their_own_t3_pod_and_reach_only_the_public_internet(self):
+        for environment in self.policies:
+            own = f't3code-{environment}'
+            other = 't3code-work' if environment == 'homelab' else 't3code-homelab'
+            with self.subTest(environment=environment):
+                self.assertTrue(self.allowed(environment, 'Egress', '10.42.3.30', 2222, own, RUNNER))
+                self.assertTrue(self.allowed(environment, 'Ingress', '10.42.3.20', 2222, own, RUNTIME, pod=RUNNER))
+                self.assertFalse(self.allowed(environment, 'Ingress', '10.42.3.20', 22, own, RUNTIME, pod=RUNNER))
+                self.assertFalse(self.allowed(environment, 'Ingress', '10.42.3.20', 2222, own, ROLLOUT, pod=RUNNER))
+                self.assertFalse(self.allowed(environment, 'Ingress', '10.42.3.20', 2222, other, RUNTIME, pod=RUNNER))
+                self.assertFalse(self.allowed(environment, 'Ingress', '192.168.10.10', 2222, pod=RUNNER))
+                self.assertTrue(self.allowed(environment, 'Egress', '140.82.112.3', 443, pod=RUNNER))
+                self.assertTrue(self.allowed(environment, 'Egress', '10.42.0.10', 53, 'kube-system',
+                                             {'k8s-app': 'kube-dns'}, 'UDP', pod=RUNNER))
+                for address in ('10.0.0.80', '192.168.10.102', '10.42.3.11', '10.43.190.120', '169.254.169.254'):
+                    self.assertFalse(self.allowed(environment, 'Egress', address, 443, pod=RUNNER))
+                self.assertFalse(self.allowed(environment, 'Egress', '10.42.3.11', 8000,
+                                              f'mcp-hub-{environment}', {'app': 'mcp-hub'}, pod=RUNNER))
 
 
 if __name__ == '__main__':

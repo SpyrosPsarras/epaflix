@@ -12,6 +12,7 @@ unzip
 build-essential
 jq
 ripgrep
+rsync
 fontconfig
 fonts-liberation
 libnss3

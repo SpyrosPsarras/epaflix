@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+set -euo pipefail
+(($#)) || { echo 'usage: t3-offload <command> [args...]' >&2; exit 64; }
+keys=${T3_RUNNER_KEYS:-/run/t3-runner}
+[[ -r $keys/client ]] || { echo "t3-offload: no runner key in $keys; tell the owner" >&2; exit 69; }
+root=$(git rev-parse --show-toplevel 2>/dev/null || pwd -P)
+here=$(pwd -P)
+[[ $root == "$HOME"/?* ]] || { echo "t3-offload: run it from a directory under $HOME" >&2; exit 64; }
+mapfile -t runners < <(getent ahostsv4 "${T3_RUNNER_HOST:-t3code-runner}" | awk '{print $1}' | sort -u)
+((${#runners[@]})) || { echo 't3-offload: no runner is ready; run the command here' >&2; exit 69; }
+opts=(-F /dev/null -l "$(id -un)" -p 2222 -i "$keys/client" -o IdentitiesOnly=yes -o IdentityAgent=none
+  -o BatchMode=yes -o ConnectTimeout=5 -o HostKeyAlias=t3code-runner -o StrictHostKeyChecking=yes
+  -o UserKnownHostsFile="$keys/known_hosts" -o ControlMaster=auto -o ControlPath="/tmp/t3-offload-%n" -o ControlPersist=120)
+rsh="ssh ${opts[*]}"
+jobs=/tmp/t3-offload-jobs
+
+running() {
+  local n=0 f
+  for f in "$jobs/$1"/*; do
+    [[ -e $f ]] || continue
+    if kill -0 "${f##*/}" 2>/dev/null; then n=$((n + 1)); else rm -f "$f"; fi
+  done
+  echo "$n"
+}
+
+exec 9>/tmp/t3-offload.lock
+flock 9
+pressure='p() { sed -n "s/^some avg10=\([0-9]*\).*/\1/p" /proc/pressure/$1; }; echo $(( $(p cpu) + $(p io) ))'
+read -r best_score best < <(for r in "${runners[@]}"; do
+  { s=$(ssh "${opts[@]}" "$r" "$pressure" 2>/dev/null) && echo "$((s + $(running "$r") * 100)) $r"; } &
+done | sort -n | head -n1) || { echo 't3-offload: no runner answered; run the command here' >&2; exit 69; }
+mkdir -p "$jobs/$best"
+touch "$jobs/$best/$$"
+trap 'rm -f "$jobs/$best/$$"' EXIT
+for dir in .local/sdk .local/bin; do
+  if [[ -d $HOME/$dir ]]; then rsync -a --delete --mkpath -e "$rsh" "$HOME/$dir/" "$best:$HOME/$dir/"; fi
+done
+flock -u 9
+
+echo "t3-offload: running on $best (load score $best_score)" >&2
+rsync -a --delete --mkpath --exclude=.git --exclude=node_modules -e "$rsh" "$root/" "$best:$root/"
+# Remote stdin stays open while this client lives; when it closes, the watcher stops the command's process group.
+remote='root=$1 here=$2; export PATH=$3; shift 3
+mkdir -p ~/.cache/t3-offload && printf %s "$root" > ~/.cache/t3-offload/$(printf %s "$root" | sha256sum | cut -c1-16).root
+cd "$here" || exit 1
+exec 4<&0
+setsid "$@" </dev/null & pid=$!
+{ cat <&4 >/dev/null; kill -TERM -- -$pid; } >/dev/null 2>&1 &
+wait $pid'
+exec 3< <(exec sleep infinity)
+sleeper=$!
+trap 'rm -f "$jobs/$best/$$"; kill $sleeper 2>/dev/null' EXIT
+# shortcut: only PATH and the working directory travel; prefix other variables with `env NAME=value` inside the command.
+ssh -o ControlPath=none "${opts[@]}" "$best" "$(printf '%q ' bash -c "$remote" t3-offload "$root" "$here" "$PATH" "$@")" <&3

@@ -1,0 +1,247 @@
+# Build and test runners for the T3 pod in the same namespace; see README.md.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: t3code-runner
+  labels:
+    app.kubernetes.io/name: t3code-runner
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: t3code-runner
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: t3code-runner
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 10
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: node-role.kubernetes.io/control-plane
+                    operator: DoesNotExist
+                  # worker-61 holds the Postgres, Prometheus and Loki disks (4.6x slower tests in the
+                  # 2026-12-17 benchmark); worker-64 has 4 cores for the GPU workloads.
+                  - key: kubernetes.io/hostname
+                    operator: NotIn
+                    values: [k3s-worker-61, k3s-worker-64]
+      containers:
+        - name: runner
+          image: ghcr.io/spyrospsarras/t3-runtime:runner-inputs-83d01d355d76e0825c1e082963fb51c3
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: ssh
+              containerPort: 2222
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          readinessProbe:
+            tcpSocket:
+              port: ssh
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 500m
+              memory: 1Gi
+            limits:
+              memory: 8Gi
+          volumeMounts:
+            - name: home
+              mountPath: /home/t3
+            - name: tmp
+              mountPath: /tmp
+            - name: keys
+              mountPath: /run/t3-runner
+              readOnly: true
+      volumes:
+        # Disk emptyDir: survives container restarts and kured reboots (drains skip DaemonSets), not pod replacement.
+        - name: home
+          emptyDir:
+            sizeLimit: 60Gi
+        # Test temp files in RAM ran 0.62x the time on disk in the benchmark. Counts toward the memory limit.
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 4Gi
+        - name: keys
+          secret:
+            secretName: t3code-runner-ssh
+            defaultMode: 0440
+            items:
+              - {key: host, path: host}
+              - {key: authorized_keys, path: authorized_keys}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: t3code-runner
+  labels:
+    app.kubernetes.io/name: t3code-runner
+spec:
+  clusterIP: None
+  selector:
+    app.kubernetes.io/name: t3code-runner
+  ports:
+    - name: ssh
+      port: 2222
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: t3code-runner
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: t3code-runner
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: t3code
+      ports:
+        - {protocol: TCP, port: 2222}
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 0.0.0.0/8
+              - 10.0.0.0/8
+              - 100.64.0.0/10
+              - 127.0.0.0/8
+              - 169.254.0.0/16
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 224.0.0.0/4
+              - 240.0.0.0/4
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: t3code-runner-client
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: t3code
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: t3code-runner
+      ports:
+        - {protocol: TCP, port: 2222}
+---
+# The keygen hooks run before every sync; the Job keeps an existing Secret. Wave 1 waits for the image-prepull hook.
+# Rotate the keys by deleting Secret t3code-runner-ssh, then sync and restart the runners and the T3 pod.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: t3code-runner-keygen
+  annotations:
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: t3code-runner-keygen
+  annotations:
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: t3code-runner-keygen
+  annotations:
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: t3code-runner-keygen
+subjects:
+  - kind: ServiceAccount
+    name: t3code-runner-keygen
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: t3code-runner-keygen
+  labels:
+    app.kubernetes.io/name: t3code-runner-keygen
+  annotations:
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: 300
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: t3code-runner-keygen
+    spec:
+      restartPolicy: Never
+      serviceAccountName: t3code-runner-keygen
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      affinity: {}
+      containers:
+        - name: keygen
+          image: t3-runtime-from-statefulset
+          imagePullPolicy: IfNotPresent
+          command:
+            - bash
+            - -ec
+            - |
+              d=$(mktemp -d)
+              ssh-keygen -q -t ed25519 -N '' -C t3code-runner-client -f "$d/client"
+              ssh-keygen -q -t ed25519 -N '' -C t3code-runner-host -f "$d/host"
+              echo "t3code-runner $(cut -d' ' -f1,2 "$d/host.pub")" > "$d/known_hosts"
+              b() { base64 -w0 "$d/$1"; }
+              sa=/var/run/secrets/kubernetes.io/serviceaccount
+              printf '{"apiVersion":"v1","kind":"Secret","metadata":{"name":"t3code-runner-ssh"},"type":"Opaque","immutable":true,"data":{"client":"%s","authorized_keys":"%s","host":"%s","known_hosts":"%s"}}' \
+                "$(b client)" "$(b client.pub)" "$(b host)" "$(b known_hosts)" > "$d/secret.json"
+              code=$(curl -sS -o /dev/null -w '%{http_code}' --cacert "$sa/ca.crt" -H "Authorization: Bearer $(cat "$sa/token")" \
+                -H 'Content-Type: application/json' --data-binary "@$d/secret.json" \
+                "https://kubernetes.default.svc/api/v1/namespaces/$(cat "$sa/namespace")/secrets")
+              rm -rf "$d"
+              case $code in
+                201) echo 'created Secret t3code-runner-ssh' ;;
+                409) echo 'Secret t3code-runner-ssh already exists' ;;
+                *) echo "unexpected API status $code" >&2; exit 1 ;;
+              esac
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi

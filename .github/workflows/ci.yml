@@ -503,7 +503,7 @@ jobs:
         run: |
           set -euo pipefail
           bash 2-k3s/13.t3code/env/tools/sync-runtime-image.sh
-          git diff --exit-code -- 2-k3s/13.t3code-homelab/statefulset.yaml 2-k3s/13.t3code-work/statefulset.yaml
+          git diff --exit-code -- 2-k3s/13.t3code-homelab/statefulset.yaml 2-k3s/13.t3code-work/statefulset.yaml 2-k3s/13.t3code/runner/runner.yaml
 
       - name: T3 config and placement tests
         timeout-minutes: 10
@@ -637,6 +637,18 @@ jobs:
           T3_RUNTIME_IMAGE: ${{ steps.image.outputs.ref }}
         run: bash 2-k3s/13.t3code/env/tools/smoke.sh
 
+  t3-runner:
+    if: >-
+      github.event_name == 'push' ||
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Runner image, sshd and t3-offload end to end
+        timeout-minutes: 20
+        run: bash 2-k3s/13.t3code/runner/smoke.sh
+
   kube-vip:
     if: >-
       github.event_name == 'push' ||
@@ -695,7 +707,7 @@ jobs:
           echo "All changed paths are inside 2-k3s/34.windmill/workspace/."
 
   validate:
-    needs: [checks, alerts, hub-and-windmill, t3-tests, smoke, kube-vip, bot-paths]
+    needs: [checks, alerts, hub-and-windmill, t3-tests, smoke, t3-runner, kube-vip, bot-paths]
     if: >-
       always() &&
       (github.event_name == 'push' ||

@@ -470,7 +470,7 @@ class WorkRuntimeTests(common.RuntimeChecks, unittest.TestCase):
             secret_names = {v['secret']['secretName'] for v in pod['volumes'] if 'secret' in v}
             secret_names.update(source['secret']['name'] for v in pod['volumes']
                                 for source in v.get('projected', {}).get('sources', []) if 'secret' in source)
-            self.assertEqual(secret_names, {'t3-runtime-inputs', 't3-work-ssh', 't3code-vpn'})
+            self.assertEqual(secret_names, {'t3-runtime-inputs', 't3-work-ssh', 't3code-vpn', 't3code-runner-ssh'})
             self.assertNotIn('/run/t3-build', json.dumps(pod))
             self.assertFalse({'KUBECONFIG', 'T3_BUILD_KUBECONFIG'} & {e['name'] for e in pod['containers'][0]['env']})
             inputs = next(v for v in pod['volumes'] if v['name'] == 'inputs')
