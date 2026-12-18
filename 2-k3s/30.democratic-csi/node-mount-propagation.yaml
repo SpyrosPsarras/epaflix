@@ -1,0 +1,22 @@
+# The chart mounts the kubelet dirs into driver-registrar and cleanup without
+# mount propagation, so each keeps a private copy of every volume staged when it
+# started. A later unstage then logs out of iSCSI under a live ext4 and drops its
+# unflushed writes (democratic-csi/democratic-csi#581).
+# shortcut: patch, until the chart ships charts#77; then use its values.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: truenas-iscsi-democratic-csi-node
+  namespace: democratic-csi
+spec:
+  template:
+    spec:
+      containers:
+        - name: driver-registrar
+          volumeMounts:
+            - mountPath: /var/lib/kubelet
+              mountPropagation: HostToContainer
+        - name: cleanup
+          volumeMounts:
+            - mountPath: /plugins
+              mountPropagation: HostToContainer

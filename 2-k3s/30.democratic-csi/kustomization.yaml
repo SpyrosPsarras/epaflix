@@ -12,6 +12,8 @@ helmCharts:
     releaseName: truenas-iscsi
     namespace: democratic-csi
     valuesFile: helm-values.yaml
+patches:
+  - path: node-mount-propagation.yaml
 images:
   - name: ghcr.io/democratic-csi/democratic-csi
     newTag: next@sha256:c6d74146e10b8ea2e0efd1f688779b6db529a71b83887ca3de953e5226d374b7
