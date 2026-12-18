@@ -25,7 +25,7 @@ jobs:
       - name: Image references and shared files match their inputs
         run: |
           bash 2-k3s/13.t3code/env/tools/sync-runtime-image.sh
-          git diff --exit-code -- 2-k3s/13.t3code-homelab/statefulset.yaml 2-k3s/13.t3code-work/statefulset.yaml
+          git diff --exit-code -- 2-k3s/13.t3code-homelab/statefulset.yaml 2-k3s/13.t3code-work/statefulset.yaml 2-k3s/13.t3code/runner/runner.yaml
           bash 2-k3s/13.t3code/env/tools/sync-shared.sh --check
       - name: Set up Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -63,3 +63,34 @@ jobs:
             docker tag "$LOCAL_IMAGE" "$image:$target"
             for attempt in 1 2 3; do docker push "$image:$target" && break; [[ $attempt == 3 ]] && exit 1; sleep $((attempt * 15)); done
           done
+
+  runner:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Published as a tag of the public t3-runtime package, so the runners pull without credentials.
+      - name: Pick the runner tag
+        id: tag
+        run: |
+          target=ghcr.io/spyrospsarras/t3-runtime:runner-inputs-$(bash 2-k3s/13.t3code/env/tools/runtime-tag.sh runner)
+          echo "target=$target" >> "$GITHUB_OUTPUT"
+          if docker manifest inspect "$target" >/dev/null 2>&1; then echo "skip=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Build and test the runner image
+        if: steps.tag.outputs.skip != 'true'
+        run: |
+          docker build -t t3-runner:dev -f 2-k3s/13.t3code/runner/Dockerfile 2-k3s/13.t3code
+          T3_RUNNER_IMAGE=t3-runner:dev bash 2-k3s/13.t3code/runner/smoke.sh
+      - name: Log in to GHCR
+        if: steps.tag.outputs.skip != 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish the tested image
+        if: steps.tag.outputs.skip != 'true'
+        env:
+          TARGET: ${{ steps.tag.outputs.target }}
+        run: |
+          docker tag t3-runner:dev "$TARGET"
+          for attempt in 1 2 3; do docker push "$TARGET" && break; [[ $attempt == 3 ]] && exit 1; sleep $((attempt * 15)); done

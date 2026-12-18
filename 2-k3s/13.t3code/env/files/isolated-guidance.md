@@ -48,6 +48,23 @@ container with stdin and stdout attached. Both run in `t3-build-homelab` through
 If the kubeconfig is missing, tell the owner instead of working around it. Details:
 [t3-build](https://github.com/SpyrosPsarras/epaflix/blob/main/2-k3s/29.t3-build/README.md).
 
+## Heavy builds and tests
+
+This pod shares its node with other services. Run CPU-heavy commands, such as full test suites, large builds
+or `npm ci`, on a runner:
+
+```sh
+/scripts/t3-offload <command> [args...]
+```
+
+It copies the repository (without `.git` and `node_modules`), `~/.local/sdk` and `~/.local/bin` to the least busy
+runner and runs the command there, in the same directory with the same `PATH`. Output and exit code come back, and
+stopping the command stops it on the runner. Other environment variables do not travel: use
+`/scripts/t3-offload env NAME=value <command>` or `/scripts/t3-offload sh -c '<commands>'`. The command gets no stdin.
+Runners have public internet only, with no LAN, cluster services or credentials. Their `/tmp` is 4 GiB of RAM.
+Files the command writes stay on the runner, so run commands whose output files you need here.
+If it says no runner is ready, run the command here.
+
 ## Kubernetes clusters (work pod only)
 
 Use any cluster except epaflix, the owner's homelab cluster.

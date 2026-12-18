@@ -1,0 +1,15 @@
+# Only the client key and the runners' host key reach the T3 container. Optional: the pod starts before the keygen hook runs.
+- op: add
+  path: /spec/template/spec/volumes/-
+  value:
+    name: runner-ssh
+    secret:
+      secretName: t3code-runner-ssh
+      optional: true
+      defaultMode: 0440
+      items:
+        - {key: client, path: client}
+        - {key: known_hosts, path: known_hosts}
+- op: add
+  path: /spec/template/spec/containers/0/volumeMounts/-
+  value: {name: runner-ssh, mountPath: /run/t3-runner, readOnly: true}

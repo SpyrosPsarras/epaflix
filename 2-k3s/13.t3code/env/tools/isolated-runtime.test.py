@@ -796,7 +796,7 @@ nested = {"🏠" = ["fixture", {enabled = false}]}
             self.assertEqual({v['persistentVolumeClaim']['claimName'] for v in spec['volumes'] if 'persistentVolumeClaim' in v}, {'t3code-home', 't3code-vault', 't3code-tailscale'})
             self.assertEqual([v['hostPath'] for v in spec['volumes'] if 'hostPath' in v], [{'path': '/dev/net/tun', 'type': 'CharDevice'}])
             self.assertEqual({v['secret']['secretName'] for v in spec['volumes'] if 'secret' in v},
-                             {'t3-runtime-inputs', 't3-build-kubeconfig'})
+                             {'t3-runtime-inputs', 't3-build-kubeconfig', 't3code-runner-ssh'})
             build = next(v['secret'] for v in spec['volumes'] if v['name'] == 't3-build-kubeconfig')
             self.assertEqual((build['secretName'], build['optional'], build['items']),
                              ('t3-build-kubeconfig', True, [{'key': 'kubeconfig', 'path': 'kubeconfig'}]))

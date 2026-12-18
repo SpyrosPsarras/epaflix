@@ -4,7 +4,9 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$root"
 variant=${1:-}
-case "$variant" in homelab|work) ;; *) exit 1 ;; esac
+case "$variant" in homelab|work) ;; runner)
+  sha256sum runner/Dockerfile runner/Dockerfile.dockerignore runner/entrypoint.sh env/tools/os-packages.txt | sha256sum | cut -c1-32
+  exit ;; *) exit 1 ;; esac
 {
 printf '%s\n' "$variant"
 sha256sum env/Dockerfile env/Dockerfile.dockerignore env/tools/os-packages.txt \

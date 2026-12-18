@@ -27,5 +27,17 @@ for input in env/Dockerfile env/Dockerfile.dockerignore env/tools/os-packages.tx
   grep -q "t3-runtime:homelab-inputs-$homelab" "$tmp/2-k3s/13.t3code-homelab/statefulset.yaml"
   grep -q "t3-runtime:work-inputs-$work" "$tmp/2-k3s/13.t3code-work/statefulset.yaml"
 done
+runner=$(bash "$tools/runtime-tag.sh" runner)
+[[ $runner != "$homelab" && $runner != "$work" ]]
+for input in runner/Dockerfile runner/Dockerfile.dockerignore runner/entrypoint.sh env/tools/os-packages.txt; do
+  printf '\n' >>"$tmp/2-k3s/13.t3code/$input"
+  next_runner=$(bash "$tools/runtime-tag.sh" runner)
+  [[ $next_runner != "$runner" ]]
+  runner=$next_runner
+  bash "$tools/sync-runtime-image.sh"
+  grep -q "t3-runtime:runner-inputs-$runner" "$tmp/2-k3s/13.t3code/runner/runner.yaml"
+done
+printf '\n' >>"$tmp/2-k3s/13.t3code/runner/t3-offload"
+[[ $(bash "$tools/runtime-tag.sh" runner) == "$runner" ]]
 bash "$tools/sync-runtime-image.sh"
-echo 'ok: two variant tags, no default, all public image inputs and generated references'
+echo 'ok: two variant tags and a runner tag, no default, all public image inputs and generated references'

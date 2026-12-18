@@ -5,9 +5,13 @@ resources:
   - env/image-prepull.yaml
   - env/idle-rollout.yaml
   - env/tailscale.yaml
+  - runner/runner.yaml
 
 patches:
   - path: env/tailscale-sidecar.yaml
+    target:
+      kind: StatefulSet
+  - path: runner/t3-mount.yaml
     target:
       kind: StatefulSet
 
@@ -30,6 +34,7 @@ configMapGenerator:
       - homelab-ssh.md=env/files/isolated-ssh.md
       - t3-build=env/files/t3-build.py
       - t3-run=env/files/t3-run.sh
+      - t3-offload=runner/t3-offload
       - env/files/pi-setup.py
       - env/files/t3-pi-settings.py
       - env/files/cc-safety-net-install.py
@@ -74,6 +79,11 @@ replacements:
         fieldPaths:
           - spec.template.spec.containers.[name=pull].image
       - select:
+          kind: Job
+          name: t3code-runner-keygen
+        fieldPaths:
+          - spec.template.spec.containers.[name=keygen].image
+      - select:
           kind: CronJob
           name: t3code-idle-rollout
         fieldPaths:
@@ -91,6 +101,11 @@ replacements:
       - select:
           kind: Job
           name: t3code-image-prepull
+        fieldPaths:
+          - spec.template.spec.affinity
+      - select:
+          kind: Job
+          name: t3code-runner-keygen
         fieldPaths:
           - spec.template.spec.affinity
       - select:
