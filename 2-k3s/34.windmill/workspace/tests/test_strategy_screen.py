@@ -2272,8 +2272,9 @@ def test_positions_script_records_buys_and_sells(db, monkeypatch):
     assert positions.main()["open_count"] == 0
     out = positions.main("buy", " aapl ", 190.5, "2026-11-18", note="first")
     assert out["position"]["ticker"] == "AAPL" and out["position"]["buy_date"] == "2026-11-18" and out["position"]["size"] == 0.1
-    assert out["position"]["stop"] is None and out["open_count"] == 1
-    positions.main("buy", "MSFT", 400, "2026-11-19", size=0.2, stop=380, target=440)
+    assert out["position"]["amount"] == 1000 and out["position"]["stop"] is None and out["open_count"] == 1  # 0 = 10%
+    msft = positions.main("buy", "MSFT", 400, "2026-11-19", amount=1047, stop=380, target=440)["position"]
+    assert msft["amount"] == 1047 and msft["size"] == 0.1047
     with pytest.raises(ValueError, match="already open"):
         positions.main("buy", "AAPL", 191, "2026-11-19")
     sold = positions.main("sell", "AAPL", 200.0, "2026-11-20")
@@ -2282,11 +2283,24 @@ def test_positions_script_records_buys_and_sells(db, monkeypatch):
     assert positions.main("buy", "AAPL", 195, "2026-11-20")["open_count"] == 2  # a new trade once the old one is sold
     for args, message in ((("sell", "NVDA", 100, "2026-11-20"), "no open position"), (("buy", "TSLA", 100, "2999-01-01"), "future"),
                           (("buy", "bad ticker!", 100), "not a ticker"), (("buy", "TSLA", 0), "price"),
-                          (("buy", "TSLA", 100, "", 0.1, 101), "stop"), (("buy", "TSLA", 100, "", 0.1, 0, 99), "target"),
-                          (("buy", "TSLA", 100, "", 1.5), "size"), (("hold",), "action"), (("sell", "MSFT", 390, "2026-11-01"), "no open")):
+                          (("buy", "TSLA", 100, "", 1000, 101), "stop"), (("buy", "TSLA", 100, "", 1000, 0, 99), "target"),
+                          (("buy", "TSLA", 100, "", 15000), "amount"), (("buy", "TSLA", 100, "", -5), "amount"), (("hold",), "action"), (("sell", "MSFT", 390, "2026-11-01"), "no open")):
         with pytest.raises(ValueError, match=message):
             positions.main(*args)
     assert len(db(ss.LOAD_POSITIONS_SQL)) == 2
+
+
+def test_positions_amount_without_column_and_old_rows(db, monkeypatch):
+    # Rows recorded before amounts existed have only size: export values them at budget x size.
+    db(OLD_POSITIONS_SQL + "INSERT INTO screener.positions (ticker, buy_date, buy_price, size) VALUES ('OLD', '2026-11-18', 100, 0.2);")
+    monkeypatch.setattr(positions, "datatable_query", lambda name=positions.DATA_TABLE: db)
+    monkeypatch.setattr(positions, "send_email", lambda *args: None)
+    new = positions.main("buy", "NEW", 50, "2026-11-19", 1047.5, budget=20000)["position"]
+    assert new["amount"] == 1047.5 and new["size"] == 1047.5 / 20000
+    with pytest.raises(ValueError, match="budget"):
+        positions.main("buy", "BAD", 50, "2026-11-19", 100, budget=0)
+    trades = {t["ticker"]: t for t in positions.main("export", email="me@example.com", budget=20000)["positions"]}
+    assert trades["OLD"]["invested"] == 4000 and trades["NEW"]["invested"] == 1047.5
 
 
 @pytest.mark.parametrize("stop, target, note", [(0.0, 0.0, ""), (90.0, 0.0, ""), (0.0, 120.0, "x"), (90.0, 120.0, "x"),
@@ -2294,7 +2308,7 @@ def test_positions_script_records_buys_and_sells(db, monkeypatch):
 def test_positions_buy_with_and_without_stop_and_target(db, monkeypatch, stop, target, note):
     # Windmill declares None (an empty stop, target or note) as text: the SQL must cast it to the column type.
     monkeypatch.setattr(positions, "datatable_query", lambda name=positions.DATA_TABLE: db)
-    out = positions.main("buy", "AAPL", 100.0, "2026-11-18", 0.1, stop, target, note)["position"]
+    out = positions.main("buy", "AAPL", 100.0, "2026-11-18", 1000, stop, target, note)["position"]
     assert out["stop"] == (float(stop) or None) and out["target"] == (float(target) or None) and out["note"] == (note or None)
     row = db.one("SELECT pg_typeof(stop)::text AS stop_type, pg_typeof(target)::text AS target_type, stop, target, buy_price, size"
                  " FROM screener.positions")
@@ -2349,7 +2363,7 @@ def test_positions_table_before_books_gets_book_swing(db, monkeypatch):
 def test_positions_books_are_kept_apart(db, monkeypatch):
     monkeypatch.setattr(positions, "datatable_query", lambda name=positions.DATA_TABLE: db)
     positions.main("buy", "AAPL", 100, "2026-11-18")
-    held = positions.main("buy", "AAPL", 101, "2026-11-18", 0.3, book="holding")  # the same ticker may be open in two books
+    held = positions.main("buy", "AAPL", 101, "2026-11-18", 3000, book="holding")  # the same ticker may be open in two books
     assert held["book"] == "holding" and held["position"]["book"] == "holding" and held["open_count"] == 1
     with pytest.raises(ValueError, match="already open in holding"):
         positions.main("buy", "AAPL", 102, "2026-11-19", book="holding")
@@ -2368,14 +2382,14 @@ def export_trades(db, monkeypatch):
     sent = []
     monkeypatch.setattr(positions, "datatable_query", lambda name=positions.DATA_TABLE: db)
     monkeypatch.setattr(positions, "send_email", lambda *args: sent.append(args))
-    positions.main("buy", "AAA", 100, "2026-11-02", 0.1, stop=90)
+    positions.main("buy", "AAA", 100, "2026-11-02", 1000, stop=90)
     positions.main("sell", "AAA", 120, "2026-11-06")      # +20% of 1000: +200, 2R
-    positions.main("buy", "BBB", 50, "2026-11-03", 0.2)
+    positions.main("buy", "BBB", 50, "2026-11-03", 2000)
     positions.main("sell", "BBB", 45, "2026-11-10")       # -10% of 2000: -200
-    positions.main("buy", "CCC", 10, "2026-11-04", 0.1)
+    positions.main("buy", "CCC", 10, "2026-11-04", 1000)
     positions.main("sell", "CCC", 10.5, "2026-11-12")     # +5% of 1000: +50
-    positions.main("buy", "DDD", 20, "2026-11-05", 0.15)  # open
-    positions.main("buy", "EEE", 30, "2026-11-05", 0.5, book="holding")  # another book
+    positions.main("buy", "DDD", 20, "2026-11-05", 1500)  # open
+    positions.main("buy", "EEE", 30, "2026-11-05", 25000, book="holding", budget=50000)  # another book
     return sent
 
 

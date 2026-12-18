@@ -1764,6 +1764,7 @@ CREATE TABLE IF NOT EXISTS screener.positions (
     CHECK (sell_date IS NULL OR sell_date >= buy_date)
 );
 ALTER TABLE screener.positions ADD COLUMN IF NOT EXISTS book text NOT NULL DEFAULT 'swing';
+ALTER TABLE screener.positions ADD COLUMN IF NOT EXISTS amount double precision CHECK (amount IS NULL OR amount > 0);
 DROP INDEX IF EXISTS screener.positions_one_open;
 CREATE UNIQUE INDEX IF NOT EXISTS positions_one_open_per_book ON screener.positions (book, ticker) WHERE closed_at IS NULL;
 """
@@ -1925,7 +1926,7 @@ def position_levels(pos, series, i, cfg, signal=None, tight=False):
 
 def position_view(pos):
     return {"id": pos.get("id"), "ticker": pos["ticker"], "buy_date": str(pos["buy_date"])[:10], "buy_price": pos["buy_price"],
-            "size": pos["size"], "note": pos.get("note")}
+            "size": pos["size"], "amount": pos.get("amount"), "note": pos.get("note")}
 
 
 # Fields of a position status that need prices; None when there are none yet (unavailable data, bought today).

@@ -9,7 +9,7 @@ schema:
     - ticker
     - price
     - day
-    - size
+    - amount
     - stop
     - target
     - note
@@ -38,10 +38,10 @@ schema:
       type: string
       description: Day of the buy or sell, YYYY-MM-DD; empty = today
       default: ''
-    size:
+    amount:
       type: number
-      description: 'Buy only: share of the budget, 0.10 = 10%'
-      default: 0.1
+      description: 'Buy only: the money you put in, e.g. 1047; 0 = 10% of the budget'
+      default: 0
     stop:
       type: number
       description: 'Buy only, optional: your stop; 0 = take it from the screener signal, else 2 ATR below the price'
@@ -68,7 +68,7 @@ schema:
       default: ''
     budget:
       type: number
-      description: 'Export only: the budget of this book, for P&L in money (size x budget)'
+      description: 'The budget of this book: a buy stores amount / budget as its share, export shows the KPIs against it'
       default: 10000
   required:
     - action
