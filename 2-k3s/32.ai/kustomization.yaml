@@ -23,6 +23,6 @@ images:
   - name: ghcr.io/niko1221/strata
     newTag: 0.2.32-cuda13@sha256:fd373ddaab5b4714d2b2b7788bd1f1286a8147ffba366c911df8d128f1dfdc20
   - name: ghcr.io/open-webui/open-webui
-    newTag: v0.14.0-ollama@sha256:b502f37f6c09750f700d3c7974f73ebace7dc3b3c4d2a40cc5fbcc6d790c72eb
+    newTag: v0.14.2-ollama@sha256:8ad102128547e9cd3d20680db305e768c551896a165998d0dfaf8e711e97fb12
   - name: ghcr.io/valkey-io/valkey
     newTag: 9.2.2@sha256:1789cb9924bde095461d6d1f4543deefa5929aaff7808a86f4b8f0f275a60b91
