@@ -24,10 +24,6 @@ const manual = new Set([
   'ghcr.io/haveagitgat/tdarr',
   'ghcr.io/haveagitgat/tdarr_node',
 ]);
-// Auto-merged for every update type, majors too, by owner decision.
-const always = new Set([
-  'holyarrs/holyarrs',
-]);
 // Self-built overlay images (TEMP OVERRIDE entries): excluded from Renovate in
 // .github/renovate.json, so extraction must see exactly these names disabled.
 const disabled = new Set([
@@ -48,7 +44,7 @@ for (const dep of deps) {
   }
   for (const updateType of ['digest', 'patch', 'minor', 'major']) {
     const result = await applyPackageRules({ ...base, updateType }, 'test');
-    const expected = always.has(dep.depName) || (!manual.has(dep.depName) && updateType !== 'major');
+    const expected = !manual.has(dep.depName);
     assert.equal(result.automerge, expected, `${dep.depName}: ${updateType}`);
     assert.equal(result.platformAutomerge, platformAutomerge, `${dep.depName}: ${updateType}`);
   }
