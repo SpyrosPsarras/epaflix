@@ -13,12 +13,11 @@ spec:
 
   concurrency: 1
 
+  # Cordon only, no drain: the Job's containers mount the host root without
+  # mount propagation, so a drain inside the Job unstages iSCSI volumes still
+  # held there and loses their unflushed writes (2026-12-16). k3s restarts with
+  # KillMode=process, so pods keep running through the upgrade.
   cordon: true
-
-  drain:
-    force: true
-    skipWaitForDeleteTimeout: 60  # Skip pods that don't terminate within 60s
-    timeout: 300s
 
   nodeSelector:
     matchExpressions:
@@ -51,12 +50,11 @@ spec:
 
   concurrency: 1
 
+  # Cordon only, no drain: the Job's containers mount the host root without
+  # mount propagation, so a drain inside the Job unstages iSCSI volumes still
+  # held there and loses their unflushed writes (2026-12-16). k3s restarts with
+  # KillMode=process, so pods keep running through the upgrade.
   cordon: true
-
-  drain:
-    force: true
-    skipWaitForDeleteTimeout: 60  # Skip pods that don't terminate within 60s
-    timeout: 300s
 
   nodeSelector:
     matchExpressions:
