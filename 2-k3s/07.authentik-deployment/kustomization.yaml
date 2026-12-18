@@ -21,7 +21,7 @@ images:
   - name: restic/restic
     newTag: 0.20.0@sha256:93999df80d4ac6cb148e82d2ef1fe6a81996f17ff535e772723538211b31555a
   - name: ghcr.io/goauthentik/server
-    newTag: 2026.11.0
+    newTag: 2026.11.1
 
 configMapGenerator:
   - name: authentik-blueprint-check-script
