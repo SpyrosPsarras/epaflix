@@ -28,5 +28,9 @@
     "src": ["spypsarras@gmail.com"],
     "dst": ["tag:t3code"],
     "ip": ["tcp:3773"]
+  }],
+  "nodeAttrs": [{
+    "target": ["spypsarras@gmail.com"],
+    "attr": ["silent-disco"]
   }]
 }
