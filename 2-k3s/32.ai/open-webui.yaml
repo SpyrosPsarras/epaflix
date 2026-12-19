@@ -17,6 +17,7 @@ spec:
   template:
     metadata:
       labels:
+        rebalance.epaflix.com/movable: "true"
         app: open-webui
     spec:
       terminationGracePeriodSeconds: 60

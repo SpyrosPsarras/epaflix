@@ -93,6 +93,8 @@ worker:
   enabled: true
   name: worker
   replicas: 1
+  podLabels:
+    rebalance.epaflix.com/movable: "true"
 
   deploymentStrategy:
     type: Recreate

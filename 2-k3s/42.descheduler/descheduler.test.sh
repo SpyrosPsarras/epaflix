@@ -35,14 +35,24 @@ config = {p["name"]: p.get("args", {}) for p in profile["pluginConfig"]}
 evictor = config["DefaultEvictor"]
 if evictor.get("nodeSelector") != workers or evictor.get("nodeFit") is not True:
     fail.append("nodeFit must check only workers 61 to 63")
-if {"key": "app.kubernetes.io/component", "operator": "NotIn", "values": ["volume-backup"]} not in evictor.get("labelSelector", {}).get("matchExpressions", []):
+selector = evictor.get("labelSelector", {}).get("matchExpressions", [])
+if {"key": "app.kubernetes.io/component", "operator": "NotIn", "values": ["volume-backup"]} not in selector:
     fail.append("volume-backup Job pods must not be evictable")
+if {"key": "rebalance.epaflix.com/movable", "operator": "In", "values": ["true"]} not in selector or evictor.get("labelSelector", {}).get("matchLabels"):
+    fail.append("only pods labeled rebalance.epaflix.com/movable=true may be evictable")
+if evictor.get("minPodAge") != "1h":
+    fail.append("minPodAge must be 1h, so a pod that just moved is not moved again")
 protections = evictor.get("podProtections", {})
 classes = {c["name"] for c in protections.get("config", {}).get("PodsWithPVC", {}).get("protectedStorageClasses", [])}
 if "PodsWithPVC" not in protections.get("extraEnabled", []) or not {"local-path", "gpu-local"} <= classes:
     fail.append("pods on local-path and gpu-local volumes must be protected")
 
-excluded = set(config["LowNodeUtilization"].get("evictableNamespaces", {}).get("exclude", []))
+lnu = config["LowNodeUtilization"]
+if lnu.get("useDeviationThresholds") is not True or lnu.get("thresholds") != {"cpu": 7, "memory": 7} or lnu.get("targetThresholds") != {"cpu": 7, "memory": 7}:
+    fail.append("LowNodeUtilization must use 7-point deviation thresholds on cpu and memory")
+if lnu.get("evictionLimits") != {"node": 5}:
+    fail.append("evictionLimits must cap evictions at 5 per node per run")
+excluded = set(lnu.get("evictableNamespaces", {}).get("exclude", []))
 for ns in ("kube-system", "postgres-system", "t3code-homelab", "t3code-work", "t3-build-homelab", "mcp-hub-homelab", "mcp-hub-work"):
     if ns not in excluded:
         fail.append(f"namespace {ns} must be excluded from eviction")
