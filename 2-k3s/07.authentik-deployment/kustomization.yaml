@@ -12,7 +12,7 @@ generators:
 helmCharts:
   - name: authentik
     repo: https://charts.goauthentik.io
-    version: "2026.11.0" # bump in lockstep with the image MINOR
+    version: "2026.11.1" # bump in lockstep with the image MINOR
     releaseName: authentik
     namespace: app-authentik
     valuesFile: helm-values.yaml
