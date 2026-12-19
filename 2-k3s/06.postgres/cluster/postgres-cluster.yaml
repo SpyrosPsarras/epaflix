@@ -40,6 +40,12 @@ spec:
   postgresGID: 26
   postgresUID: 26
   postgresql:
+    # A commit waits until one standby on another host has it, so the primary's node doesn't matter.
+    # preferred: with no healthy standby, writes go on unprotected instead of stopping (PostgresNoSyncStandby alerts).
+    synchronous:
+      method: any
+      number: 1
+      dataDurability: preferred
     extensions:
       - name: vchord
         image:

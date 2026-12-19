@@ -4523,49 +4523,37 @@ tests:
       - eval_time: 20m
         alertname: OpenclawWindmillDown
         exp_alerts: []
-  - name: CNPG primary on worker-62 fires after an hour, also while kube_pod_info has two series for the pod
+  - name: Postgres without a synchronous standby fires after 15 minutes
     interval: 1m
     input_series:
-      - series: 'cnpg_pg_replication_in_recovery{namespace="postgres-system",pod="postgres-cluster-2"}'
-        values: '0x70'
-      - series: 'cnpg_pg_replication_in_recovery{namespace="postgres-system",pod="postgres-cluster-1"}'
-        values: '1x70'
-      - series: 'kube_pod_info{namespace="postgres-system",pod="postgres-cluster-2",node="k3s-worker-62",uid="old"}'
-        values: '1x40'
-      - series: 'kube_pod_info{namespace="postgres-system",pod="postgres-cluster-2",node="k3s-worker-62",uid="new"}'
-        values: '_x38 1x32'
-      - series: 'kube_pod_info{namespace="postgres-system",pod="postgres-cluster-1",node="k3s-worker-61",uid="a"}'
-        values: '1x70'
+      - series: 'cnpg_collector_sync_replicas{namespace="postgres-system",pod="postgres-cluster-1",value="observed"}'
+        values: '1x10 0x30'
+      - series: 'cnpg_collector_sync_replicas{namespace="postgres-system",pod="postgres-cluster-1",value="expected"}'
+        values: '0x40'
     alert_rule_test:
-      - eval_time: 59m
-        alertname: PostgresPrimaryOnWorker62
+      - eval_time: 25m
+        alertname: PostgresNoSyncStandby
         exp_alerts: []
-      - eval_time: 60m
-        alertname: PostgresPrimaryOnWorker62
+      - eval_time: 26m
+        alertname: PostgresNoSyncStandby
         exp_alerts:
           - exp_labels:
               namespace: postgres-system
-              pod: postgres-cluster-2
-              node: k3s-worker-62
               severity: warning
               component: postgres
             exp_annotations:
-              summary: "The CNPG primary runs on k3s-worker-62"
-              description: "postgres-cluster-2 has been the primary on k3s-worker-62 for an hour. That worker boots from a TrueNAS zvol with sync=disabled, so a TrueNAS crash loses the last seconds of commits. Move the primary back to k3s-worker-61: README.md#postgres-primary."
-  - name: CNPG primary on worker-61 stays silent
+              summary: "postgres-cluster commits have no synchronous standby"
+              description: "For 15m no standby has confirmed commits, so postgres-cluster runs unprotected: losing the primary's node loses the last commits. Check that the two replicas are Ready and streaming (kubectl -n postgres-system get clusters.postgresql.cnpg.io). README.md#postgres-primary."
+  - name: Postgres with a synchronous standby stays silent, also across a switchover
     interval: 1m
     input_series:
-      - series: 'cnpg_pg_replication_in_recovery{namespace="postgres-system",pod="postgres-cluster-1"}'
-        values: '0x90'
-      - series: 'cnpg_pg_replication_in_recovery{namespace="postgres-system",pod="postgres-cluster-2"}'
-        values: '1x90'
-      - series: 'kube_pod_info{namespace="postgres-system",pod="postgres-cluster-1",node="k3s-worker-61",uid="a"}'
-        values: '1x90'
-      - series: 'kube_pod_info{namespace="postgres-system",pod="postgres-cluster-2",node="k3s-worker-62",uid="b"}'
-        values: '1x90'
+      - series: 'cnpg_collector_sync_replicas{namespace="postgres-system",pod="postgres-cluster-1",value="observed"}'
+        values: '1x30 _x30'
+      - series: 'cnpg_collector_sync_replicas{namespace="postgres-system",pod="postgres-cluster-11",value="observed"}'
+        values: '_x29 1x31'
     alert_rule_test:
-      - eval_time: 90m
-        alertname: PostgresPrimaryOnWorker62
+      - eval_time: 60m
+        alertname: PostgresNoSyncStandby
         exp_alerts: []
 
   - interval: 1m
