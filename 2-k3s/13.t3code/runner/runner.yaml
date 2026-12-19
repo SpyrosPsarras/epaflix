@@ -38,7 +38,7 @@ spec:
                     values: [k3s-worker-61, k3s-worker-64]
       containers:
         - name: runner
-          image: ghcr.io/spyrospsarras/t3-runtime:runner-inputs-83d01d355d76e0825c1e082963fb51c3
+          image: ghcr.io/spyrospsarras/t3-runtime:runner-inputs-09c3a12c6186d5a1e76c2f34b6ac3cae
           imagePullPolicy: IfNotPresent
           ports:
             - name: ssh
