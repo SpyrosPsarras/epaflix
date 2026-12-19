@@ -338,6 +338,7 @@ class RuntimeTests(RuntimeChecks, unittest.TestCase):
         self.assertIn(str(self.inputs), safety['secret_protection']['deny_paths'])
         self.assertIn(str(self.home / '.config/t3-sshd'), safety['secret_protection']['deny_paths'])
         self.assertIn(str(self.home / '.config/tea'), safety['secret_protection']['deny_paths'])
+        self.assertIn(str(self.home / '.local/share/forgejo-cli'), safety['secret_protection']['deny_paths'])
         hook = self.home / '.config/t3-policy/guard.py'
         result = subprocess.run(['python3', str(hook)], input=json.dumps({'tool_input': {'command': 'git push'}}), text=True)
         self.assertEqual(result.returncode, 2)

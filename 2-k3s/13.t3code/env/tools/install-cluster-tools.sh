@@ -41,6 +41,11 @@ curl -fsSL -o "$tmp/$tea_xz.sha256" "https://dl.gitea.com/tea/${TEA_VERSION}/$te
 (cd "$tmp" && sha256sum -c "$tea_xz.sha256")
 xz -d "$tmp/$tea_xz"
 install -m 0755 "$tmp/tea-${TEA_VERSION}-linux-amd64" /usr/local/bin/tea
+# Codeberg publishes no fj checksums, so versions.env pins the archive's SHA-256.
+curl -fsSL -o "$tmp/fj.tar.gz" "https://codeberg.org/forgejo-contrib/forgejo-cli/releases/download/v${FJ_VERSION}/forgejo-cli-x86_64-linux.tar.gz"
+echo "$FJ_SHA256  $tmp/fj.tar.gz" | sha256sum -c
+tar -xzf "$tmp/fj.tar.gz" -C "$tmp" fj
+install -m 0755 "$tmp/fj" /usr/local/bin/fj
 if [[ ${T3_RUNTIME_VARIANT:-} == work ]]; then
   kubelogin_url="https://github.com/Azure/kubelogin/releases/download/v${KUBELOGIN_VERSION}"
   curl -fsSL -o "$tmp/kubelogin-linux-amd64.zip" "$kubelogin_url/kubelogin-linux-amd64.zip"
