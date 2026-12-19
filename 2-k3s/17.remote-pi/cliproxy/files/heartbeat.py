@@ -25,6 +25,11 @@ that is later than that, or running outside its scheduled hours, fails without
 probing; the failed job raises KubeJobFailedLastRun. CLIProxyAPI drops Anthropic's
 ratelimit headers (checked 2026-10-08), so the window end cannot be read back
 instead.
+
+A probe answered with HTTP 429 and error code rate_limit_error means the account's
+usage is spent: the login works, only the window could not be opened. The run
+prints one warning line and succeeds. It does not retry, so the timing above
+holds. Every other error, a 429 with another code included, still fails the run.
 """
 import json
 import os
@@ -39,7 +44,22 @@ BASE = os.environ["CLIPROXY_URL"]
 KEY = os.environ["CLIPROXY_API_KEY"]
 
 
-def get_json(path, headers=None, body=None, timeout=120):
+class UsageLimited(Exception):
+    """A 429 rate_limit_error: the account's usage is spent."""
+
+
+def usage_limit(code, body):
+    """The error object of a 429 whose code is rate_limit_error, else None."""
+    if code != 429:
+        return None
+    try:
+        error = json.loads(body).get("error")
+    except (ValueError, AttributeError):
+        return None
+    return error if isinstance(error, dict) and error.get("code") == "rate_limit_error" else None
+
+
+def get_json(path, headers=None, body=None, timeout=120, usage_limit_ok=False):
     request = urllib.request.Request(
         BASE + path,
         data=None if body is None else json.dumps(body).encode(),
@@ -49,36 +69,51 @@ def get_json(path, headers=None, body=None, timeout=120):
         with urllib.request.urlopen(request, timeout=timeout) as response:
             return json.load(response)
     except urllib.error.HTTPError as error:
-        sys.exit(f"{path}: http {error.code} {error.read()[:400].decode(errors='replace')}")
+        text = error.read()
+        limit = usage_limit(error.code, text)
+        if usage_limit_ok and limit is not None:
+            raise UsageLimited(limit)
+        sys.exit(f"{path}: http {error.code} {text[:400].decode(errors='replace')}")
     except urllib.error.URLError as error:
         sys.exit(f"{path}: {error.reason}")
 
 
-# Without anthropic-version, CLIProxyAPI answers in the OpenAI list shape, whose
-# ids are the routable model names. The Anthropic shape rewrites ids.
-catalog = get_json("/v1/models")["data"]
-models = sorted(m["id"] for m in catalog if m.get("owned_by") == "anthropic")
-if not models:
-    sys.exit(f"no anthropic-owned model among {len(catalog)} catalog entries: "
-             "Claude credential missing or expired")
-model = models[0]
-oslo = ZoneInfo("Europe/Oslo")
-now = datetime.now(oslo)
-if now.hour not in (5, 10, 15, 20):
-    sys.exit(f"running at {now:%H:%M}, outside the 05/10/15/20 schedule: skipping so no reset moves")
-target = now.replace(minute=0, second=0, microsecond=0) + timedelta(seconds=24 * now.hour)
-print(f"probing {model} (1 of {len(models)} anthropic-owned) at {target:%H:%M:%S}")
-time.sleep(max(0, (target - now).total_seconds()))
-late = (datetime.now(oslo) - target).total_seconds()
-if late > 60:
-    sys.exit(f"{late:.0f}s past the probe target: skipping so the next run's reset survives")
+def main():
+    # Without anthropic-version, CLIProxyAPI answers in the OpenAI list shape, whose
+    # ids are the routable model names. The Anthropic shape rewrites ids.
+    catalog = get_json("/v1/models")["data"]
+    models = sorted(m["id"] for m in catalog if m.get("owned_by") == "anthropic")
+    if not models:
+        sys.exit(f"no anthropic-owned model among {len(catalog)} catalog entries: "
+                 "Claude credential missing or expired")
+    model = models[0]
+    oslo = ZoneInfo("Europe/Oslo")
+    now = datetime.now(oslo)
+    if now.hour not in (5, 10, 15, 20):
+        sys.exit(f"running at {now:%H:%M}, outside the 05/10/15/20 schedule: skipping so no reset moves")
+    target = now.replace(minute=0, second=0, microsecond=0) + timedelta(seconds=24 * now.hour)
+    print(f"probing {model} (1 of {len(models)} anthropic-owned) at {target:%H:%M:%S}")
+    time.sleep(max(0, (target - now).total_seconds()))
+    late = (datetime.now(oslo) - target).total_seconds()
+    if late > 60:
+        sys.exit(f"{late:.0f}s past the probe target: skipping so the next run's reset survives")
 
-reply = get_json(
-    "/v1/messages",
-    {"x-api-key": KEY, "content-type": "application/json", "anthropic-version": "2023-06-01"},
-    {"model": model, "max_tokens": 16, "messages": [{"role": "user", "content": "just reply pong"}]},
-    timeout=30,
-)
-if reply.get("type") != "message":
-    sys.exit(f"unexpected response: {json.dumps(reply)[:400]}")
-print(json.dumps(reply)[:400])
+    try:
+        reply = get_json(
+            "/v1/messages",
+            {"x-api-key": KEY, "content-type": "application/json", "anthropic-version": "2023-06-01"},
+            {"model": model, "max_tokens": 16, "messages": [{"role": "user", "content": "just reply pong"}]},
+            timeout=30,
+            usage_limit_ok=True,
+        )
+    except UsageLimited as limited:
+        print(f"warning: usage limit reached on {model}: window not opened, "
+              f"retry_after {limited.args[0].get('retry_after_seconds', '?')}s")
+        return
+    if reply.get("type") != "message":
+        sys.exit(f"unexpected response: {json.dumps(reply)[:400]}")
+    print(json.dumps(reply)[:400])
+
+
+if __name__ == "__main__":
+    main()

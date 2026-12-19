@@ -5,6 +5,8 @@ The proxy config and credentials live in the `cliproxy` Postgres database. Chang
 them in the management panel. To restore them, recover the CNPG cluster to a point
 in time.
 
+The pod and heartbeat scripts run from the private code image `homelab/proxy-runtime` (`image/cliproxy` on Forgejo), pinned by digest in `../kustomization.yaml`; `files/` here is only the rollback copy. To change a script, open a pull request there: agents push the branch and call the Forgejo API with the vault item `git.epaflix.com` through `vault run`, merging releases the image, then pin the new digest here and mirror the file into `files/`.
+
 On a fresh database without a backup, set `plugins.enabled: true` in the panel.
 The default is `false`, which loads no plugins.
 

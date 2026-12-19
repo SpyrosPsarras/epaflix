@@ -553,6 +553,7 @@ jobs:
           python3 2-k3s/13.t3code/env/files/t3-pi-settings.test.py
           python3 2-k3s/17.remote-pi/cliproxy/tools/client-backend.test.py -v
           python3 2-k3s/17.remote-pi/cliproxy/tools/ha.test.py -v
+          python3 2-k3s/17.remote-pi/cliproxy/tools/heartbeat.test.py -v
           python3 2-k3s/13.t3code-homelab/tools/rbac.test.py -v
           python3 2-k3s/13.t3code/env/tools/private-config.test.py
           bash 2-k3s/13.t3code/env/files/selftest.sh
