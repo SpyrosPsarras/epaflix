@@ -15,7 +15,7 @@ child=""
 paused=false
 watchdog=""
 snapshot=""
-pending=""
+finalize=false
 stopped=false
 
 log() { printf '%s %s\n' "$(date -u +%H:%M:%S)" "$*"; }
@@ -86,8 +86,8 @@ cleanup() {
   [ -n "$watchdog" ] && kill "$watchdog" 2>/dev/null || true
   stop_child
   if [ "$paused" = true ]; then resume || rc=1; fi
-  # A snapshot restic wrote but nobody tagged or forgot: never leave it behind unverified.
-  if [ -n "$pending" ]; then forget "$pending"; rc=1; fi
+  # A backup that ran but was neither tagged nor forgotten: forget whatever snapshot restic wrote.
+  if [ "$finalize" = true ]; then forget "$(snapshot_id 2>/dev/null || true)"; rc=1; fi
   exit "$rc"
 }
 trap cleanup EXIT
@@ -151,6 +151,7 @@ write_manifest() {
 }
 
 backup() {
+  finalize=true
   set -f
   for e in $EXCLUDES; do
     case $e in /*) set -- "$@" --exclude "$MOUNT$e" ;; *) set -- "$@" --exclude "$MOUNT/**/$e" ;; esac
@@ -162,7 +163,7 @@ backup() {
 snapshot_id() { jq -r 'select(.message_type == "summary") | .snapshot_id // empty' "$WORK/backup.json" | tail -n 1; }
 
 forget() {
-  pending=""
+  finalize=false
   [ -n "$1" ] || return 0
   timeout -k 1 60 restic forget "$1" >/dev/null 2>&1 || log "WARNING: could not forget snapshot $1"
 }
@@ -175,7 +176,7 @@ tag_verified() {
     log "ERROR: tagging $1 verified did not change exactly one snapshot"
     return 1
   fi
-  pending=""
+  finalize=false
   log "verified snapshot new_snapshot_id=$new"
 }
 
@@ -186,7 +187,6 @@ run_live() {
     rc=0
     backup "$MOUNT" || rc=$?
     snapshot=$(snapshot_id)
-    pending=$snapshot
     [ "$rc" = 0 ] && break
     forget "$snapshot"
     if [ "$rc" = 3 ] && [ "$attempt" = 1 ]; then attempt=2; log "restic exit 3, retrying once"; continue; fi
@@ -231,7 +231,6 @@ run_stop() {
   rc=0
   backup "$MOUNT" "$WORK/.backup-manifest" || rc=$?
   snapshot=$(snapshot_id)
-  pending=$snapshot
   clean=true
   [ "$rc" = 0 ] || { clean=false; log "ERROR: restic backup exit $rc"; }
   if [ "$(kube get deployment "$DEPLOYMENT" -o 'jsonpath={.metadata.generation}')" != "$generation" ] || [ "$(live_pods)" != 0 ]; then
