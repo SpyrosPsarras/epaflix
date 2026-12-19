@@ -8,7 +8,7 @@ The hubs' `skills-mcp` pods read `spypsarras/skills` (homelab) and `spypsarras/s
 
 Token clients skip Authentik. Route `forgejo-token-https` sends Git smart-HTTP requests (`/<owner>/<repo>/info/refs`, `git-upload-pack`, `git-receive-pack`) and `/api/v1/` requests that carry `Authorization: token …` straight to Forgejo, which then requires a valid token. Browsers and API calls without a token still go through forward auth.
 
-T3 Code reaches Forgejo through `tea`. The homelab and work pods sign in as `skills-homelab-bot` and `skills-work-bot` with a second token each, and the laptop signs in as `spypsarras`. The pod tokens come from `13.t3code/env/tools/forgejo-grant.py`, see the [Forgejo grant](../13.t3code/env/isolated-runtime.md#forgejo-grant).
+T3 Code reaches Forgejo through `fj` (Forgejo CLI 0.6 or later); its Forgejo provider ignores `tea`, and it finds `git.epaflix.com` only through an `fj` login, because the name contains neither `forgejo` nor `gitea`. The homelab and work pods sign in as `skills-homelab-bot` and `skills-work-bot` with a second token each, and the laptop signs in as `spypsarras` with its own token `t3-laptop-fj-<date>` (`fj --host https://git.epaflix.com auth add-token`, token on stdin). The pod tokens come from `13.t3code/env/tools/forgejo-grant.py`, see the [Forgejo grant](../13.t3code/env/isolated-runtime.md#forgejo-grant).
 
 ## Registry and runner access
 

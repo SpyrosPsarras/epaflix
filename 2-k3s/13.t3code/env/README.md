@@ -4,7 +4,7 @@ The homelab and work T3 pods (`../../13.t3code-homelab/` and `../../13.t3code-wo
 
 - Debian packages live in `tools/os-packages.txt`.
 - Pi, Claude Code, Codex, T3 and Pi extension pins live in `tools/package.json` and its npm lockfile.
-- Helm, Kustomize, Argo CD, SOPS, GitHub CLI, Gitea CLI (`tea`, for Forgejo) and kubelogin versions live in `../versions.env`.
+- Helm, Kustomize, Argo CD, SOPS, GitHub CLI, Gitea CLI (`tea`, for Forgejo Git credentials), Forgejo CLI (`fj`, for T3 Code's Forgejo provider) and kubelogin versions live in `../versions.env`.
 
 The Dockerfile has no default variant: pass `--build-arg T3_RUNTIME_VARIANT=homelab` or `work`. Homelab omits Azure CLI. Work includes Azure CLI and kubelogin. Both keep the pinned T3, Pi, Claude Code, Codex and cluster tools and provide `/etc/codex` for enforced requirements. See the [homelab backend](../../13.t3code-homelab/README.md) and [work backend](../../13.t3code-work/README.md) for required private inputs and remaining live acceptance.
 

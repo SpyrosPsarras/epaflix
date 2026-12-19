@@ -28,11 +28,11 @@ configuration is an application boundary, not a network firewall.
 
 ## Forgejo grant
 
-The optional `forgejo-token` grant signs `tea` in to `https://git.epaflix.com` as bot
-`skills-homelab-bot` or `skills-work-bot`. T3 Code's Forgejo source control provider uses that
-login. Startup writes `~/.config/tea/config.yml` with mode 0600 and sends Git
-credentials for that host through `tea login helper`. Without the grant,
-startup removes both.
+The optional `forgejo-token` grant signs `tea` and `fj` in to `https://git.epaflix.com` as bot
+`skills-homelab-bot` or `skills-work-bot`. T3 Code's Forgejo source control provider reads the
+`fj` login; `tea` sends Git credentials for that host through `tea login helper`. Startup writes
+`~/.config/tea/config.yml` and `~/.local/share/forgejo-cli/keys.json` with mode 0600. Without
+the grant, startup removes both files and the helper.
 
 Add the grant in step A3 of a full [input rotation](#input-rotation), from the
 desktop:

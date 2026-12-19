@@ -26,13 +26,17 @@ if [[ $(read_config gitAuth) == github-token ]]; then
   git config --global credential.helper /scripts/git-credential-github.sh
 fi
 tea_config=$HOME/.config/tea/config.yml
-rm -f "$tea_config"
+fj_keys=$HOME/.local/share/forgejo-cli/keys.json
+rm -f "$tea_config" "$fj_keys"
 git config --global --unset-all credential.https://git.epaflix.com.helper || true
 if [[ -n ${FORGEJO_TOKEN:-} ]]; then
   [[ $FORGEJO_TOKEN =~ ^[0-9a-f]{40}$ ]]
   mkdir -p "${tea_config%/*}"
   (umask 077; printf 'logins:\n  - name: git.epaflix.com\n    url: https://git.epaflix.com\n    token: %s\n    default: true\n    user: skills-%s-bot\n' \
     "$FORGEJO_TOKEN" "$MCP_HUB_INSTANCE" > "$tea_config")
+  mkdir -p "${fj_keys%/*}"
+  (umask 077; printf '{"hosts":{"git.epaflix.com":{"type":"Application","token":"%s"}},"aliases":{},"default_ssh":[]}\n' \
+    "$FORGEJO_TOKEN" > "$fj_keys")
   git config --global credential.https://git.epaflix.com.helper ''
   git config --global --add credential.https://git.epaflix.com.helper '!tea login helper'
 fi
