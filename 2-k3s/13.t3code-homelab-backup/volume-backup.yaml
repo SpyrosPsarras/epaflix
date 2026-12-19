@@ -193,7 +193,7 @@ spec:
                 cpu: 50m
                 memory: 128Mi
               limits:
-                memory: 4Gi
+                memory: 2Gi
             volumeMounts:
             - name: data
               mountPath: /data
@@ -210,7 +210,7 @@ spec:
               readOnly: true
           - name: work
             emptyDir:
-              sizeLimit: 8Gi
+              sizeLimit: 4Gi
           - name: scripts
             configMap:
               name: volume-backup-scripts
@@ -287,7 +287,7 @@ spec:
                 cpu: 50m
                 memory: 128Mi
               limits:
-                memory: 4Gi
+                memory: 2Gi
             volumeMounts:
             - name: work
               mountPath: /work
@@ -297,7 +297,7 @@ spec:
           volumes:
           - name: work
             emptyDir:
-              sizeLimit: 8Gi
+              sizeLimit: 4Gi
           - name: scripts
             configMap:
               name: volume-backup-scripts
