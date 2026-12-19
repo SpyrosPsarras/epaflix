@@ -20,6 +20,26 @@ HolyArrs matches a returning person by the Authentik user UUID (`sub_mode: user_
 - `HOLYARRS_TRACKER_CHECK=off`: the seeder check would scrape trackers from the home address, outside qBittorrent's VPN.
 - Every Jellyfin notification ends in a full library refresh.
 
+## Subtitles
+
+Greek titles want no Greek subtitles (owner decision 2026-12-19): the Whisper plugin would otherwise write Greek subtitles from the Greek audio, and HolyArrs stops searching for person-made ones there. Each Greek title carries its own subtitle wish without `el`, keeping the rest of the default list (`en`, `no`, `ru` translated from `en`):
+
+- shows: Μπαμπά, σ'αγαπώ!, Camping, Greece’s Next Top Model, Murders on the Belfry, First Dates (Greece), MasterChef Greece, Black Paintings;
+- movies: Kapodistrias: The Governor, Sweet Bunch, A Hail of Bullets, In the Nick of Time - 20 Years Later, What Soul Will You Surrender, Child? — Part One.
+
+The settings before the change are in `/media/backups/holyarrs-settings-2026-12-19/pre-greek-wishes/`.
+
+A new Greek title needs the same wish: TMDB original language `el`, or Greek audio under another TMDB language, as First Dates (Greece) is listed as English. Set it with `PUT /api/v1/titles/{id}/subtitle-wish` and this body:
+
+```json
+{"inherit":false,"languages":[
+  {"language":"en","hearing_impaired":"normal","forced":false},
+  {"language":"no","hearing_impaired":"normal","forced":false},
+  {"language":"ru","hearing_impaired":"normal","forced":false,"translate_from":"en"}]}
+```
+
+Then check in `GET /api/v1/titles/{id}/subtitles` that every file shows `"from":"title"` and no `el` in `wish.languages`. A title wish replaces the whole default list, so a change to the default list must be repeated on these titles. A check of Greek titles that still want `el` is proposed for the weekly subtitle report; until it is added there, run the check above by hand.
+
 ## Prowlarr
 
 Prowlarr syncs indexers to three HolyArrs apps, set in Prowlarr's UI: `HolyArrs Movies` and `HolyArrs TV shows` are untagged, and `HolyArrs Music` carries the `music` tag, as the old Lidarr app does. They reach HolyArrs at `http://holyarrs:6262`, not the public address, which redirects. HolyArrs reads only IPTorrents, Nyaa, Knaben, TorrentsCSV, YTS and SubsPlease by itself, so the other sites keep coming through Prowlarr. Prowlarr skips an indexer whose categories do not overlap the app's sync categories, and the `prowlarr-appsync-drift` check cannot see categories. An untagged music app made the check fail from 2026-12-06 on AvistaZ, which offers only movie and TV categories. Tag a new indexer `music` only if it carries audio categories. The old `Sonarr` and `Radarr` Prowlarr apps were deleted on 2026-12-11; `Lidarr` stays.
