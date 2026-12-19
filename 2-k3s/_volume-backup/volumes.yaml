@@ -81,8 +81,9 @@ volumes:
     deploymentName: homelab
     selector: {app.kubernetes.io/name: t3code, statefulset.kubernetes.io/pod-name: homelab-0}
     start: "03:44"
-    # The first backup (852k files) peaked at 2.8 GiB of restic memory on 2026-12-11.
-    memoryGi: 4
+    # Nine runs to 2026-12-19, the first full backup included, peaked at 565 MiB RSS; the 2.8 GiB working set
+    # seen on 2026-12-11 was page cache. The restic cache holds about 230 MiB of tree and index data.
+    memoryGi: 2
     excludes: [node_modules, __pycache__, .cache, .venv, venv, /.t3/runtime, /.npm, /.venvs, /.dotnet, /.local/tmp,
                /.local/android, /.local/go-toolchain, /.local/jdks, /.local/share/pnpm, /.local/share/NuGet, /tmp]
 

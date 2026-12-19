@@ -189,7 +189,7 @@ class RenderTest(unittest.TestCase):
                 self.assertEqual(pod["containers"][0]["resources"]["limits"]["memory"], f"{gi}Gi", d["metadata"]["name"])
                 work = next(v for v in pod["volumes"] if v["name"] == "work")
                 self.assertEqual(work["emptyDir"]["sizeLimit"], f"{2 * gi}Gi", d["metadata"]["name"])
-        self.assertIn(4, [r.get("memoryGi") for r in table()["volumes"]])
+        self.assertTrue(any(r.get("memoryGi", 1) > 1 for r in table()["volumes"]))
 
     def test_namespace_plumbing(self):
         t = table()

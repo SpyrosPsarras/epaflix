@@ -73,7 +73,7 @@ def excludes(row):
 
 
 def memory_gi(rows):
-    """restic needs about 3 GiB for a large home's index; most volumes fit in 1."""
+    """Memory limit in GiB; the work volume (restic cache and temp) gets twice that. Most volumes fit in 1."""
     return max([1] + [r.get("memoryGi", 1) for r in rows])
 
 
