@@ -21,7 +21,7 @@ images:
   - name: alpine/kubectl
     newTag: 1.37.4@sha256:136244cac5bf940974aaf48ff41e9a97337d1c48414609a0bdabad914f483fba
   - name: ghcr.io/niko1221/strata
-    newTag: 0.2.32-cuda13@sha256:fd373ddaab5b4714d2b2b7788bd1f1286a8147ffba366c911df8d128f1dfdc20
+    newTag: 0.2.35-cuda13@sha256:46dacd9f5ddd0c6057744243276d88161e27ae6be406eed9cc08e81e4d3b7836
   - name: ghcr.io/open-webui/open-webui
     newTag: v0.14.2-ollama@sha256:8ad102128547e9cd3d20680db305e768c551896a165998d0dfaf8e711e97fb12
   - name: ghcr.io/valkey-io/valkey
