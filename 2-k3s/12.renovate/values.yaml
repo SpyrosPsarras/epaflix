@@ -7,8 +7,8 @@ renovate:
   existingSecret: renovate-ce
   mendRnvAcceptTos: "y"
   mendRnvPlatform: github
-  # The GitOps repo and the public image packaging repos (one per upstream-based image).
-  mendRnvAutoDiscoverFilter: SpyrosPsarras/epaflix,SpyrosPsarras/airvpn-bluetit,SpyrosPsarras/lingarr-image,SpyrosPsarras/llama-prism-image,SpyrosPsarras/openclaw-discord-image,SpyrosPsarras/immich-chart
+  # The GitOps repo, the public image packaging repos (one per upstream-based image) and the Windmill screener.
+  mendRnvAutoDiscoverFilter: SpyrosPsarras/epaflix,SpyrosPsarras/airvpn-bluetit,SpyrosPsarras/lingarr-image,SpyrosPsarras/llama-prism-image,SpyrosPsarras/openclaw-discord-image,SpyrosPsarras/immich-chart,SpyrosPsarras/windmill-screener
   mendRnvCronJobSchedulerAll: "0 * * * *"
   mendRnvPrometheusMetricsEnabled: true
   mendRnvWorkerExecutionTimeout: 30

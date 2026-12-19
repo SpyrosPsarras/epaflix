@@ -7,7 +7,7 @@ metadata:
   labels:
     app.kubernetes.io/name: windmill-deploy
 spec:
-  schedule: "* * * * *"
+  schedule: "*/10 * * * *"
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 1
   failedJobsHistoryLimit: 3
@@ -29,6 +29,26 @@ spec:
             runAsGroup: 1000
             seccompProfile:
               type: RuntimeDefault
+          initContainers:
+            # The screener bundle from SpyrosPsarras/windmill-screener, pinned by digest (Renovate moves it).
+            - name: copy-screener
+              image: ghcr.io/spyrospsarras/windmill-screener:latest@sha256:686588ec9cee32669c47f18eb352b5c76e122e9fbb1ce031ea2435cd84d8a423
+              args: [/bundle/., /screener/]
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
+              volumeMounts:
+                - name: bundle
+                  mountPath: /screener
+              resources:
+                requests:
+                  cpu: "10m"
+                  memory: "8Mi"
+                limits:
+                  memory: "32Mi"
           containers:
             - name: windmill-deploy
               image: docker.io/library/node:24.24.0-trixie-slim@sha256:dba4ec110a0d6a2f5c030319586a231e634325e344b80577e25f9cbf303aa6f7
@@ -57,6 +77,9 @@ spec:
                 - name: scripts
                   mountPath: /scripts
                   readOnly: true
+                - name: bundle
+                  mountPath: /bundle
+                  readOnly: true
                 - name: tmp
                   mountPath: /tmp
               resources:
@@ -69,6 +92,9 @@ spec:
             - name: scripts
               configMap:
                 name: windmill-deploy-script
+            - name: bundle
+              emptyDir:
+                sizeLimit: 64Mi
             - name: tmp
               emptyDir:
                 sizeLimit: 512Mi

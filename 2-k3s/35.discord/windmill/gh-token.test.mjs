@@ -44,7 +44,7 @@ test("appJwt signs an RS256 JWT for the App", () => {
   assert.ok(verify("sha256", Buffer.from(`${header}.${payload}`), publicKey, Buffer.from(signature, "base64url")));
 });
 
-test("refresh writes the token and asks only for epaflix", async () => {
+test("refresh writes the token and asks only for windmill-screener", async () => {
   const { env, calls } = setup(new Response(JSON.stringify({ token: "t" }), { status: 201 }));
   await refresh(env);
   assert.equal(readFileSync(env.GH_TOKEN_FILE, "utf8"), "t");
@@ -54,7 +54,7 @@ test("refresh writes the token and asks only for epaflix", async () => {
   assert.equal(calls[0].init.method, "POST");
   assert.match(calls[0].init.headers.Authorization, /^Bearer [\w-]+\.[\w-]+\.[\w-]+$/);
   assert.deepEqual(JSON.parse(calls[0].init.body), {
-    repositories: ["epaflix"],
+    repositories: ["windmill-screener"],
     permissions: { contents: "write", pull_requests: "write", checks: "read", statuses: "read", actions: "read" },
   });
 });

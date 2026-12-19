@@ -52,6 +52,13 @@
       "automerge": false
     },
     {
+      "description": "Windmill screener bundle from SpyrosPsarras/windmill-screener: every merge there publishes a new digest of :latest, and this PR promotes it to the windmill-deploy CronJob, which pushes it within 10 minutes of the Argo sync. Any time, no release-age wait, auto-merge after CI, so a screener change reaches Windmill in about 1-2 hours (owner decision D6, P4).",
+      "matchPackageNames": ["ghcr.io/spyrospsarras/windmill-screener"],
+      "schedule": ["at any time"],
+      "minimumReleaseAge": null,
+      "automerge": true
+    },
+    {
       "description": "The openclaw-discord image: the OpenClaw base image and its @openclaw/discord and @openclaw/searxng-plugin pins must move together (the plugins declare a peer on the matching openclaw), so one group, reviewed by hand. sync-lock.sh rebuilds the lock with the base image's npm: Renovate left #2290's lock stale, and its own npm 12 step refused registry tarballs (EALLOWREMOTE) on #2560 and committed a broken lock, so Renovate's lock update is skipped and only sync-lock.sh writes it.",
       "matchFileNames": [
         "images/openclaw-discord/**"
