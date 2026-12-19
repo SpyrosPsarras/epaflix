@@ -15,6 +15,8 @@ child=""
 paused=false
 watchdog=""
 snapshot=""
+pending=""
+stopped=false
 
 log() { printf '%s %s\n' "$(date -u +%H:%M:%S)" "$*"; }
 
@@ -60,7 +62,12 @@ resume() {
   while [ "$attempt" -le 3 ]; do
     if scale 0 "$REPLICAS"; then paused=false; log "resumed $DEPLOYMENT"; return 0; fi
     now=$(replicas) || now=""
-    if [ "$now" = "$REPLICAS" ]; then paused=false; log "resumed $DEPLOYMENT"; return 0; fi
+    if [ "$now" = "$REPLICAS" ]; then
+      paused=false
+      # A first resume that finds the app already up means the stop never landed.
+      if [ "$stopped" = true ] || [ "$attempt" -gt 1 ]; then log "resumed $DEPLOYMENT"; else log "$DEPLOYMENT was never stopped; still at $REPLICAS"; fi
+      return 0
+    fi
     if [ -n "$now" ] && [ "$now" != 0 ]; then
       paused=false
       log "ERROR: $DEPLOYMENT replicas changed to $now by someone else; left as found"
@@ -79,6 +86,8 @@ cleanup() {
   [ -n "$watchdog" ] && kill "$watchdog" 2>/dev/null || true
   stop_child
   if [ "$paused" = true ]; then resume || rc=1; fi
+  # A snapshot restic wrote but nobody tagged or forgot: never leave it behind unverified.
+  if [ -n "$pending" ]; then forget "$pending"; rc=1; fi
   exit "$rc"
 }
 trap cleanup EXIT
@@ -153,6 +162,7 @@ backup() {
 snapshot_id() { jq -r 'select(.message_type == "summary") | .snapshot_id // empty' "$WORK/backup.json" | tail -n 1; }
 
 forget() {
+  pending=""
   [ -n "$1" ] || return 0
   timeout -k 1 60 restic forget "$1" >/dev/null 2>&1 || log "WARNING: could not forget snapshot $1"
 }
@@ -165,6 +175,7 @@ tag_verified() {
     log "ERROR: tagging $1 verified did not change exactly one snapshot"
     return 1
   fi
+  pending=""
   log "verified snapshot new_snapshot_id=$new"
 }
 
@@ -175,6 +186,7 @@ run_live() {
     rc=0
     backup "$MOUNT" || rc=$?
     snapshot=$(snapshot_id)
+    pending=$snapshot
     [ "$rc" = 0 ] && break
     forget "$snapshot"
     if [ "$rc" = 3 ] && [ "$attempt" = 1 ]; then attempt=2; log "restic exit 3, retrying once"; continue; fi
@@ -219,6 +231,7 @@ run_stop() {
   rc=0
   backup "$MOUNT" "$WORK/.backup-manifest" || rc=$?
   snapshot=$(snapshot_id)
+  pending=$snapshot
   clean=true
   [ "$rc" = 0 ] || { clean=false; log "ERROR: restic backup exit $rc"; }
   if [ "$(kube get deployment "$DEPLOYMENT" -o 'jsonpath={.metadata.generation}')" != "$generation" ] || [ "$(live_pods)" != 0 ]; then

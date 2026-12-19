@@ -206,6 +206,13 @@ else
   echo "SKIP test_real_restic_excludes_match_restored_manifest (no restic on PATH)"
 fi
 
+setup; export MODE=stop; echo 3 >"$FAKE_STATE/scale_timeout"; run
+check test_stop_that_never_landed_is_not_called_resumed sh -c '[ '$rc' != 0 ] && grep -q "was never stopped" "'"$T"'/out" && ! grep -q "resumed app" "'"$T"'/out"'
+
+setup; export MODE=stop; echo 'echo 4 > "$FAKE_STATE/scale_sleep"' >"$FAKE_STATE/backup_hook"; run_term_after 2
+check test_term_after_restic_finished_forgets_snapshot sh -c '
+  c="'"$T"'/state/calls"; [ '$rc' != 0 ] && [ "$(cat "'"$T"'/state/replicas")" = 1 ] && grep -q "forget snap1" "$c" && ! grep -q " tag " "$c"'
+
 setup; export PVCS="vol other"; printf '1\n' >"$FAKE_STATE/check_rc"; rc=0; sh "$HERE/maintenance.sh" >"$T/out" 2>&1 || rc=$?
 check test_maintenance_failed_check_skips_prune sh -c '[ '$rc' != 0 ] && ! grep -q "forget\|prune" "'"$T"'/state/calls"'
 
