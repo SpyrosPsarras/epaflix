@@ -76,7 +76,7 @@ class AgentChecks:
         self.containers = {c["name"]: c for c in self.pod["containers"]}
         self.inits = {c["name"]: c for c in self.pod["initContainers"]}
         self.config = json.loads((DISCORD / f"{self.APP}/openclaw.json").read_text())
-        self.pod_labels = self.deployment["spec"]["template"]["metadata"]["labels"]
+        self.pod_labels = self.deployment["spec"]["selector"]["matchLabels"]
 
     def test_deployment_shape(self):
         self.assertEqual(documents(f"{self.APP}/kustomization.yaml")[0]["namespace"], self.NAMESPACE)

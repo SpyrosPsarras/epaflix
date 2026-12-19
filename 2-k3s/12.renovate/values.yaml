@@ -52,6 +52,10 @@ cachePersistence:
 podSecurityContext:
   fsGroup: 12021
 
+labels:
+  pods:
+    rebalance.epaflix.com/movable: "true"
+
 resources:
   requests:
     cpu: 400m

@@ -16,6 +16,7 @@ spec:
   template:
     metadata:
       labels:
+        rebalance.epaflix.com/movable: "true"
         app: searxng
     spec:
       enableServiceLinks: false

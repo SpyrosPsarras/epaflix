@@ -17,8 +17,11 @@ deschedulerPolicy:
           args:
             nodeSelector: kubernetes.io/hostname in (k3s-worker-61,k3s-worker-62,k3s-worker-63)
             nodeFit: true
+            minPodAge: 1h
+            # Opt-in: only pods labeled rebalance.epaflix.com/movable can be evicted (README.md lists the set).
             labelSelector:
               matchExpressions:
+                - {key: rebalance.epaflix.com/movable, operator: In, values: ["true"]}
                 - {key: app.kubernetes.io/component, operator: NotIn, values: [volume-backup]}
             podProtections:
               defaultDisabled: [PodsWithLocalStorage]
@@ -31,9 +34,9 @@ deschedulerPolicy:
         - name: LowNodeUtilization
           args:
             useDeviationThresholds: true
-            thresholds: {cpu: 10, memory: 10}
-            targetThresholds: {cpu: 10, memory: 10}
-            evictionLimits: {node: 2}
+            thresholds: {cpu: 7, memory: 7}
+            targetThresholds: {cpu: 7, memory: 7}
+            evictionLimits: {node: 5}
             evictableNamespaces:
               exclude:
                 - kube-system
