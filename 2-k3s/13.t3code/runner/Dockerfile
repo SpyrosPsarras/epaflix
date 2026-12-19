@@ -1,4 +1,4 @@
-FROM docker.io/library/node:26-bookworm@sha256:b355f0cc26c413eda7a4e04be3d14a992b5aa37ee2a5d772f626f01f77c47255
+FROM docker.io/library/node:26-bookworm@sha256:7c3962174e5880a36b74e44dccae51732f84818f4223577994084ffbcb2dc9da
 LABEL org.opencontainers.image.source="https://github.com/SpyrosPsarras/epaflix"
 
 # Build from 2-k3s/13.t3code. Same base and Debian packages as the T3 image, so commands behave the same.
