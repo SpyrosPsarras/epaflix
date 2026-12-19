@@ -51,7 +51,7 @@ call_upstream = sys.argv[1] == "1"
 # api-keys line shape is fixed by config.template.yaml: `  - "omp-..."`.
 cfg = open("/cfg/config.yaml").read()
 keys = re.findall(r'^\s*-\s*"(omp-[A-Za-z0-9._-]+)"\s*$', cfg, re.M)
-assert len(keys) == 1, f"expected exactly one omp- api-key in config, found {len(keys)}"
+assert keys, "no omp- api-key in config"
 KEY = keys[0]
 # The explicit upstreams the config declares, checked against a zero-cost
 # allowlist per provider. The policy is "no money can move", not a suffix:
@@ -87,7 +87,11 @@ _outside = [u for _, u in pairs if not _zero_cost(u)]
 assert not _outside, f"upstream(s) outside the zero-cost allowlist: {_outside}"
 assert "openrouter/free" not in UPSTREAMS, "openrouter/free (random router) is banned; pin explicit free models"
 
-def redact(s): return str(s).replace(KEY, "<key>")
+def redact(s, ks=keys):
+    s = str(s)
+    for k in sorted(ks, key=len, reverse=True): s = s.replace(k, "<key>")  # longest first: a key may prefix another
+    return s
+assert redact("a omp-x-longer b omp-x", ["omp-x", "omp-x-longer"]) == "a <key> b <key>"
 
 def call(base, path, body=None, timeout=90):
     req = urllib.request.Request(base + path, method="POST" if body is not None else "GET",

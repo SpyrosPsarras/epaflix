@@ -14,10 +14,12 @@ remote-management:
   allow-remote: false
   secret-key: ""
 
-# The one client. lingarr reads it from the lingarr-cliproxy-api-key secret in
-# 08.servarr.
+# Client keys: lingarr reads its key from the lingarr-cliproxy-api-key secret in
+# 08.servarr, HolyArrs keeps its key in its own translator settings (copy in
+# the holyarrs-cliproxy-api-key secret in 08.servarr).
 api-keys:
   - "__LINGARR_API_KEY__"
+  - "__HOLYARRS_API_KEY__"
 
 # Per-key usage counters, same as the main instance. request-log stays off: those
 # files carry the client Authorization header verbatim, and this instance has no
