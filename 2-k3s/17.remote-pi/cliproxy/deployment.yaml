@@ -178,8 +178,8 @@ spec:
           args:
             - kpatdev-quota-router
             # renovate: datasource=github-releases depName=kpatdev/quota-router
-            - "1.1.0"
-            - fd672946ba17ff79257154b6373ee20b04477dc0c2ae112dbee7a1fcf08d9f4b
+            - "1.1.1"
+            - 3fba9af2afcebd41c5a04df163eeedcb4f0f778b99032b8e424e2138b60a04d4
             - kpatdev/quota-router
           securityContext:
             allowPrivilegeEscalation: false
