@@ -19,6 +19,8 @@ windmill:
     default:
       replicas: 2
       isolationSecurity: capabilities
+      labels:
+        rebalance.epaflix.com/movable: "true"
       serviceAccountName: windmill-worker
       # The chart's 7-day grace period would hold a node drain for a week.
       terminationGracePeriodSeconds: 600

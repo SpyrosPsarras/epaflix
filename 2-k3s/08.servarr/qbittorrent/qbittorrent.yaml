@@ -18,6 +18,7 @@ spec:
   template:
     metadata:
       labels:
+        rebalance.epaflix.com/movable: "true"
         app: qbittorrent
     spec:
       terminationGracePeriodSeconds: 120
