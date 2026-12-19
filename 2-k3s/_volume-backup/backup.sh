@@ -15,6 +15,8 @@ child=""
 paused=false
 watchdog=""
 snapshot=""
+finalize=false
+stopped=false
 
 log() { printf '%s %s\n' "$(date -u +%H:%M:%S)" "$*"; }
 
@@ -60,7 +62,12 @@ resume() {
   while [ "$attempt" -le 3 ]; do
     if scale 0 "$REPLICAS"; then paused=false; log "resumed $DEPLOYMENT"; return 0; fi
     now=$(replicas) || now=""
-    if [ "$now" = "$REPLICAS" ]; then paused=false; log "resumed $DEPLOYMENT"; return 0; fi
+    if [ "$now" = "$REPLICAS" ]; then
+      paused=false
+      # A first resume that finds the app already up means the stop never landed.
+      if [ "$stopped" = true ] || [ "$attempt" -gt 1 ]; then log "resumed $DEPLOYMENT"; else log "$DEPLOYMENT was never stopped; still at $REPLICAS"; fi
+      return 0
+    fi
     if [ -n "$now" ] && [ "$now" != 0 ]; then
       paused=false
       log "ERROR: $DEPLOYMENT replicas changed to $now by someone else; left as found"
@@ -79,6 +86,8 @@ cleanup() {
   [ -n "$watchdog" ] && kill "$watchdog" 2>/dev/null || true
   stop_child
   if [ "$paused" = true ]; then resume || rc=1; fi
+  # A backup that ran but was neither tagged nor forgotten: forget whatever snapshot restic wrote.
+  if [ "$finalize" = true ]; then forget "$(snapshot_id 2>/dev/null || true)"; rc=1; fi
   exit "$rc"
 }
 trap cleanup EXIT
@@ -142,6 +151,7 @@ write_manifest() {
 }
 
 backup() {
+  finalize=true
   set -f
   for e in $EXCLUDES; do
     case $e in /*) set -- "$@" --exclude "$MOUNT$e" ;; *) set -- "$@" --exclude "$MOUNT/**/$e" ;; esac
@@ -153,6 +163,7 @@ backup() {
 snapshot_id() { jq -r 'select(.message_type == "summary") | .snapshot_id // empty' "$WORK/backup.json" | tail -n 1; }
 
 forget() {
+  finalize=false
   [ -n "$1" ] || return 0
   timeout -k 1 60 restic forget "$1" >/dev/null 2>&1 || log "WARNING: could not forget snapshot $1"
 }
@@ -165,6 +176,7 @@ tag_verified() {
     log "ERROR: tagging $1 verified did not change exactly one snapshot"
     return 1
   fi
+  finalize=false
   log "verified snapshot new_snapshot_id=$new"
 }
 

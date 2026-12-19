@@ -93,3 +93,4 @@ exempt:
   - {namespace: paperless, pvc: paperless-llm-index, reason: rebuilt with document_llmindex rebuild}
   - {namespace: renovate, pvc: renovate-cache, reason: Renovate job queue and cache}
   - {namespace: vaultwarden, pvc: vaultwarden-data-pithari, reason: covered by vaultwarden-backup}
+  - {namespace: democratic-csi, pvc: iscsi-smoke, reason: storage smoke test applied by hand, holds a timestamp}

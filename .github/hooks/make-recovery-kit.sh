@@ -17,6 +17,12 @@ KEY_FILE="${KEY_FILE:-$HOME/.config/sops/age/k3s-cluster.txt}"
 out="${KIT_OUT:-artifacts/recovery-kit.age}"
 grep -q 'AGE-SECRET-KEY-1' "$KEY_FILE" || { echo "$KEY_FILE does not hold the SOPS age key." >&2; exit 2; }
 command -v age >/dev/null && command -v bw >/dev/null || { echo 'age and bw are required.' >&2; exit 2; }
+# Check before the pipeline: age prompts for the passphrase while bw runs, so a locked vault would waste both prompts.
+bw_status="$(bw --nointeraction status 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin).get("status", ""))' 2>/dev/null || true)"
+if [ "$bw_status" != unlocked ]; then
+  echo "The Bitwarden CLI is ${bw_status:-not reachable}. Run 'bw unlock', export BW_SESSION, then run this again." >&2
+  exit 2
+fi
 runtime="${XDG_RUNTIME_DIR:-}"
 if [ -z "$runtime" ] || { [ "${KIT_ALLOW_NON_TMPFS:-0}" != 1 ] && [ "$(findmnt -no FSTYPE -T "$runtime")" != tmpfs ]; }; then
   echo 'XDG_RUNTIME_DIR must be a tmpfs.' >&2

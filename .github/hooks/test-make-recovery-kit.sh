@@ -12,7 +12,7 @@ cat >"$tmp/bin/bw" <<'SH'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$ARGV_LOG"
 case "$*" in
-  *status*) echo '{"status":"unlocked"}' ;;
+  *status*) echo "{\"status\":\"${FAKE_BW_STATUS:-unlocked}\"}" ;;
   *"list items"*)
     args="$*"; name="${args##*--search }"
     case "$name" in
@@ -67,6 +67,12 @@ check "OAuth client is optional" '[ $rc = 0 ] && python3 -c "import sys,yaml; d=
 
 clean; rc=0; bash "$script" >"$tmp/out" 2>&1 || rc=$?
 check "OAuth client is included when named" 'python3 -c "import sys,yaml; d=yaml.safe_load(open(sys.argv[1])); assert d[\"drive_client_id\"]==\"FIX_CID\"" "$AGE_STORE"'
+
+for state in locked unauthenticated; do
+  clean; rc=0; FAKE_BW_STATUS=$state bash "$script" >"$tmp/out" 2>&1 || rc=$?
+  check "bw $state exits 2 before age asks for a passphrase" \
+    '[ $rc = 2 ] && ! grep -q -- "-p -o" "$ARGV_LOG" && ! grep -q "list items" "$ARGV_LOG" && grep -q "bw unlock" "$tmp/out"'
+done
 
 echo "passed $pass, failed $failc"
 [ "$failc" = 0 ]

@@ -236,6 +236,24 @@ class RenderTest(unittest.TestCase):
                      if i.get("kind") == "Deployment" and "/spec/replicas" in i.get("jsonPointers", [])}
             self.assertEqual(found, pairs, filename)
 
+    def test_every_truenas_iscsi_pvc_in_git_is_covered(self):
+        t = table()
+        rows = {(r["namespace"], r["pvc"]) for r in t["volumes"] + t["exempt"]}
+        for path in sorted(K3S.rglob("*.yaml")):
+            if "13.t3code-work" in path.parts or path.name.endswith(".enc.yaml"):
+                continue
+            try:
+                found = [d for d in yaml.safe_load_all(path.read_text()) if isinstance(d, dict)]
+            except yaml.YAMLError:
+                continue
+            for d in found:
+                if d.get("kind") != "PersistentVolumeClaim" or (d.get("spec") or {}).get("storageClassName") != "truenas-iscsi":
+                    continue
+                ns, pvc = d["metadata"].get("namespace"), d["metadata"]["name"]
+                # Kustomize sets the namespace of a PVC that has none; any row with that PVC name matches it.
+                covered = (ns, pvc) in rows if ns else any(p == pvc for _, p in rows)
+                self.assertTrue(covered, f"{path.relative_to(K3S)}: {ns}/{pvc} is neither backed up nor exempt")
+
     def test_alert_lists_match_table(self):
         import re
         spec = yaml.safe_load((K3S / "10.observability/alertmanager-config/custom-alerts.yaml").read_text())["spec"]

@@ -11,24 +11,28 @@ data:
     set -eu\numask 077\n\n: \"${MODE:?}\" \"${NAMESPACE:?}\" \"${PVC:?}\" \"${MOUNT:?}\" \"${REPO_BASE:?}\"\nWORK=${WORK:-/work}\n\
     EXCLUDES=${EXCLUDES:-}\nmkdir -p \"$WORK/tmp\" \"$WORK/cache\"\nexport TMPDIR=\"$WORK/tmp\" HOME=\"$WORK\" RESTIC_CACHE_DIR=\"\
     $WORK/cache\"\nexport RESTIC_REPOSITORY=\"$REPO_BASE/$NAMESPACE/$PVC\"\nexport PATH=\"/tools:$PATH\"\n\nchild=\"\"\npaused=false\n\
-    watchdog=\"\"\nsnapshot=\"\"\n\nlog() { printf '%s %s\\n' \"$(date -u +%H:%M:%S)\" \"$*\"; }\n\nstop_child() {\n  [ -n\
-    \ \"$child\" ] || return 0\n  kill -TERM \"$child\" 2>/dev/null || true\n  i=0\n  while kill -0 \"$child\" 2>/dev/null\
-    \ && [ \"$i\" -lt 10 ]; do sleep 1; i=$((i + 1)); done\n  kill -KILL \"$child\" 2>/dev/null || true\n  wait \"$child\"\
-    \ 2>/dev/null || true\n  child=\"\"\n}\n\n# Runs a long step in the background so TERM reaches the trap at once; returns\
-    \ its exit code.\nbg() {\n  \"$@\" &\n  child=$!\n  rc=0\n  wait \"$child\" || rc=$?\n  child=\"\"\n  return \"$rc\"\n\
-    }\n\nkube() { timeout -k 1 10 kubectl --request-timeout=5s -n \"$NAMESPACE\" \"$@\"; }\n\nreplicas() {\n  out=$(kube get\
-    \ deployment \"$DEPLOYMENT\" --subresource=scale -o 'jsonpath={.spec.replicas}') || return 1\n  printf '%s\\n' \"${out:-0}\"\
-    \n}\n\nscale() {\n  from=$1 to=$2\n  kube scale \"deployment/$DEPLOYMENT\" \"--current-replicas=$from\" \"--replicas=$to\"\
-    \ >/dev/null 2>\"$WORK/scale.err\"\n}\n\nlive_pods() {\n  out=$(kube get pods -l \"$SELECTOR\" -o 'jsonpath={range .items[*]}{.status.phase}{\"\
-    \\n\"}{end}') || return 1\n  printf '%s\\n' \"$out\" | grep -cvE '^(Succeeded|Failed|)$' || true\n}\n\nresume() {\n  attempt=1\n\
-    \  while [ \"$attempt\" -le 3 ]; do\n    if scale 0 \"$REPLICAS\"; then paused=false; log \"resumed $DEPLOYMENT\"; return\
-    \ 0; fi\n    now=$(replicas) || now=\"\"\n    if [ \"$now\" = \"$REPLICAS\" ]; then paused=false; log \"resumed $DEPLOYMENT\"\
-    ; return 0; fi\n    if [ -n \"$now\" ] && [ \"$now\" != 0 ]; then\n      paused=false\n      log \"ERROR: $DEPLOYMENT\
-    \ replicas changed to $now by someone else; left as found\"\n      return 1\n    fi\n    [ \"$attempt\" -lt 3 ] && sleep\
-    \ 2\n    attempt=$((attempt + 1))\n  done\n  log \"ERROR: resume of $DEPLOYMENT failed; scale it to $REPLICAS\"\n  return\
-    \ 1\n}\n\ncleanup() {\n  rc=$?\n  trap - EXIT TERM INT\n  [ -n \"$watchdog\" ] && kill \"$watchdog\" 2>/dev/null || true\n\
-    \  stop_child\n  if [ \"$paused\" = true ]; then resume || rc=1; fi\n  exit \"$rc\"\n}\ntrap cleanup EXIT\ntrap 'exit\
-    \ 143' TERM INT\n\nwrite_kubeconfig() {\n  export KUBECONFIG=\"$WORK/kubeconfig\"\n  cat >\"$KUBECONFIG\" <<EOF\napiVersion:\
+    watchdog=\"\"\nsnapshot=\"\"\nfinalize=false\nstopped=false\n\nlog() { printf '%s %s\\n' \"$(date -u +%H:%M:%S)\" \"$*\"\
+    ; }\n\nstop_child() {\n  [ -n \"$child\" ] || return 0\n  kill -TERM \"$child\" 2>/dev/null || true\n  i=0\n  while kill\
+    \ -0 \"$child\" 2>/dev/null && [ \"$i\" -lt 10 ]; do sleep 1; i=$((i + 1)); done\n  kill -KILL \"$child\" 2>/dev/null\
+    \ || true\n  wait \"$child\" 2>/dev/null || true\n  child=\"\"\n}\n\n# Runs a long step in the background so TERM reaches\
+    \ the trap at once; returns its exit code.\nbg() {\n  \"$@\" &\n  child=$!\n  rc=0\n  wait \"$child\" || rc=$?\n  child=\"\
+    \"\n  return \"$rc\"\n}\n\nkube() { timeout -k 1 10 kubectl --request-timeout=5s -n \"$NAMESPACE\" \"$@\"; }\n\nreplicas()\
+    \ {\n  out=$(kube get deployment \"$DEPLOYMENT\" --subresource=scale -o 'jsonpath={.spec.replicas}') || return 1\n  printf\
+    \ '%s\\n' \"${out:-0}\"\n}\n\nscale() {\n  from=$1 to=$2\n  kube scale \"deployment/$DEPLOYMENT\" \"--current-replicas=$from\"\
+    \ \"--replicas=$to\" >/dev/null 2>\"$WORK/scale.err\"\n}\n\nlive_pods() {\n  out=$(kube get pods -l \"$SELECTOR\" -o 'jsonpath={range\
+    \ .items[*]}{.status.phase}{\"\\n\"}{end}') || return 1\n  printf '%s\\n' \"$out\" | grep -cvE '^(Succeeded|Failed|)$'\
+    \ || true\n}\n\nresume() {\n  attempt=1\n  while [ \"$attempt\" -le 3 ]; do\n    if scale 0 \"$REPLICAS\"; then paused=false;\
+    \ log \"resumed $DEPLOYMENT\"; return 0; fi\n    now=$(replicas) || now=\"\"\n    if [ \"$now\" = \"$REPLICAS\" ]; then\n\
+    \      paused=false\n      # A first resume that finds the app already up means the stop never landed.\n      if [ \"\
+    $stopped\" = true ] || [ \"$attempt\" -gt 1 ]; then log \"resumed $DEPLOYMENT\"; else log \"$DEPLOYMENT was never stopped;\
+    \ still at $REPLICAS\"; fi\n      return 0\n    fi\n    if [ -n \"$now\" ] && [ \"$now\" != 0 ]; then\n      paused=false\n\
+    \      log \"ERROR: $DEPLOYMENT replicas changed to $now by someone else; left as found\"\n      return 1\n    fi\n  \
+    \  [ \"$attempt\" -lt 3 ] && sleep 2\n    attempt=$((attempt + 1))\n  done\n  log \"ERROR: resume of $DEPLOYMENT failed;\
+    \ scale it to $REPLICAS\"\n  return 1\n}\n\ncleanup() {\n  rc=$?\n  trap - EXIT TERM INT\n  [ -n \"$watchdog\" ] && kill\
+    \ \"$watchdog\" 2>/dev/null || true\n  stop_child\n  if [ \"$paused\" = true ]; then resume || rc=1; fi\n  # A backup\
+    \ that ran but was neither tagged nor forgotten: forget whatever snapshot restic wrote.\n  if [ \"$finalize\" = true ];\
+    \ then forget \"$(snapshot_id 2>/dev/null || true)\"; rc=1; fi\n  exit \"$rc\"\n}\ntrap cleanup EXIT\ntrap 'exit 143'\
+    \ TERM INT\n\nwrite_kubeconfig() {\n  export KUBECONFIG=\"$WORK/kubeconfig\"\n  cat >\"$KUBECONFIG\" <<EOF\napiVersion:\
     \ v1\nkind: Config\nclusters:\n- name: local\n  cluster:\n    server: https://${KUBERNETES_SERVICE_HOST:?}:${KUBERNETES_SERVICE_PORT:?}\n\
     \    certificate-authority: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt\nusers:\n- name: backup\n  user:\n  \
     \  tokenFile: /var/run/secrets/kubernetes.io/serviceaccount/token\ncontexts:\n- name: backup\n  context: {cluster: local,\
@@ -45,17 +49,17 @@ data:
     \ -type p ! -type b ! -type c -exec stat -c 'entry %F %u %g %a %N' {} + >\"$WORK/manifest.entries\"\n  find . -mindepth\
     \ 1 -xdev -path ./lost+found -prune -o \"$@\" -type f -exec sha256sum {} + >\"$WORK/manifest.sums\"\n  sort \"$WORK/manifest.entries\"\
     \ >\"$WORK/manifest.entries.sorted\"\n  sort -k 2 \"$WORK/manifest.sums\" >\"$WORK/manifest.sums.sorted\"\n  cat \"$WORK/manifest.root\"\
-    \ \"$WORK/manifest.entries.sorted\" \"$WORK/manifest.sums.sorted\" >\"$WORK/.backup-manifest\"\n}\n\nbackup() {\n  set\
-    \ -f\n  for e in $EXCLUDES; do\n    case $e in /*) set -- \"$@\" --exclude \"$MOUNT$e\" ;; *) set -- \"$@\" --exclude\
+    \ \"$WORK/manifest.entries.sorted\" \"$WORK/manifest.sums.sorted\" >\"$WORK/.backup-manifest\"\n}\n\nbackup() {\n  finalize=true\n\
+    \  set -f\n  for e in $EXCLUDES; do\n    case $e in /*) set -- \"$@\" --exclude \"$MOUNT$e\" ;; *) set -- \"$@\" --exclude\
     \ \"$MOUNT/**/$e\" ;; esac\n  done\n  set +f\n  bg restic backup --json --host \"$NAMESPACE\" --tag \"$PVC\" --exclude\
     \ \"$MOUNT/lost+found\" \"$@\" >\"$WORK/backup.json\"\n}\n\nsnapshot_id() { jq -r 'select(.message_type == \"summary\"\
-    ) | .snapshot_id // empty' \"$WORK/backup.json\" | tail -n 1; }\n\nforget() {\n  [ -n \"$1\" ] || return 0\n  timeout\
-    \ -k 1 60 restic forget \"$1\" >/dev/null 2>&1 || log \"WARNING: could not forget snapshot $1\"\n}\n\ntag_verified() {\n\
-    \  restic tag --json --add verified \"$1\" >\"$WORK/tag.json\"\n  changed=$(jq -r 'select(.message_type == \"summary\"\
+    ) | .snapshot_id // empty' \"$WORK/backup.json\" | tail -n 1; }\n\nforget() {\n  finalize=false\n  [ -n \"$1\" ] || return\
+    \ 0\n  timeout -k 1 60 restic forget \"$1\" >/dev/null 2>&1 || log \"WARNING: could not forget snapshot $1\"\n}\n\ntag_verified()\
+    \ {\n  restic tag --json --add verified \"$1\" >\"$WORK/tag.json\"\n  changed=$(jq -r 'select(.message_type == \"summary\"\
     ) | .changed_snapshots' \"$WORK/tag.json\" | tail -n 1)\n  new=$(jq -r 'select(.message_type == \"changed\") | .new_snapshot_id'\
     \ \"$WORK/tag.json\" | tail -n 1)\n  if [ \"$changed\" != 1 ] || [ -z \"$new\" ]; then\n    log \"ERROR: tagging $1 verified\
-    \ did not change exactly one snapshot\"\n    return 1\n  fi\n  log \"verified snapshot new_snapshot_id=$new\"\n}\n\nrun_live()\
-    \ {\n  preflight\n  attempt=1\n  while :; do\n    rc=0\n    backup \"$MOUNT\" || rc=$?\n    snapshot=$(snapshot_id)\n\
+    \ did not change exactly one snapshot\"\n    return 1\n  fi\n  finalize=false\n  log \"verified snapshot new_snapshot_id=$new\"\
+    \n}\n\nrun_live() {\n  preflight\n  attempt=1\n  while :; do\n    rc=0\n    backup \"$MOUNT\" || rc=$?\n    snapshot=$(snapshot_id)\n\
     \    [ \"$rc\" = 0 ] && break\n    forget \"$snapshot\"\n    if [ \"$rc\" = 3 ] && [ \"$attempt\" = 1 ]; then attempt=2;\
     \ log \"restic exit 3, retrying once\"; continue; fi\n    log \"ERROR: restic backup exit $rc\"\n    return 1\n  done\n\
     \  tag_verified \"$snapshot\"\n}\n\nrun_stop() {\n  write_kubeconfig\n  preflight\n  in_window || { log \"ERROR: outside\
