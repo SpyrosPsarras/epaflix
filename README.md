@@ -109,11 +109,9 @@ After a real loss, edit `cluster/postgres-cluster.yaml` before it is applied. Re
 
 ## Postgres primary
 
-The CNPG primary belongs on k3s-worker-61. k3s-worker-62 boots from a TrueNAS zvol with `sync=disabled`, so a TrueNAS crash while 62 holds the primary loses the last seconds of commits. A cordon of the primary's node (kured, auto-update, a drain) or a failover can move the primary to any Ready replica.
+CNPG places the primary, and any cordon of its node (kured, auto-update, a drain) or a failover moves it to another Ready instance. That is expected; leave it where CNPG puts it. `postgres-cluster` uses quorum synchronous replication (`method: any`, `number: 1`, `dataDurability: preferred`), so a commit returns only after one standby on another host has it. Losing the primary's node therefore loses no committed data, even on k3s-worker-62, whose root is a TrueNAS zvol with `sync=disabled`. With no healthy standby, writes go on without that protection, and `PostgresNoSyncStandby` fires after 15 minutes.
 
 Primary check for node X: `kubectl -n postgres-system get pods -l cnpg.io/instanceRole=primary -o wide` shows one Ready primary that is not on X, and `kubectl -n postgres-system get clusters.postgresql.cnpg.io` reports a healthy cluster.
-
-To move the primary back to 61, cordon the replica's node first and the primary's node last: 63 then 62 when the primary is on 62, or 62 then 63 when it is on 63. CNPG switches the primary off a cordoned node, and 61 is then the only choice. Wait until the primary is Ready on 61 and the cluster reports three ready instances, then uncordon both nodes.
 
 ## Storage maintenance
 
