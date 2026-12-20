@@ -101,11 +101,15 @@ def translate_lines(lang, lines, engine):
         segs.extend(s)
     uniq = list(dict.fromkeys(segs))  # the same text once per request
     done = dict(zip(uniq, engine(lang, uniq))) if uniq else {}
-    out = []
+    out, kept = [], plans.count(None)
     for item, plan in zip(lines, plans):
         text = item["text"] if plan is None else merge_cue(plan[0], [done[s] for s in segs[plan[1]:plan[1] + plan[2]]])
+        if plan is not None and not plain(text):
+            # the models answer nothing for karaoke syllables ("u", "r"); HolyArrs treats an
+            # empty line as missing and fails the file after 8 empty calls, so keep the source
+            text, kept = item["text"], kept + 1
         out.append({"n": item["n"], "text": text})
-    return out, {"segments": len(uniq), "kept": plans.count(None)}
+    return out, {"segments": len(uniq), "kept": kept}
 
 
 def make_handler(engine):

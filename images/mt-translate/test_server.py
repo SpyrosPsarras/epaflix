@@ -38,6 +38,13 @@ class FakeEngine:
         return [f"- {mark}:{s}" for s in segments]  # a leading dash, as subtitle-trained models add
 
 
+class SilentEngine:
+    """Answers nothing, as the models do for karaoke syllables."""
+
+    def __call__(self, lang, segments):
+        return ["" for _ in segments]
+
+
 class BrokenEngine:
     def __call__(self, lang, segments):
         raise RuntimeError("model failed")
@@ -136,6 +143,15 @@ class ServerTest(unittest.TestCase):
             self.assertEqual(resp.status, 400, value)
             self.assertEqual(resp.getheader("Connection"), "close", value)
             conn.close()
+
+    def test_empty_model_answer_keeps_the_source(self):
+        # HolyArrs counts an empty line as missing and fails the file after 8 empty calls
+        base = self.start(SilentEngine())
+        lines = [(1, "u"), (2, "r"), (3, "<i>ka</i>")]
+        code, resp = self.call(base, "/v1/chat/completions", holyarrs_body(lines))
+        self.assertEqual(code, 200)
+        out = json.loads(resp["choices"][0]["message"]["content"])["lines"]
+        self.assertEqual(out, [{"n": n, "text": t} for n, t in lines])
 
     def test_model_failure_is_5xx(self):
         base = self.start(BrokenEngine())
