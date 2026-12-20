@@ -69,8 +69,10 @@ jobs:
         with:
           context: images/mt-translate
           push: true
+          # :latest is the tag Renovate follows for the digest pin in 08.servarr, as for airvpn-bluetit.
           tags: |
             ghcr.io/spyrospsarras/mt-translate:${{ github.sha }}
+            ghcr.io/spyrospsarras/mt-translate:latest
 
       - name: Print the digest to pin
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
