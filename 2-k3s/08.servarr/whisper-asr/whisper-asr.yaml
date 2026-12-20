@@ -53,7 +53,9 @@ spec:
             # small matched medium and large-v3-turbo on CER and timing in a CPU test, at a third of the CPU (2026-12-19).
             # On the GPU it is about 11 times faster with the same CER, and holds up to 916 MiB of VRAM (2026-12-20).
             - {name: ASR_MODEL, value: small}
-            # Free the VRAM after 1 idle minute; the arbiter's whisper hold (90 s) covers it.
+            # Free the VRAM after every request (one 90 s piece), so it never holds memory a higher-weight app
+            # needs for long; it has no unload call the gpu-arbiter could use. Reloading small takes about 1-4 s.
+            - {name: MODEL_UNLOAD_AFTER_REQUEST, value: "true"}
             - {name: MODEL_IDLE_TIMEOUT, value: "60"}
             - {name: XDG_CACHE_HOME, value: /cache}
             - {name: HOME, value: /cache}
