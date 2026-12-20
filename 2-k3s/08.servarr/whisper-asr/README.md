@@ -1,11 +1,11 @@
 # whisper-asr
 
-A CPU-only [whisper-asr-webservice](https://github.com/ahmetoner/whisper-asr-webservice) for HolyArrs' **Whisper Subtitles** plugin ([mandopatriot/whisper-subtitles](https://github.com/mandopatriot/whisper-subtitles)). It writes a subtitle in the audio's own language when no site has one (HolyArrs issue #327). A person's subtitle replaces it later.
+A GPU [whisper-asr-webservice](https://github.com/ahmetoner/whisper-asr-webservice) for HolyArrs' **Whisper Subtitles** plugin ([mandopatriot/whisper-subtitles](https://github.com/mandopatriot/whisper-subtitles)). It writes a subtitle in the audio's own language when no site has one (HolyArrs issue #327). A person's subtitle replaces it later.
 
-- Engine `faster_whisper`, model `small`, int8, 4 CPU threads, no GPU. In a CPU test on 2026-12-19, `small` matched `medium` and `large-v3-turbo` on error rate and timing at a third of the CPU: about 8 minutes per 24-minute episode. The model unloads after 10 idle minutes and downloads again from Hugging Face after a pod restart, into an `emptyDir`. Nothing here needs a backup.
+- Engine `faster_whisper`, model `small`, float16 on the GPU (one time-slice on k3s-worker-64). In a CPU test on 2026-12-19, `small` matched `medium` and `large-v3-turbo` on error rate and timing at a third of the CPU. On the GPU on 2026-12-20 it ran about 11 times faster (1.85 s per audio minute against about 20 s) with the same error rate, and held up to 916 MiB of VRAM. The model unloads after 1 idle minute and downloads again from Hugging Face after a pod restart, into an `emptyDir`. Nothing here needs a backup.
 - The plugin reads the video from HolyArrs' own media mount and uploads 90-second audio pieces to `POST /asr`, so this pod mounts no media.
 - Only HolyArrs pods reach it, on Service port 9000. The Service sends it through the gpu-arbiter sidecar (port 9001, see `31.nvidia-device-plugin/README.md`), so transcription waits while higher-weight GPU work is active. There is no Ingress.
-- It runs on worker 61 or 63, preferring 63, never on 62, which has the least memory headroom.
+- It waits behind Jellyfin, Immich ML and Strata by weight. It starts with uvicorn's lifespan off, so the model loads only on a request that came through the arbiter, never at start, and never while Strata holds its memory. `/health` therefore answers 503; the probes check the port. To go back to CPU, revert the commit that moved it to the GPU: the CPU image, `int8`, 4 CPU threads, 1 CPU / 2Gi requested, workers 61 or 63, never 62.
 
 ## Plugin settings
 

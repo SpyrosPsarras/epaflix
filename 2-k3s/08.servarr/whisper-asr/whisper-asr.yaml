@@ -22,22 +22,14 @@ spec:
       enableServiceLinks: false
       serviceAccountName: gpu-arbiter
       automountServiceAccountToken: false
-      # CPU only. worker-62 has the least memory headroom; 63 has the most and the least CPU wait.
-      affinity:
-        nodeAffinity:
-          requiredDuringSchedulingIgnoredDuringExecution:
-            nodeSelectorTerms:
-              - matchExpressions:
-                  - key: kubernetes.io/hostname
-                    operator: In
-                    values: [k3s-worker-61, k3s-worker-63]
-          preferredDuringSchedulingIgnoredDuringExecution:
-            - weight: 100
-              preference:
-                matchExpressions:
-                  - key: kubernetes.io/hostname
-                    operator: In
-                    values: [k3s-worker-63]
+      # On the GPU (one time-slice), after Jellyfin, Immich ML and Strata by weight (gpu-arbiter sidecar below).
+      runtimeClassName: nvidia
+      nodeSelector:
+        gpu: nvidia
+      tolerations:
+        - key: nvidia.com/gpu
+          operator: Exists
+          effect: NoSchedule
       securityContext:
         runAsUser: 1000
         runAsGroup: 1000
@@ -48,15 +40,21 @@ spec:
       containers:
         - name: whisper-asr
           image: onerahmet/openai-whisper-asr-webservice
+          # The stock start loads the model at once, outside any request, so the gpu-arbiter could not hold it back.
+          # With the lifespan off the model loads on the first /asr, which comes through the arbiter sidecar.
+          # /health then answers 503 for good (it reports the start-up load), so the probes check the port.
+          command: [/app/.venv/bin/python, -c]
+          args:
+            - import uvicorn; from app.webservice import app; uvicorn.run(app, host="0.0.0.0", port=9000, lifespan="off", log_config=None)
           env:
             - {name: ASR_ENGINE, value: faster_whisper}
-            - {name: ASR_DEVICE, value: cpu}
-            - {name: ASR_QUANTIZATION, value: int8}
+            - {name: ASR_DEVICE, value: cuda}
+            - {name: ASR_QUANTIZATION, value: float16}
             # small matched medium and large-v3-turbo on CER and timing in a CPU test, at a third of the CPU (2026-12-19).
+            # On the GPU it is about 11 times faster with the same CER, and holds up to 916 MiB of VRAM (2026-12-20).
             - {name: ASR_MODEL, value: small}
-            - {name: ASR_CPU_THREADS, value: "4"}
-            # Unload the model after 10 idle minutes.
-            - {name: MODEL_IDLE_TIMEOUT, value: "600"}
+            # Free the VRAM after 1 idle minute; the arbiter's whisper hold (90 s) covers it.
+            - {name: MODEL_IDLE_TIMEOUT, value: "60"}
             - {name: XDG_CACHE_HOME, value: /cache}
             - {name: HOME, value: /cache}
           ports:
@@ -67,29 +65,29 @@ spec:
             readOnlyRootFilesystem: true
             capabilities:
               drop: [ALL]
+          # RSS was 1.2 GiB in the GPU test. worker-64's memory requests are near full, so the request stays small.
           resources:
             requests:
-              cpu: "1"
-              memory: 2Gi
+              cpu: 500m
+              memory: 512Mi
+              nvidia.com/gpu: 1
             limits:
-              cpu: "4"
+              cpu: "2"
               memory: 3Gi
+              nvidia.com/gpu: 1
           startupProbe:
-            httpGet:
-              path: /health
+            tcpSocket:
               port: http
             periodSeconds: 10
             timeoutSeconds: 5
             failureThreshold: 60
           readinessProbe:
-            httpGet:
-              path: /health
+            tcpSocket:
               port: http
             periodSeconds: 30
             timeoutSeconds: 5
           livenessProbe:
-            httpGet:
-              path: /health
+            tcpSocket:
               port: http
             periodSeconds: 60
             timeoutSeconds: 10
