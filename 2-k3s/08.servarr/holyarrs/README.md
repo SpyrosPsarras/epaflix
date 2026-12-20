@@ -49,9 +49,9 @@ These replace Jellysweep (60 days since added and since last played, 60 days in 
 | Rule | Folder | Condition | State |
 | --- | --- | --- | --- |
 | 1 Jellysweep Movies: last watched 60d | Movies | `last_watched_days` 60 | on |
-| 3 Jellysweep TV: last watched 60d | TV | `last_watched_days` 60 | preview |
+| 3 Jellysweep TV: last watched 60d | TV | `last_watched_days` 60 | on |
 | 5 Jellysweep Anime: last watched 120d | Anime | `last_watched_days` 120 | on |
-| 2, 4, 6 Jellysweep …: added 60d, unwatched | Movies, TV, Anime | `added_unwatched_days` 60 | preview |
+| 2, 4, 6 Jellysweep …: added 60d, unwatched | Movies, TV, Anime | `added_unwatched_days` 60 | preview; owner decides after a preview around 2027-02-01 |
 
 Each rule has `grace_days` 60: a picked title shows under Leaving soon for 60 days, then its files go to the holding folder (`holding_days` 7) before they are deleted. HolyArrs makes no Jellyfin collection for Leaving soon. Conditions in one rule must all hold, and `added_unwatched_days` (never watched) and `last_watched_days` exclude each other, so Jellysweep's single rule became two per folder. The "last watched" rules don't check when a title was added; a title last played 60 days ago was in the library then, but HolyArrs doesn't enforce Jellysweep's separate added-age check. `added_at` is the import date, 2026-12-06 for most titles, so those imported titles can't match the "added 60d, unwatched" rules before about 2027-02-04. HolyArrs holds back a rule that picks too large a share of its folder, and the API has no per-rule override. At 60 days the Anime rule picked 15 of 49 titles and was held back, so on 2026-12-20 it was narrowed to 120 days (10 of 49).
 
