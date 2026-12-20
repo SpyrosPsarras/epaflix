@@ -2,12 +2,15 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -16,7 +19,9 @@ import (
 	"time"
 )
 
-func init() { roomPoll, settle = 10*time.Millisecond, 50*time.Millisecond }
+func init() {
+	roomPoll, settle, killSettle = 10*time.Millisecond, 50*time.Millisecond, 100*time.Millisecond
+}
 
 // fakeGPU frees `frees[victim]` MiB once that victim is unloaded.
 type fakeGPU struct {
@@ -337,5 +342,155 @@ func TestMakeRoomAlsoUnloadsAppsWithoutAFreshLease(t *testing.T) {
 	roomArbiter("immich", g).MakeRoom(context.Background(), map[string]bool{}, time.Second)
 	if strings.Join(g.unloaded, ",") != "whisper,strata" {
 		t.Errorf("unloaded %v, want whisper then strata even with stale Leases", g.unloaded)
+	}
+}
+
+func TestMakeRoomKillsWhenUnloadIsNotEnough(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		unloadErr error
+	}{{"unload answered 409", errors.New("unload answered 409")}, {"unload answered but nothing freed", nil}} {
+		t.Run(tc.name, func(t *testing.T) {
+			var kills []string
+			free := 3
+			var mu sync.Mutex
+			a := &Arbiter{Name: "immich", Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Metrics: &Metrics{},
+				GPU: GPU{
+					Free:   func(context.Context) (int, error) { mu.Lock(); defer mu.Unlock(); return free, nil },
+					Unload: func(context.Context, string) error { return tc.unloadErr },
+					Kill: func(_ context.Context, ns, sel string) (int, error) {
+						mu.Lock()
+						defer mu.Unlock()
+						kills = append(kills, ns+"/"+sel)
+						free = 7700
+						return 1, nil
+					},
+				}}
+			a.SetApps(map[string]App{"immich": {Weight: 2, NeedMiB: 2942},
+				"strata": {Weight: 3, UnloadURL: "u-strata", KillNamespace: "ai", KillSelector: "app=llama-server"}})
+			a.MakeRoom(context.Background(), map[string]bool{}, 2*time.Second)
+			if strings.Join(kills, ",") != "ai/app=llama-server" {
+				t.Errorf("kills %v, want ai/app=llama-server once", kills)
+			}
+			rec := httptest.NewRecorder()
+			a.Metrics.ServeHTTP(rec, nil)
+			if !strings.Contains(rec.Body.String(), `victim="strata",result="killed"} 1`) {
+				t.Errorf("metrics:\n%s", rec.Body.String())
+			}
+		})
+	}
+}
+
+func TestMakeRoomNoKillWithoutSelectorOrWhenUnloadWorked(t *testing.T) {
+	killed := false
+	g := &fakeGPU{free: 100, frees: map[string]int{"strata": 6600}}
+	a := roomArbiter("immich", g)
+	gpu := a.GPU
+	gpu.Kill = func(context.Context, string, string) (int, error) { killed = true; return 1, nil }
+	a.GPU = gpu
+	a.SetApps(map[string]App{"immich": {Weight: 2, NeedMiB: 2942},
+		"strata": {Weight: 3, UnloadURL: "u-strata", KillNamespace: "ai", KillSelector: "app=llama-server"}})
+	a.MakeRoom(context.Background(), map[string]bool{}, time.Second)
+	if killed {
+		t.Error("the unload freed enough, yet the pod was killed")
+	}
+	g = &fakeGPU{free: 100, frees: map[string]int{"strata": 0}}
+	a = roomArbiter("immich", g)
+	gpu = a.GPU
+	gpu.Kill = func(context.Context, string, string) (int, error) { killed = true; return 1, nil }
+	a.GPU = gpu
+	a.SetApps(map[string]App{"immich": {Weight: 2, NeedMiB: 2942}, "strata": {Weight: 3, UnloadURL: "u-strata"}})
+	a.MakeRoom(context.Background(), map[string]bool{}, time.Second)
+	if killed {
+		t.Error("strata has no kill selector, yet a pod was killed")
+	}
+}
+
+func TestParseSelector(t *testing.T) {
+	if m, err := parseSelector("app=llama-server,tier=gpu"); err != nil || m["app"] != "llama-server" || m["tier"] != "gpu" {
+		t.Errorf("parse: %v %v", m, err)
+	}
+	for _, bad := range []string{"", "app", "app!=x", "app in (a,b)", "!app", "app==x", "=x", "app=", "app=x,", "app=a,app=b"} {
+		if _, err := parseSelector(bad); err == nil {
+			t.Errorf("%q must be refused", bad)
+		}
+	}
+}
+
+func TestKubeKillDeletesOnlyMatchingPods(t *testing.T) {
+	var deleted []string
+	var listQuery string
+	api := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == "GET" && r.URL.Path == "/api/v1/namespaces/ai/pods":
+			listQuery = r.URL.Query().Get("labelSelector")
+			// The API also returns a pod that doesn't match, as a buggy or tampered answer would.
+			io.WriteString(w, `{"items": [
+				{"metadata": {"name": "llama-server-abc", "uid": "u1", "resourceVersion": "7", "labels": {"app": "llama-server"}}},
+				{"metadata": {"name": "llama-server-changed", "uid": "u2", "resourceVersion": "8", "labels": {"app": "llama-server"}}},
+				{"metadata": {"name": "open-webui-xyz", "uid": "u3", "resourceVersion": "9", "labels": {"app": "open-webui"}}},
+				{"metadata": {"name": "nolabels", "uid": "u4", "resourceVersion": "1"}}]}`)
+		case r.Method == "DELETE" && strings.HasPrefix(r.URL.Path, "/api/v1/namespaces/ai/pods/"):
+			name := strings.TrimPrefix(r.URL.Path, "/api/v1/namespaces/ai/pods/")
+			var opts struct {
+				GracePeriodSeconds int               `json:"gracePeriodSeconds"`
+				Preconditions      map[string]string `json:"preconditions"`
+			}
+			json.NewDecoder(r.Body).Decode(&opts)
+			current := map[string][2]string{"llama-server-abc": {"u1", "7"}, "llama-server-changed": {"u2", "99"}}[name]
+			if opts.GracePeriodSeconds != 5 || opts.Preconditions["uid"] != current[0] || opts.Preconditions["resourceVersion"] != current[1] {
+				w.WriteHeader(409) // the pod changed since the list: the API server refuses the delete
+				return
+			}
+			deleted = append(deleted, name)
+			w.WriteHeader(200)
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer api.Close()
+	tok := filepath.Join(t.TempDir(), "token")
+	os.WriteFile(tok, []byte("tok"), 0o600)
+	k := &kube{base: api.URL, ns: "gpu-arbiter", holder: "x", token: tok, c: api.Client()}
+	n, err := k.Kill(context.Background(), "ai", "app=llama-server")
+	if err == nil || n != 1 || strings.Join(deleted, ",") != "llama-server-abc" || listQuery != "app=llama-server" {
+		t.Errorf("killed %d %v (%v), list query %q; want only llama-server-abc, and an error for the changed pod", n, deleted, err, listQuery)
+	}
+	deleted = nil
+	listQuery = ""
+	for _, bad := range []string{"app!=x", "app=llama-server,app=open-webui"} {
+		if _, err := k.Kill(context.Background(), "ai", bad); err == nil || len(deleted) != 0 || listQuery != "" {
+			t.Errorf("%q must be refused before any call: %v %v %q", bad, err, deleted, listQuery)
+		}
+	}
+}
+
+func TestMakeRoomCountsWhatKillReturns(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		n      int
+		err    error
+		result string
+	}{
+		{"nothing deleted", 0, nil, "error"},
+		{"one deleted, then a failure", 1, errors.New("409"), "killed"},
+		{"failed outright", 0, errors.New("403"), "error"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := &Arbiter{Name: "immich", Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Metrics: &Metrics{},
+				GPU: GPU{
+					Free:   func(context.Context) (int, error) { return 3, nil },
+					Unload: func(context.Context, string) error { return errors.New("409") },
+					Kill:   func(context.Context, string, string) (int, error) { return tc.n, tc.err },
+				}}
+			a.SetApps(map[string]App{"immich": {Weight: 2, NeedMiB: 2942},
+				"strata": {Weight: 3, UnloadURL: "u", KillNamespace: "ai", KillSelector: "app=llama-server"}})
+			a.MakeRoom(context.Background(), map[string]bool{}, time.Second)
+			rec := httptest.NewRecorder()
+			a.Metrics.ServeHTTP(rec, nil)
+			if want := `victim="strata",result="` + tc.result + `"} 1`; !strings.Contains(rec.Body.String(), want) {
+				t.Errorf("want %s in:\n%s", want, rec.Body.String())
+			}
+		})
 	}
 }
