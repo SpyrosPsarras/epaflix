@@ -59,6 +59,12 @@ To save a title, mark it Keep on its page (`PUT /api/v1/titles/{id}/keep {"keep"
 
 HolyArrs only spares a requested title until it is available. It has no equivalent of Jellysweep's 180-day protection after a request, so mark recent requests Keep by hand.
 
+## Pick rules
+
+The pick rules `WEB-2160p`, `Remux-1080p - Anime` and `UHD Bluray + WEB` were imported on 2026-12-06 from the Configarr-built Sonarr and Radarr profiles, and nothing re-syncs them from TRaSH Guides. HolyArrs's TRaSH sync (`POST /api/v1/pick-rules/{id}/trash`) replaces a rule's whole trait list with plain TRaSH scores. Tested on copies on 2026-12-20, it would drop the owner's overrides: DTS ranked last at -1 for movies (Jellyfin direct-streams, and DTS needs Tdarr), and the custom WEB-2160p and anime scores; TRaSH gives DTS X 4500 and TrueHD Atmos 5000. A future sync must first add those overrides back and be tested on a copy of each rule.
+
+HolyArrs extracts RAR-packed torrents into the library itself (an extracted copy, not a hardlink), so it covers Unpackerr's job.
+
 ## Prowlarr
 
 Prowlarr syncs indexers to three HolyArrs apps, set in Prowlarr's UI: `HolyArrs Movies` and `HolyArrs TV shows` are untagged, and `HolyArrs Music` carries the `music` tag, as the old Lidarr app does. They reach HolyArrs at `http://holyarrs:6262`, not the public address, which redirects. HolyArrs reads only IPTorrents, Nyaa, Knaben, TorrentsCSV, YTS and SubsPlease by itself, so the other sites keep coming through Prowlarr. Prowlarr skips an indexer whose categories do not overlap the app's sync categories, and the `prowlarr-appsync-drift` check cannot see categories. An untagged music app made the check fail from 2026-12-06 on AvistaZ, which offers only movie and TV categories. Tag a new indexer `music` only if it carries audio categories. The old `Sonarr` and `Radarr` Prowlarr apps were deleted on 2026-12-11; `Lidarr` stays.
