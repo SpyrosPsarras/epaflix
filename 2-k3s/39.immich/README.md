@@ -2,7 +2,7 @@
 
 Photos and videos for the owner and friends at https://immich.epaflix.com. Design: [docs/superpowers/specs/2026-11-27-immich-design.md](../../docs/superpowers/specs/2026-11-27-immich-design.md).
 
-The official chart `oci://ghcr.io/immich-app/immich-charts/immich`, from our copy with a bundled schema (see [Chart](#chart)), runs the server, machine learning and Valkey. Each person has a private library. `server.publicUsers` is off, so users cannot list each other. Share links and shared albums still work when someone creates one.
+The official chart `oci://ghcr.io/immich-app/immich-charts/immich` runs the server, machine learning and Valkey. Each person has a private library. `server.publicUsers` is off, so users cannot list each other. Share links and shared albums still work when someone creates one.
 
 ## Login
 
@@ -56,13 +56,6 @@ Restore one user's originals: create a TrueNAS cloud sync PULL task from the sam
 
 ## Upgrades
 
-Renovate groups the server and machine learning images and never auto-merges them. Read the release notes, then merge. Phone apps must run the same major and minor as the server.
+Renovate groups the chart with the server and machine learning images and never auto-merges them. Read the release notes, then merge. Phone apps must run the same major and minor as the server.
 
-## Chart
-
-The chart comes from `oci://ghcr.io/spyrospsarras/charts/immich`, a copy of the upstream chart with one change. Upstream's `values.schema.json` points `$defs.common` at the bjw-s common schema on raw.githubusercontent.com. Since Helm 4.3.3 (security fix GHSA-93vf-7wpc-3qjq), Helm refuses every external `$ref`, so the upstream chart fails `helm template`, also in Argo CD 3.6.6, which ships that Helm. The package already holds the same schema, self-contained, as `charts/common/values.schema.json`, with that URL as its `$id`. [`chart/bundle_schema.py`](chart/bundle_schema.py) copies it under `$defs.common_bundled`, so the `$ref` resolves inside the document. The render is byte-identical to the upstream chart's, and the schema still rejects invalid values. Upstream issue: [immich-app/immich-charts#428](https://github.com/immich-app/immich-charts/issues/428).
-
-`.github/workflows/build-immich-chart.yml` builds the copy for the version in `kustomization.yaml` and publishes each version once. The `# renovate:` line above that version tracks upstream chart tags, and its PR never auto-merges. When it opens:
-
-- If the new release has no external `$ref` (`helm pull oci://ghcr.io/immich-app/immich-charts/immich --version <new> --untar` and `grep -o '"\$ref": *"http[^"]*' immich/values.schema.json` finds nothing), drop the copy. Set `repo: oci://ghcr.io/immich-app/immich-charts` back, and delete `chart/`, the workflow, this section and the two Renovate entries for `ghcr.io/immich-app/immich-charts/immich`.
-- Otherwise, run the `build-immich-chart` workflow by hand on the Renovate branch (workflow dispatch, which publishes, unlike the PR run). CI on the PR pulls the new version from our registry and fails until it exists. Then re-run the PR's checks, read the chart's release notes as for any Immich upgrade, merge, and check that Argo CD syncs `immich`.
+Chart 0.14.0 is made for Immich v4 and runs the pinned v3.4.2 images here. It replaced `IMMICH_MACHINE_LEARNING_URL` with v4's `IMMICH_CONFIG_MACHINE_LEARNING_URLS`. v3.4.2 reads only the old name, so it falls back to its default `http://immich-machine-learning:3003`, the same address. Read the [v4 migration notes](https://immich.app/blog/v4-migration) before the v4 upgrade.
