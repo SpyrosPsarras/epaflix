@@ -38,7 +38,9 @@ A new Greek title needs the same wish: TMDB original language `el`, or Greek aud
   {"language":"ru","hearing_impaired":"normal","forced":false,"translate_from":"en"}]}
 ```
 
-Then check in `GET /api/v1/titles/{id}/subtitles` that every file shows `"from":"title"` and no `el` in `wish.languages`. A title wish replaces the whole default list, so a change to the default list must be repeated on these titles. A check of Greek titles that still want `el` is proposed for the weekly subtitle report; until it is added there, run the check above by hand.
+Then check in `GET /api/v1/titles/{id}/subtitles` that every file shows `"from":"title"` and no `el` in `wish.languages`. A title wish replaces the whole default list, so a change to the default list must be repeated on these titles. The weekly HolyArrs subtitle report lists Greek titles that still want `el` and any machine-made Greek subtitle.
+
+Greek and Russian subtitles are translated from English by `mt-translate` in this namespace, local MT models on CPU (`images/mt-translate/README.md`). HolyArrs reaches it with its `openai` translator: address `http://mt-translate.servarr.svc.cluster.local:8000/v1`, model `mt`, no key. Its NetworkPolicy admits only HolyArrs, and `MtTranslateDown` fires after 15 minutes without a replica. To switch it off, point the translator elsewhere with `PUT /api/v1/settings/subtitles/translator`; with `mt-translate` down, HolyArrs fails each translation and tries that file again a day later.
 
 ## Prowlarr
 
@@ -46,7 +48,7 @@ Prowlarr syncs indexers to three HolyArrs apps, set in Prowlarr's UI: `HolyArrs 
 
 ## Callers
 
-The Discord media agent and the Tdarr notify proxy use HolyArrs's own API with the owner key, and Overlook no longer reads Sonarr, Radarr or Seerr. Lingarr syncs its library from HolyArrs's `/sonarr` and `/radarr` compatibility API, with HolyArrs's per-side keys kept only in Lingarr's encrypted settings. HolyArrs itself uses Lingarr through its translation API.
+The Discord media agent and the Tdarr notify proxy use HolyArrs's own API with the owner key, and Overlook no longer reads Sonarr, Radarr or Seerr. Lingarr syncs its library from HolyArrs's `/sonarr` and `/radarr` compatibility API, with HolyArrs's per-side keys kept only in Lingarr's encrypted settings. HolyArrs no longer uses Lingarr: it translates through `mt-translate` (below).
 
 The star.gr and MEGA downloaders in `maintenance/star-gr-download-cronjob.yaml` call HolyArrs. They read episodes from `/api/v1/titles/{id}/episodes` and ask for `/api/v1/titles/{id}/rescan` with the owner key from the `holyarrs` Secret. `gntm-star-download` and `camping-megatv-download` run. `first-dates-star-download` stays suspended: HolyArrs takes episodes from TMDB, which lists none after S05E09, so the job cannot match the files S05E10 to S05E17 to their air dates.
 

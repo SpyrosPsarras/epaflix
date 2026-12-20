@@ -1689,6 +1689,15 @@ spec:
           annotations:
             summary: "Lingarr is unavailable"
             description: "Lingarr has no available replica or its Deployment is absent. Check the lingarr Deployment in servarr."
+        - alert: MtTranslateDown
+          expr: (max(kube_deployment_status_replicas_available{namespace="servarr",deployment="mt-translate"}) or vector(0)) == 0
+          for: 15m
+          labels:
+            severity: warning
+            component: mt-translate
+          annotations:
+            summary: "mt-translate is unavailable"
+            description: "mt-translate has no available replica or its Deployment is absent, so HolyArrs cannot translate Greek or Russian subtitles; each file it tries waits a day. Check the mt-translate Deployment in servarr."
         - alert: HomeAssistantDown
           expr: (max(kube_deployment_status_replicas_available{namespace="home-assistant",deployment="home-assistant"}) or vector(0)) == 0
           for: 15m

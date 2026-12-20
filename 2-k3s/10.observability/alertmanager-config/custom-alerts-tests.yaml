@@ -3515,6 +3515,48 @@ tests:
       - eval_time: 15m
         alertname: RenovateQueueStuck
         exp_alerts: []
+  - name: MtTranslateDown fires after 15 minutes without a replica
+    interval: 1m
+    input_series:
+      - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="mt-translate"}'
+        values: '0x20'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: MtTranslateDown
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: MtTranslateDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: mt-translate
+            exp_annotations:
+              summary: "mt-translate is unavailable"
+              description: "mt-translate has no available replica or its Deployment is absent, so HolyArrs cannot translate Greek or Russian subtitles; each file it tries waits a day. Check the mt-translate Deployment in servarr."
+  - name: MtTranslateDown fires when the Deployment is missing
+    interval: 1m
+    input_series:
+      - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="holyarrs"}'
+        values: '1x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: MtTranslateDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: mt-translate
+            exp_annotations:
+              summary: "mt-translate is unavailable"
+              description: "mt-translate has no available replica or its Deployment is absent, so HolyArrs cannot translate Greek or Russian subtitles; each file it tries waits a day. Check the mt-translate Deployment in servarr."
+  - name: MtTranslateDown stays silent when available
+    interval: 1m
+    input_series:
+      - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="mt-translate"}'
+        values: '1x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: MtTranslateDown
+        exp_alerts: []
   - name: App availability fires when replicas are 0
     interval: 1m
     input_series:
