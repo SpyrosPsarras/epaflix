@@ -1,0 +1,79 @@
+name: build-mt-translate
+
+on:
+  push:
+    branches: [main]
+    paths: ['images/mt-translate/**', '.github/workflows/build-mt-translate.yml']
+  pull_request:
+    paths: ['images/mt-translate/**', '.github/workflows/build-mt-translate.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    if: >-
+      github.event_name != 'pull_request' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+       github.event.pull_request.user.login != 'homelab-windmill-bot[bot]' &&
+       !startsWith(github.head_ref, 'bots/'))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The Dockerfile already runs the contract tests and a real-model self-test.
+      # Here the container boots as it does in the cluster (read-only root, user
+      # 568, /tmp writable) and answers one request shaped like HolyArrs' own.
+      - name: Build and smoke-test before publishing anything
+        run: |
+          set -euo pipefail
+          docker build -t mt-translate:dev images/mt-translate
+          cleanup() {
+            status=$?
+            if [ "$status" -ne 0 ]; then docker logs mt-smoke 2>&1 | tail -40 || true; fi
+            docker rm -f mt-smoke >/dev/null 2>&1 || true
+            exit "$status"
+          }
+          trap cleanup EXIT
+          docker run -d --name mt-smoke --read-only --tmpfs /tmp -p 127.0.0.1:8000:8000 mt-translate:dev
+          for _ in $(seq 1 60); do curl -sf -m 3 http://127.0.0.1:8000/healthz >/dev/null && break; sleep 2; done
+          curl -sf -m 5 http://127.0.0.1:8000/v1/models | jq -e '.data[0].id == "mt"'
+          python3 - <<'PY'
+          import json, sys, urllib.request
+          sys.path.insert(0, "images/mt-translate")
+          from test_server import holyarrs_body
+          for to, script in (("Greek", range(0x370, 0x400)), ("Russian", range(0x400, 0x500))):
+              body = holyarrs_body([(7, "Where are you going?"), (8, "- I don't know.\n- Me neither."), (9, "FOOL NIGHT")], to_name=to)
+              req = urllib.request.Request("http://127.0.0.1:8000/v1/chat/completions", data=body, headers={"Content-Type": "application/json"})
+              out = json.loads(json.load(urllib.request.urlopen(req, timeout=60))["choices"][0]["message"]["content"])["lines"]
+              print(to, json.dumps(out, ensure_ascii=False))
+              assert [o["n"] for o in out] == [7, 8, 9]
+              assert any(ord(c) in script for c in out[0]["text"])
+              assert out[2]["text"] == "FOOL NIGHT"
+          PY
+          docker logs mt-smoke 2>&1 | grep -q '"status": 200'
+
+      - name: Log in to GHCR
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: images/mt-translate
+          push: true
+          # :latest is the tag Renovate follows for the digest pin in 08.servarr, as for airvpn-bluetit.
+          tags: |
+            ghcr.io/spyrospsarras/mt-translate:${{ github.sha }}
+            ghcr.io/spyrospsarras/mt-translate:latest
+
+      - name: Print the digest to pin
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: docker buildx imagetools inspect ghcr.io/spyrospsarras/mt-translate:${{ github.sha }} --format '{{.Manifest.Digest}}'
