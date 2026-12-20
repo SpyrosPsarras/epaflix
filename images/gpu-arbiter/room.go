@@ -27,7 +27,7 @@ var (
 )
 
 // MakeRoom frees VRAM for a.Name before it loads, when its own Lease was stale (so its
-// models are unloaded) and the card has less free than its need_mib. It unloads fresh
+// models are unloaded) and the card has less free than its need_mib. It unloads
 // lower-weight apps, lowest weight first, until enough is free or budget has passed,
 // reading VRAM included. Unreadable VRAM goes ahead (fail open).
 func (a *Arbiter) MakeRoom(ctx context.Context, fresh map[string]bool, budget time.Duration) {
@@ -48,7 +48,9 @@ func (a *Arbiter) MakeRoom(ctx context.Context, fresh map[string]bool, budget ti
 	}
 	var victims []string
 	for name, app := range apps {
-		if app.Weight > me.Weight && fresh[name] && app.UnloadURL != "" {
+		// Not only fresh ones: an app can hold memory without its Lease, such as a model a
+		// startup probe loaded. Unloading an app that holds nothing is harmless.
+		if app.Weight > me.Weight && app.UnloadURL != "" {
 			victims = append(victims, name)
 		}
 	}
