@@ -22,7 +22,7 @@ images:
   - name: restic/restic
     newTag: 0.20.0@sha256:93999df80d4ac6cb148e82d2ef1fe6a81996f17ff535e772723538211b31555a
   - name: alpine/kubectl
-    newTag: 1.37.4@sha256:136244cac5bf940974aaf48ff41e9a97337d1c48414609a0bdabad914f483fba
+    newTag: 1.38.0@sha256:e76e68c8b9f3423f08ac5b601bccf1b15c7e1cc9e02bab147ac3fb064d7f4569
   # Built by build-openclaw-discord.yml from images/openclaw-discord; pin the digest it prints.
   - name: ghcr.io/spyrospsarras/openclaw-discord
     digest: sha256:a190cdd6f9d3c4b220ac8603483fb638901f21370a9f00afb8692b8f72b8f36b
