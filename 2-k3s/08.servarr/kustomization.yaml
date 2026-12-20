@@ -47,6 +47,8 @@ resources:
   - jellyfin/ingressroute.yaml
   - holyarrs/holyarrs.yaml
   - holyarrs/network-policy.yaml
+  - mt-translate/mt-translate.yaml
+  - mt-translate/network-policy.yaml
   - qbittorrent/qbittorrent.yaml
   - qbittorrent/network-policy.yaml
   - qbittorrent/pdb.yaml
@@ -150,6 +152,8 @@ images:
     digest: sha256:051fbc5fe458bd254fab22132aa2e6181c2625a94d9f148e27c66841c34d7625
   - name: qbittorrentofficial/qbittorrent-nox
     newTag: 5.3.1-1@sha256:e1f616788e97894585e831da5a104aa09c6d91526fd00d5d931fff047dc3d8bf
+  - name: ghcr.io/spyrospsarras/mt-translate
+    digest: sha256:8080d3402e1383ff3c7d689c0dd778c964ee20e51fc72b8ee7a8612781ce5ada
   - name: ghcr.io/spyrospsarras/airvpn-bluetit
     digest: sha256:121030a8d6dd623b4226ca217cd3898085f925067054216522c595676c597028
   - name: git.epaflix.com/homelab/vpn-picker

@@ -1,0 +1,99 @@
+# Local English -> Greek/Russian subtitle MT for HolyArrs' openai translator
+# (images/mt-translate/README.md). Stateless; no Secret, no volume but /tmp.
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mt-translate
+  namespace: servarr
+  labels:
+    app: mt-translate
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mt-translate
+  template:
+    metadata:
+      labels:
+        app: mt-translate
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      # CPU work away from worker-62 (owner rule) and the GPU node.
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values: ["k3s-worker-61", "k3s-worker-63"]
+      securityContext:
+        runAsUser: 568
+        runAsGroup: 568
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: mt-translate
+          image: ghcr.io/spyrospsarras/mt-translate
+          env:
+            - name: MT_THREADS
+              value: "4"
+          ports:
+            - name: http
+              containerPort: 8000
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+            failureThreshold: 60
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: "1"
+              memory: 1536Mi  # both models stay loaded: ~730 + ~530 MiB measured
+            limits:
+              cpu: "4"
+              memory: 2Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mt-translate
+  namespace: servarr
+  labels:
+    app: mt-translate
+spec:
+  type: ClusterIP
+  selector:
+    app: mt-translate
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http

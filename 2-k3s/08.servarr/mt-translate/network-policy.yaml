@@ -1,0 +1,20 @@
+# Only HolyArrs calls the translator; it has no key of its own.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: mt-translate-ingress
+  namespace: servarr
+spec:
+  podSelector:
+    matchLabels:
+      app: mt-translate
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: holyarrs
+      ports:
+        - port: 8000
+          protocol: TCP

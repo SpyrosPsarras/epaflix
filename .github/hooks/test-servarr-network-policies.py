@@ -33,7 +33,7 @@ PROMETHEUS = {
 # vpn-picker's only port is its LoadBalancer port, which arrives from a node address.
 OPEN = {"vpn-picker"}
 # These policies name each caller instead of admitting the whole namespace.
-NAMED_CALLERS = {"lidarr", "navidrome", "digarr", "tdarr"}
+NAMED_CALLERS = {"lidarr", "navidrome", "digarr", "tdarr", "mt-translate"}
 # qBittorrent's peers arrive inside the VPN tunnel in the pod, not over the pod network.
 CLOSED = {("qbittorrent", "bt-tcp"), ("qbittorrent", "bt-udp")}
 
@@ -131,6 +131,12 @@ class ServarrNetworkPolicyTests(unittest.TestCase):
         self.assertEqual(admitted(*pod_port("tdarr", 8265)), [TRAEFIK, OVERLOOK])
         self.assertEqual(admitted(*pod_port("tdarr", 8266)), [{"podSelector": {"matchLabels": {"app": "tdarr-node"}}}])
         self.assertEqual(admitted(*pod_port("tdarr", 8267)), [media_bot])
+
+    def test_translator_admits_only_holyarrs(self):
+        if "mt-translate" not in SERVICES:
+            self.skipTest("mt-translate is not deployed")
+        # it has no key, so its policy is the only lock
+        self.assertEqual(admitted(*pod_port("mt-translate", 8000)), [{"podSelector": {"matchLabels": {"app": "holyarrs"}}}])
 
     def test_overlook_reaches_its_sources(self):
         for app, port in [("jellyfin", 8096), ("prowlarr", 9696), ("qbittorrent", 8080), ("tdarr", 8265)]:

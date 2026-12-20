@@ -17,6 +17,7 @@ const { deps } = extractPackageFile(readFileSync(packageFile, 'utf8'), packageFi
 const moving = new Set([
   'ghcr.io/thephaseless/byparr',
   'ghcr.io/spyrospsarras/airvpn-bluetit',
+  'ghcr.io/spyrospsarras/mt-translate',
   'git.epaflix.com/homelab/vpn-picker',
 ]);
 const manual = new Set([
