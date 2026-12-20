@@ -147,7 +147,7 @@ class ServerTest(unittest.TestCase):
     def test_empty_model_answer_keeps_the_source(self):
         # HolyArrs counts an empty line as missing and fails the file after 8 empty calls
         base = self.start(SilentEngine())
-        lines = [(1, "u"), (2, "r"), (3, "<i>ka</i>")]
+        lines = [(1, "u"), (2, "r"), (3, "<i>ka</i>"), (4, "- u"), (5, "- u\n- r")]
         code, resp = self.call(base, "/v1/chat/completions", holyarrs_body(lines))
         self.assertEqual(code, 200)
         out = json.loads(resp["choices"][0]["message"]["content"])["lines"]

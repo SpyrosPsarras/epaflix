@@ -24,7 +24,7 @@ The Greek reads stiff and formal, with the occasional wrong word, but it does no
 - Each row that starts with a dash is its own speaker. Other rows are joined, split into sentences, translated one sentence at a time, and re-split into the original number of rows. Sentence by sentence matters: given two sentences at once, these models often drop one.
 - A leading ASS override such as `{\an8}` and `<i>` around the whole cue are kept. Tags inside a line (part-line italics, `<font>`) are dropped.
 - The same text is translated once per request. Names are not protected; the models may transliterate them.
-- A line the model answers with nothing (karaoke syllables such as "u" or "r") keeps its source text. HolyArrs treats an empty line as missing, asks for it again, and fails the whole file after 8 calls that bring back nothing.
+- A sentence the model answers with nothing (karaoke syllables such as "u" or "r") keeps its source text, inside dialogue rows too. HolyArrs treats an empty line as missing, asks for it again, and fails the whole file after 8 calls that bring back nothing.
 
 ## Build and tests
 
