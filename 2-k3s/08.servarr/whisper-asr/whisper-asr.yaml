@@ -1,0 +1,123 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: whisper-asr
+  namespace: servarr
+  labels:
+    app: whisper-asr
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: whisper-asr
+  template:
+    metadata:
+      labels:
+        app: whisper-asr
+    spec:
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      # CPU only. worker-62 has the least memory headroom; 63 has the most and the least CPU wait.
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values: [k3s-worker-61, k3s-worker-63]
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values: [k3s-worker-63]
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        runAsNonRoot: true
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: whisper-asr
+          image: onerahmet/openai-whisper-asr-webservice
+          env:
+            - {name: ASR_ENGINE, value: faster_whisper}
+            - {name: ASR_DEVICE, value: cpu}
+            - {name: ASR_QUANTIZATION, value: int8}
+            # small matched medium and large-v3-turbo on CER and timing in a CPU test, at a third of the CPU (2026-12-19).
+            - {name: ASR_MODEL, value: small}
+            - {name: ASR_CPU_THREADS, value: "4"}
+            # Unload the model after 10 idle minutes.
+            - {name: MODEL_IDLE_TIMEOUT, value: "600"}
+            - {name: XDG_CACHE_HOME, value: /cache}
+            - {name: HOME, value: /cache}
+          ports:
+            - name: http
+              containerPort: 9000
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: "1"
+              memory: 2Gi
+            limits:
+              cpu: "4"
+              memory: 3Gi
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 60
+            timeoutSeconds: 10
+            failureThreshold: 5
+          volumeMounts:
+            # The model (about 0.5 GB) downloads from Hugging Face on first use; it can always be fetched again.
+            - name: cache
+              mountPath: /cache
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: cache
+          emptyDir:
+            sizeLimit: 2Gi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: whisper-asr
+  namespace: servarr
+  labels:
+    app: whisper-asr
+spec:
+  type: ClusterIP
+  selector:
+    app: whisper-asr
+  ports:
+    - name: http
+      port: 9000
+      targetPort: http
