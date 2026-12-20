@@ -4,7 +4,7 @@ A CPU-only [whisper-asr-webservice](https://github.com/ahmetoner/whisper-asr-web
 
 - Engine `faster_whisper`, model `small`, int8, 4 CPU threads, no GPU. In a CPU test on 2026-12-19, `small` matched `medium` and `large-v3-turbo` on error rate and timing at a third of the CPU: about 8 minutes per 24-minute episode. The model unloads after 10 idle minutes and downloads again from Hugging Face after a pod restart, into an `emptyDir`. Nothing here needs a backup.
 - The plugin reads the video from HolyArrs' own media mount and uploads 90-second audio pieces to `POST /asr`, so this pod mounts no media.
-- Only HolyArrs pods reach port 9000. There is no Ingress.
+- Only HolyArrs pods reach it, on Service port 9000. The Service sends it through the gpu-arbiter sidecar (port 9001, see `31.nvidia-device-plugin/README.md`), so transcription waits while higher-weight GPU work is active. There is no Ingress.
 - It runs on worker 61 or 63, preferring 63, never on 62, which has the least memory headroom.
 
 ## Plugin settings

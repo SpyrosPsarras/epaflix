@@ -16,5 +16,6 @@ spec:
             matchLabels:
               app: holyarrs
       ports:
-        - port: 9000
+        # The gpu-arbiter sidecar's port; the Service sends 9000 there.
+        - port: 9001
           protocol: TCP

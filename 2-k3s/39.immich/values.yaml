@@ -77,8 +77,72 @@ machine-learning:
             limits:
               memory: 6Gi
               nvidia.com/gpu: 1
+        # GPU priority (images/gpu-arbiter): /predict passes here, after Jellyfin's transcodes (at most 30 s).
+        gpu-arbiter:
+          image:
+            repository: ghcr.io/spyrospsarras/gpu-arbiter
+            tag: latest@sha256:ccb6c536bc0f1f2feb7fba9e08b19d19a3f2fe73f678316d13403b9adc51e4db
+          args: [proxy]
+          env:
+            APP: immich
+            LEASE_NAMESPACE: gpu-arbiter
+            LISTEN: ":3004"
+            UPSTREAM: http://127.0.0.1:3003
+          ports:
+            - name: arbiter
+              containerPort: 3004
+              protocol: TCP
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          probes:
+            readiness:
+              enabled: true
+              custom: true
+              spec:
+                tcpSocket:
+                  port: arbiter
+                periodSeconds: 10
+  service:
+    main:
+      ports:
+        http:
+          port: 3003
+          # Through the gpu-arbiter sidecar. Rollback: targetPort http.
+          targetPort: arbiter
   persistence:
     cache:
       enabled: true
       type: persistentVolumeClaim
       existingClaim: immich-ml-cache
+      advancedMounts:
+        main:
+          main:
+            - path: /cache
+    # Only the arbiter container gets an API token; the pod keeps automountServiceAccountToken false.
+    gpu-arbiter-token:
+      enabled: true
+      type: custom
+      volumeSpec:
+        projected:
+          sources:
+            - serviceAccountToken:
+                path: token
+                expirationSeconds: 3607
+            - configMap:
+                name: kube-root-ca.crt
+                items:
+                  - {key: ca.crt, path: ca.crt}
+      advancedMounts:
+        main:
+          gpu-arbiter:
+            - path: /var/run/secrets/kubernetes.io/serviceaccount
+              readOnly: true

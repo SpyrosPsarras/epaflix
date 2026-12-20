@@ -1,3 +1,10 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: gpu-arbiter
+  namespace: ai
+automountServiceAccountToken: false
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -25,6 +32,7 @@ spec:
           operator: Exists
           effect: NoSchedule
       enableServiceLinks: false
+      serviceAccountName: gpu-arbiter
       automountServiceAccountToken: false
       terminationGracePeriodSeconds: 120
       securityContext:
@@ -49,8 +57,9 @@ spec:
             # The picture reader (mmproj-BF16.gguf in /models) runs on the CPU: about 1.1 GiB more RAM, a few seconds per photo.
             - {name: VISION, value: cpu}
             - {name: PRESET, value: llama-server}
-            # Unload after 5 idle minutes so Immich ML and Jellyfin get the GPU back; keep 1 GiB of VRAM free for them.
-            - {name: STRATA_SET, value: "idle-unload=300 vram-reserve-mib=1024"}
+            # Unload after 5 idle minutes so Immich ML and Jellyfin get the GPU back. Keep 3.5 GiB of VRAM free for them:
+            # Immich ML loaded all its models at 2,942 MiB on 2026-12-20, and its higher weight means it never waits (gpu-arbiter).
+            - {name: STRATA_SET, value: "idle-unload=300 vram-reserve-mib=3584"}
             # "none" serves without a key on purpose (serve/server.py explicit_no_key): the API stays cluster-only, as before.
             - {name: API_KEY, value: none}
             # Without a key Strata refuses Host names it does not know (DNS rebinding protection), so it must know the Service's names.
@@ -114,7 +123,49 @@ spec:
               readOnly: true
             - name: shm
               mountPath: /dev/shm
+        # GPU priority (images/gpu-arbiter): requests to the GPU paths wait here while a higher-weight app is busy.
+        - name: gpu-arbiter
+          image: ghcr.io/spyrospsarras/gpu-arbiter
+          args: [proxy]
+          env:
+            - {name: APP, value: strata}
+            - {name: LEASE_NAMESPACE, value: gpu-arbiter}
+            - {name: LISTEN, value: ":8081"}
+            - {name: UPSTREAM, value: "http://127.0.0.1:8080"}
+          ports:
+            - name: arbiter
+              containerPort: 8081
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          readinessProbe:
+            tcpSocket:
+              port: arbiter
+            periodSeconds: 10
+          volumeMounts:
+            # Only this container gets an API token; the pod keeps automountServiceAccountToken false.
+            - name: gpu-arbiter-token
+              mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+              readOnly: true
       volumes:
+        - name: gpu-arbiter-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  path: token
+                  expirationSeconds: 3607
+              - configMap:
+                  name: kube-root-ca.crt
+                  items:
+                    - {key: ca.crt, path: ca.crt}
         - name: models
           persistentVolumeClaim:
             claimName: llama-models-data
@@ -140,4 +191,5 @@ spec:
   ports:
     - name: http
       port: 8080
-      targetPort: http
+      # Through the gpu-arbiter sidecar. Rollback: targetPort http.
+      targetPort: arbiter

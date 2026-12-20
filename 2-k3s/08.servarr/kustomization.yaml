@@ -47,6 +47,7 @@ resources:
   - mt-translate/network-policy.yaml
   - whisper-asr/whisper-asr.yaml
   - whisper-asr/network-policy.yaml
+  - gpu-arbiter/gpu-arbiter.yaml
   - qbittorrent/qbittorrent.yaml
   - qbittorrent/network-policy.yaml
   - qbittorrent/pdb.yaml
@@ -126,6 +127,8 @@ images:
     newTag: 5.3.1-1@sha256:e1f616788e97894585e831da5a104aa09c6d91526fd00d5d931fff047dc3d8bf
   - name: ghcr.io/spyrospsarras/mt-translate
     digest: sha256:8080d3402e1383ff3c7d689c0dd778c964ee20e51fc72b8ee7a8612781ce5ada
+  - name: ghcr.io/spyrospsarras/gpu-arbiter
+    digest: sha256:ccb6c536bc0f1f2feb7fba9e08b19d19a3f2fe73f678316d13403b9adc51e4db
   - name: ghcr.io/spyrospsarras/airvpn-bluetit
     digest: sha256:121030a8d6dd623b4226ca217cd3898085f925067054216522c595676c597028
   - name: git.epaflix.com/homelab/vpn-picker
