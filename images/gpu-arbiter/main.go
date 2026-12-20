@@ -24,7 +24,8 @@ import (
 	"time"
 )
 
-// App is one app's entry in the shared config. A lower Weight never waits for a higher one.
+// App is one app's entry in the shared config, the ConfigMap gpu-arbiter (key apps.json)
+// in the lease namespace. A lower Weight never waits for a higher one.
 type App struct {
 	Weight         int      `json:"weight"`
 	HoldSeconds    int      `json:"hold_seconds"`     // the Lease stays fresh this long after the last use
@@ -45,17 +46,28 @@ var poll = 2 * time.Second
 // Arbiter decides when one app may use the GPU.
 type Arbiter struct {
 	Name   string
-	Apps   map[string]App
 	Leases Leases
 	Log    *slog.Logger
+	apps   atomic.Pointer[map[string]App] // nil until the config is read: nothing waits (fail open)
+}
+
+// SetApps replaces the config.
+func (a *Arbiter) SetApps(m map[string]App) { a.apps.Store(&m) }
+
+func (a *Arbiter) config() map[string]App {
+	if m := a.apps.Load(); m != nil {
+		return *m
+	}
+	return nil
 }
 
 // busyAbove lists the fresh apps with a higher weight (a lower number) than a.Name.
 func (a *Arbiter) busyAbove(fresh map[string]bool) []string {
-	me := a.Apps[a.Name].Weight
+	apps := a.config()
+	me, mine := apps[a.Name]
 	var out []string
 	for name, ok := range fresh {
-		if app, known := a.Apps[name]; ok && known && name != a.Name && app.Weight < me {
+		if app, known := apps[name]; mine && ok && known && name != a.Name && app.Weight < me.Weight {
 			out = append(out, name)
 		}
 	}
@@ -67,7 +79,7 @@ func (a *Arbiter) busyAbove(fresh map[string]bool) []string {
 // It returns why it stopped waiting.
 func (a *Arbiter) Wait(ctx context.Context) string {
 	start := time.Now()
-	max := time.Duration(a.Apps[a.Name].MaxWaitSeconds) * time.Second
+	max := time.Duration(a.config()[a.Name].MaxWaitSeconds) * time.Second
 	logged := false
 	for {
 		fresh, err := a.Leases.Fresh(ctx)
@@ -101,7 +113,7 @@ func (a *Arbiter) Wait(ctx context.Context) string {
 }
 
 func (a *Arbiter) renew(ctx context.Context) {
-	if err := a.Leases.Renew(ctx, a.Name, a.Apps[a.Name].HoldSeconds); err != nil {
+	if err := a.Leases.Renew(ctx, a.Name, a.config()[a.Name].HoldSeconds); err != nil {
 		a.Log.Warn("lease renew failed", "err", err.Error())
 	}
 }
@@ -141,7 +153,7 @@ func (a *Arbiter) Proxy(upstream *url.URL) http.Handler {
 }
 
 func (a *Arbiter) usesGPU(path string) bool {
-	for _, p := range a.Apps[a.Name].Paths {
+	for _, p := range a.config()[a.Name].Paths {
 		if strings.HasPrefix(path, p) {
 			return true
 		}
@@ -292,6 +304,44 @@ func freshOf(items []lease, now time.Time) map[string]bool {
 	return out
 }
 
+// Config reads the shared config from the ConfigMap gpu-arbiter in the lease namespace.
+func (k *kube) Config(ctx context.Context) (map[string]App, error) {
+	var cm struct{ Data map[string]string }
+	if _, err := k.do(ctx, "GET", "/api/v1/namespaces/"+k.ns+"/configmaps/gpu-arbiter", nil, &cm); err != nil {
+		return nil, err
+	}
+	var apps map[string]App
+	if err := json.Unmarshal([]byte(cm.Data["apps.json"]), &apps); err != nil {
+		return nil, fmt.Errorf("apps.json: %w", err)
+	}
+	return apps, nil
+}
+
+// refresh reads the config every minute, so a weight change in git applies without restarts.
+func (a *Arbiter) refresh(ctx context.Context, read func(context.Context) (map[string]App, error)) {
+	var last string
+	for {
+		apps, err := read(ctx)
+		switch {
+		case err != nil:
+			a.Log.Warn("config unreadable, keeping the last one", "err", err.Error())
+		default:
+			b, _ := json.Marshal(apps)
+			if string(b) != last {
+				a.SetApps(apps)
+				last = string(b)
+				_, known := apps[a.Name]
+				a.Log.Info("config", "weight", apps[a.Name].Weight, "known", known)
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(time.Minute):
+		}
+	}
+}
+
 func (k *kube) Renew(ctx context.Context, app string, hold int) error {
 	var l lease
 	code, err := k.do(ctx, "GET", k.leases()+"/"+leasePrefix+app, nil, &l)
@@ -321,24 +371,17 @@ func run(log *slog.Logger) error {
 	if len(os.Args) != 2 || (os.Args[1] != "proxy" && os.Args[1] != "jellyfin") {
 		return errors.New("usage: gpu-arbiter proxy|jellyfin")
 	}
-	raw, err := os.ReadFile(env("CONFIG", "/etc/gpu-arbiter/apps.json"))
-	if err != nil {
-		return err
-	}
-	var apps map[string]App
-	if err := json.Unmarshal(raw, &apps); err != nil {
-		return fmt.Errorf("config: %w", err)
-	}
 	name := os.Getenv("APP")
-	if _, ok := apps[name]; !ok {
-		return fmt.Errorf("APP %q is not in the config", name)
+	if name == "" {
+		return errors.New("APP is empty")
 	}
 	k, err := inCluster(env("LEASE_NAMESPACE", "gpu-arbiter"), env("HOSTNAME", name))
 	if err != nil {
 		return err
 	}
-	a := &Arbiter{Name: name, Apps: apps, Leases: k, Log: log.With("app", name)}
-	a.Log.Info("start", "mode", os.Args[1], "weight", apps[name].Weight)
+	a := &Arbiter{Name: name, Leases: k, Log: log.With("app", name)}
+	a.Log.Info("start", "mode", os.Args[1])
+	go a.refresh(context.Background(), k.Config)
 
 	if os.Args[1] == "jellyfin" {
 		key := os.Getenv("JELLYFIN_API_KEY")

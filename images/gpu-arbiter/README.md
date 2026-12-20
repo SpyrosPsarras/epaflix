@@ -19,7 +19,7 @@ Every decision is one JSON log line with the app name: `waiting` with the busy a
 
 ## Config
 
-One JSON file, `CONFIG` (default `/etc/gpu-arbiter/apps.json`), shared by every sidecar:
+One ConfigMap, `gpu-arbiter` with the key `apps.json`, in the lease namespace. Every sidecar reads it through the API at start and then every minute, so a change in git applies within a minute, without restarts. An unreadable config keeps the last one. Before the first read, or for an app missing from it, nothing waits.
 
 ```json
 {
@@ -34,7 +34,7 @@ Set `hold_seconds` to the time the app keeps its model in GPU memory after its l
 
 Environment: `APP` (this app's name in the config), `LEASE_NAMESPACE` (default `gpu-arbiter`), `HOSTNAME` (the Lease holder). Proxy mode also uses `LISTEN` (default `:8080`) and `UPSTREAM` (such as `http://127.0.0.1:9000`). Jellyfin mode uses `JELLYFIN_URL` and `JELLYFIN_API_KEY`.
 
-The service account needs `get`, `list`, `create` and `update` on `leases` in the lease namespace.
+The service account needs `get`, `list`, `create` and `update` on `leases`, and `get` on the ConfigMap `gpu-arbiter`, in the lease namespace.
 
 ## Build
 
