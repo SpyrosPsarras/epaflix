@@ -21,10 +21,15 @@ See who holds the GPU: `kubectl -n gpu-arbiter get lease`. Every wait is one JSO
 
 Measured on 2026-12-20: Strata 6,634 MiB loaded alone, Immich ML 2,942 MiB with all its models (CLIP, faces, OCR) under 8 parallel requests, Whisper `small` up to 916 MiB, Jellyfin not seen transcoding (about 300 MiB assumed for an NVENC context). Strata and Immich together do not fit in 8 GiB.
 
-- Strata keeps 3.5 GiB free (`vram-reserve-mib=3584` in `32.ai/llama-server.yaml`), counting every process on the card, so Immich (which never waits for Strata) can still load. Strata then loads at about 4.2 GiB.
-- Hold times follow each app's idle unload, so Whisper loads only after Strata and Immich have freed their memory.
+No app keeps memory free for another for good. Instead the arbiter makes room by weight:
 
-These are first values. Tune them after a full day of per-process samples.
+- Immich ML (`need_mib` 2,942) and Jellyfin (300) read the card's free VRAM when they start work from cold. If it is short, they unload lower-weight apps, lowest weight first, until enough is free or 30 s have passed, then go ahead either way.
+- Strata unloads through its own `POST /unload?wait=20`: it waits up to 20 s for a running or queued answer, then frees the GPU. If an answer is still running after 20 s, Strata answers 409 and stays loaded; the eviction counts as `result="error"` and Immich goes ahead after its 30 s, possibly without enough VRAM. Its next request loads Strata again (about 55 s from cold). Strata keeps its usual 1 GiB reserve (`vram-reserve-mib=1024`), counting every process on the card.
+- Whisper has no unload call. On the GPU it frees its VRAM after each request (`MODEL_UNLOAD_AFTER_REQUEST`), so it holds memory only while one 90-second piece runs.
+- Immich is never unloaded by Jellyfin: 300 MiB fits beside it.
+- Hold times follow each app's idle unload, so lower-weight work loads only after higher-weight apps have freed their memory.
+
+Every eviction logs `evicting` and `evicted` (victim, free MiB before and after) and counts in `gpu_arbiter_evictions_total{by,victim,result}`, scraped by the PodMonitor `gpu-arbiter/gpu-arbiter` with the wait counters. These are first values. Tune them after a full day of per-process samples.
 
 ### Failure behaviour
 

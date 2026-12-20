@@ -25,6 +25,7 @@ spec:
     metadata:
       labels:
         app: gpu-arbiter-jellyfin
+        gpu-arbiter: "true"
     spec:
       serviceAccountName: gpu-arbiter
       automountServiceAccountToken: false
@@ -37,6 +38,9 @@ spec:
         - name: gpu-arbiter
           image: ghcr.io/spyrospsarras/gpu-arbiter
           args: [jellyfin]
+          ports:
+            - name: arbiter-metrics
+              containerPort: 9102
           env:
             - {name: APP, value: jellyfin}
             - {name: LEASE_NAMESPACE, value: gpu-arbiter}

@@ -128,7 +128,7 @@ images:
   - name: ghcr.io/spyrospsarras/mt-translate
     digest: sha256:8080d3402e1383ff3c7d689c0dd778c964ee20e51fc72b8ee7a8612781ce5ada
   - name: ghcr.io/spyrospsarras/gpu-arbiter
-    digest: sha256:ccb6c536bc0f1f2feb7fba9e08b19d19a3f2fe73f678316d13403b9adc51e4db
+    digest: sha256:b54dec4229bdd266f8e0e69ace659e33e52ba6e4baa22a8922efed5f15cc95c3
   - name: ghcr.io/spyrospsarras/airvpn-bluetit
     digest: sha256:121030a8d6dd623b4226ca217cd3898085f925067054216522c595676c597028
   - name: git.epaflix.com/homelab/vpn-picker

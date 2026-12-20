@@ -7,7 +7,8 @@ metadata:
 ---
 # Measured on 2026-12-20 (README.md): Immich ML up to 2,942 MiB with all its models, Strata 6,634 MiB,
 # Whisper small up to 916 MiB. hold_seconds follows each app's idle unload, so lower-weight work
-# loads only once that memory is free. Tune after a full day of the GPU sampler.
+# loads only once that memory is free. need_mib makes room by weight: a higher-weight app short of
+# it unloads lower-weight apps that have an unload_url. Tune after a full day of the GPU sampler.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -16,10 +17,11 @@ metadata:
 data:
   apps.json: |
     {
-      "jellyfin": {"weight": 1, "hold_seconds": 60},
-      "immich": {"weight": 2, "hold_seconds": 330, "max_wait_seconds": 30, "paths": ["/predict"]},
+      "jellyfin": {"weight": 1, "hold_seconds": 60, "need_mib": 300},
+      "immich": {"weight": 2, "hold_seconds": 330, "max_wait_seconds": 30, "need_mib": 2942, "paths": ["/predict"]},
       "strata": {"weight": 3, "hold_seconds": 330, "max_wait_seconds": 300,
-                 "paths": ["/v1/chat/completions", "/v1/completions", "/v1/embeddings", "/v1/responses", "/completion"]},
+                 "paths": ["/v1/chat/completions", "/v1/completions", "/v1/embeddings", "/v1/responses", "/completion"],
+                 "unload_url": "http://llama-server.ai.svc.cluster.local:8080/unload?wait=20"},
       "whisper": {"weight": 4, "hold_seconds": 90, "paths": ["/asr", "/detect-language"]}
     }
 ---
@@ -50,3 +52,20 @@ subjects:
   - {kind: ServiceAccount, name: gpu-arbiter, namespace: ai}
   - {kind: ServiceAccount, name: immich-machine-learning, namespace: immich}
   - {kind: ServiceAccount, name: gpu-arbiter, namespace: servarr}
+---
+# The arbiter's counters (evictions, waits) from every sidecar and the Jellyfin watcher.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: gpu-arbiter
+  namespace: gpu-arbiter
+spec:
+  namespaceSelector:
+    matchNames: [ai, immich, servarr]
+  selector:
+    matchLabels:
+      gpu-arbiter: "true"
+  podMetricsEndpoints:
+    - port: arbiter-metrics
+      path: /metrics
+      interval: 60s

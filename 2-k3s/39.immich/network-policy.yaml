@@ -72,3 +72,14 @@ spec:
           protocol: TCP
         - port: 6379
           protocol: TCP
+    # The gpu-arbiter sidecar's counters.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: prometheus
+      ports:
+        - port: 9102
+          protocol: TCP
