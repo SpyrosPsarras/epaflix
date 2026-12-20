@@ -9,10 +9,27 @@ Each app holds a Kubernetes Lease named `gpu-<app>` while it uses the GPU, and f
 - `gpu-arbiter proxy`: a sidecar in front of an app. A request to one of the app's GPU `paths` first waits until no higher-weight Lease is fresh, then goes through, and the app's Lease is renewed when it starts, every 10 s while it runs, and when it ends. Other paths, such as health checks, go straight through. A request already running is never stopped or paused. Responses stream through as they come.
 - `gpu-arbiter jellyfin`: a small watcher. Every 10 s it reads Jellyfin's `/Sessions` and renews Jellyfin's Lease while a session transcodes video (`TranscodingInfo.IsVideoDirect` false with a `VideoCodec`). Direct play, audio-only transmux and music use no GPU. Jellyfin itself is unchanged and never waits.
 
+## Making room by weight
+
+Waiting is not enough when a higher-weight app needs memory that a lower-weight one holds. When an app with a `need_mib` starts work while its own Lease is stale (so its models are unloaded), it reads the card's free VRAM. If less than `need_mib` is free, it asks fresh lower-weight apps that have an `unload_url` to unload, lowest weight first. After each unload it gives the freed memory up to 5 s to show, then moves to the next app if still short. Waiting and making room share one budget: what `max_wait_seconds` left (30 s without one), reading VRAM included. Then it goes ahead either way. The proxy does this before the request; the Jellyfin watcher when a transcode starts, after renewing Jellyfin's Lease.
+
+Free VRAM comes from `nvidia_gpu_exporter`, which runs `nvidia-smi` on every scrape (`GPU_METRICS_URL`). An unload is a JSON `POST` to the app's `unload_url`, such as Strata's `POST /unload?wait=20`, which waits up to 20 s for a running answer and then frees the GPU; its next request loads the model again.
+
+Each eviction logs `evicting` (victim, free and needed MiB) and `evicted` (result, free MiB before and after).
+
+## Metrics
+
+`METRICS_LISTEN` (default `:9102`) serves Prometheus counters:
+
+- `gpu_arbiter_evictions_total{by,victim,result}`
+- `gpu_arbiter_waits_total{app,reason}`: requests that waited, by why they went ahead (`clear`, `max_wait`, `api_error`)
+- `gpu_arbiter_wait_seconds_total{app}`
+
 ## Failure behaviour
 
 - Leases unreadable (API down, no permission, no token): the proxy lets the request through and logs `leases unreadable, going ahead`. The GPU is then shared as without the arbiter.
 - Jellyfin check failed: the watcher holds Jellyfin's Lease and logs `jellyfin check failed, holding the lease`, so lower-weight work waits rather than slowing a film.
+- Free VRAM unreadable: no eviction; the request goes ahead and logs `free VRAM unreadable, going ahead`.
 - `max_wait_seconds` above 0 caps the wait. After it the request goes through and logs `max wait reached, going ahead`.
 
 Every decision is one JSON log line with the app name: `waiting` with the busy apps, `going ahead` with the seconds waited.
@@ -24,15 +41,16 @@ One ConfigMap, `gpu-arbiter` with the key `apps.json`, in the lease namespace. E
 ```json
 {
   "jellyfin": {"weight": 1, "hold_seconds": 60},
-  "immich":   {"weight": 2, "hold_seconds": 300, "max_wait_seconds": 30, "paths": ["/predict"]},
-  "strata":   {"weight": 3, "hold_seconds": 330, "paths": ["/v1/chat/completions"]},
+  "immich":   {"weight": 2, "hold_seconds": 330, "max_wait_seconds": 30, "need_mib": 2942, "paths": ["/predict"]},
+  "strata":   {"weight": 3, "hold_seconds": 330, "paths": ["/v1/chat/completions"],
+               "unload_url": "http://llama-server.ai.svc.cluster.local:8080/unload?wait=20"},
   "whisper":  {"weight": 4, "hold_seconds": 60, "paths": ["/asr", "/detect-language"]}
 }
 ```
 
 Set `hold_seconds` to the time the app keeps its model in GPU memory after its last request, so lower-weight work loads only once that memory is free.
 
-Environment: `APP` (this app's name in the config), `LEASE_NAMESPACE` (default `gpu-arbiter`), `HOSTNAME` (the Lease holder). Proxy mode also uses `LISTEN` (default `:8080`) and `UPSTREAM` (such as `http://127.0.0.1:9000`). Jellyfin mode uses `JELLYFIN_URL` and `JELLYFIN_API_KEY`.
+Environment: `APP` (this app's name in the config), `LEASE_NAMESPACE` (default `gpu-arbiter`), `HOSTNAME` (the Lease holder). Proxy mode also uses `LISTEN` (default `:8080`) and `UPSTREAM` (such as `http://127.0.0.1:9000`). Jellyfin mode uses `JELLYFIN_URL` and `JELLYFIN_API_KEY`. Both use `GPU_METRICS_URL` and `METRICS_LISTEN`.
 
 The service account needs `get`, `list`, `create` and `update` on `leases`, and `get` on the ConfigMap `gpu-arbiter`, in the lease namespace.
 
