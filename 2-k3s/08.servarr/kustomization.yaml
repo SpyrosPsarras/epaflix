@@ -37,10 +37,6 @@ resources:
   - byparr/byparr.yaml
   - byparr/network-policy.yaml
   - byparr/pdb.yaml
-  - lingarr/lingarr.yaml
-  - lingarr/network-policy.yaml
-  - lingarr/pdb.yaml
-  - lingarr/ingress.yaml
   - jellyfin/storage.yaml
   - jellyfin/jellyfin.yaml
   - jellyfin/network-policy.yaml
@@ -71,9 +67,6 @@ configMapGenerator:
       - tracker-rules.json=qbittorrent/tracker-rules.json
     options:
       disableNameSuffixHash: true
-  - name: lingarr-jobqueue-guard
-    files:
-      - reconcile-ai-provider.sql=lingarr/files/reconcile-ai-provider.sql
   - name: tdarr-plugin-checksums
     files:
       - tdarr/plugins.sha256
@@ -129,31 +122,6 @@ images:
     newTag: latest@sha256:fd0e4e637d74b82cdd6b38042a25ffb1b2dbef74ee02a348f669e9aeddb3310e
   - name: ghcr.io/thephaseless/byparr
     digest: sha256:c66fa161187b8fa527bfad7eefa2647ea1c553f77df68cbffd6fe83366d1787b
-  # TEMP OVERRIDE (batch-contract, see images/lingarr/README.md): overlay source is upstream
-  # release 1.5.0 (1d451c6) + images/lingarr/batch-contract.patch. Upstream's chat batch path
-  # published untranslated subtitles as translated (522 positions kept in English in 3h,
-  # 2026-09-13), and its schema-less fallback crashed with NullReferenceException on null
-  # model content (98 "All configured batch translation services failed." deaths 09-12..09-15). The
-  # content-translation API returns 409 for an active duplicate, which Bazarr treats as
-  # failure. The overlay waits for an active duplicate with the same lines and reaps a request with no line
-  # activity for 60 minutes (lingarr-translate/lingarr#542, maintainer-endorsed option 3).
-  # And the batch path treated provider
-  # 429/503 as file-fatal (groq's shared TPM window 429s at ~8s intervals) where the
-  # patch surfaces them to the retry loop. A re-POST also carries over the lines earlier
-  # requests for the same content already translated instead of starting from line 1, and
-  # batch translation sends each repeated source text once instead of once per subtitle.
-  # Revert to ghcr.io/lingarr-translate/lingarr when upstream LocalAiService no longer
-  # falls back to a schema-less request, validates returned positions against the batch,
-  # RunBatch throws instead of filling original lines, /api/translate/content waits for
-  # an active duplicate with the same lines instead of returning 409 and reaps a request with no line activity
-  # for 60 minutes, 429/503 on the structured batch request is retried, matching
-  # translated lines carry over from any earlier request for the same content, and
-  # batch translation sends each repeated source text once per request
-  # (watched by upstream-release-watch).
-  # Renovate must not track this image (disabled in .github/renovate.json).
-  - name: ghcr.io/lingarr-translate/lingarr
-    newName: ghcr.io/spyrospsarras/lingarr
-    digest: sha256:051fbc5fe458bd254fab22132aa2e6181c2625a94d9f148e27c66841c34d7625
   - name: qbittorrentofficial/qbittorrent-nox
     newTag: 5.3.1-1@sha256:e1f616788e97894585e831da5a104aa09c6d91526fd00d5d931fff047dc3d8bf
   - name: ghcr.io/spyrospsarras/mt-translate

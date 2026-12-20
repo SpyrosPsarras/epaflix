@@ -120,18 +120,18 @@
 - name: seerr-timestamp-panic
   matches: true
   line: '2026-10-11T12:00:00.000Z [panic][Worker]: Worker stopped'
-- name: lingarr-timestamp-error-multiline
+- name: bracket-timestamp-error-multiline
   matches: true
   before: '[2026-10-11 12:00:00] [Information] Worker: Starting lookup'
   line: |
     [2026-10-11 12:00:00] [Error] Worker: Lookup failed
     System.Exception: connection closed
        at Worker.Run()
-- name: lingarr-timestamp-critical
+- name: bracket-timestamp-critical
   matches: true
   before: '[2026-10-11 12:00:00] [Information] Worker: Starting lookup'
   line: '[2026-10-11 12:00:00] [Critical] Worker: Worker stopped'
-- name: lingarr-timestamp-information-error-text
+- name: bracket-timestamp-information-error-text
   matches: false
   line: '[2026-10-11 12:00:00] [Information] Worker: Previous critical error recovered'
 - name: cleanuparr-timestamp-err

@@ -3568,8 +3568,6 @@ tests:
         values: '0x20'
       - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="tdarr"}'
         values: '0x20'
-      - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="lingarr"}'
-        values: '0x20'
       - series: 'kube_deployment_status_replicas_available{namespace="home-assistant",deployment="home-assistant"}'
         values: '0x20'
       - series: 'kube_deployment_status_replicas_available{namespace="home-assistant",deployment="esphome"}'
@@ -3649,18 +3647,6 @@ tests:
             exp_annotations:
               summary: "Tdarr is unavailable"
               description: "Tdarr has no available replica or its Deployment is absent. Check the tdarr Deployment in servarr."
-      - eval_time: 14m
-        alertname: LingarrDown
-        exp_alerts: []
-      - eval_time: 15m
-        alertname: LingarrDown
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              component: lingarr
-            exp_annotations:
-              summary: "Lingarr is unavailable"
-              description: "Lingarr has no available replica or its Deployment is absent. Check the lingarr Deployment in servarr."
       - eval_time: 14m
         alertname: HomeAssistantDown
         exp_alerts: []
@@ -3882,15 +3868,6 @@ tests:
               summary: "Tdarr is unavailable"
               description: "Tdarr has no available replica or its Deployment is absent. Check the tdarr Deployment in servarr."
       - eval_time: 15m
-        alertname: LingarrDown
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              component: lingarr
-            exp_annotations:
-              summary: "Lingarr is unavailable"
-              description: "Lingarr has no available replica or its Deployment is absent. Check the lingarr Deployment in servarr."
-      - eval_time: 15m
         alertname: HomeAssistantDown
         exp_alerts:
           - exp_labels:
@@ -4036,8 +4013,6 @@ tests:
         values: '1x30'
       - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="tdarr"}'
         values: '1x30'
-      - series: 'kube_deployment_status_replicas_available{namespace="servarr",deployment="lingarr"}'
-        values: '1x30'
       - series: 'kube_deployment_status_replicas_available{namespace="home-assistant",deployment="home-assistant"}'
         values: '1x30'
       - series: 'kube_deployment_status_replicas_available{namespace="home-assistant",deployment="esphome"}'
@@ -4080,9 +4055,6 @@ tests:
         exp_alerts: []
       - eval_time: 20m
         alertname: TdarrDown
-        exp_alerts: []
-      - eval_time: 20m
-        alertname: LingarrDown
         exp_alerts: []
       - eval_time: 20m
         alertname: HomeAssistantDown

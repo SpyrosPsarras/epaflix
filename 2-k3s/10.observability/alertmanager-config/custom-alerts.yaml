@@ -1680,15 +1680,6 @@ spec:
           annotations:
             summary: "HolyArrs is unavailable"
             description: "HolyArrs has no available replica or its Deployment is absent, so holyarrs.epaflix.com, requests, searches and imports are down. Check the holyarrs Deployment in servarr."
-        - alert: LingarrDown
-          expr: (max(kube_deployment_status_replicas_available{namespace="servarr",deployment="lingarr"}) or vector(0)) == 0
-          for: 15m
-          labels:
-            severity: warning
-            component: lingarr
-          annotations:
-            summary: "Lingarr is unavailable"
-            description: "Lingarr has no available replica or its Deployment is absent. Check the lingarr Deployment in servarr."
         - alert: MtTranslateDown
           expr: (max(kube_deployment_status_replicas_available{namespace="servarr",deployment="mt-translate"}) or vector(0)) == 0
           for: 15m
@@ -1942,6 +1933,7 @@ spec:
               or kube_persistentvolumeclaim_info{namespace="paperless",persistentvolumeclaim="paperless-llm-index"}
               or kube_persistentvolumeclaim_info{namespace="renovate",persistentvolumeclaim="renovate-cache"}
               or kube_persistentvolumeclaim_info{namespace="vaultwarden",persistentvolumeclaim="vaultwarden-data-pithari"}
+              or kube_persistentvolumeclaim_info{namespace="servarr",persistentvolumeclaim="lingarr-config-pithari"}
               or kube_persistentvolumeclaim_info{namespace="democratic-csi",persistentvolumeclaim="iscsi-smoke"}
             )
           for: 1h

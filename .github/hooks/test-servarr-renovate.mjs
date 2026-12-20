@@ -27,9 +27,8 @@ const manual = new Set([
 ]);
 // Self-built overlay images (TEMP OVERRIDE entries): excluded from Renovate in
 // .github/renovate.json, so extraction must see exactly these names disabled.
-const disabled = new Set([
-  'ghcr.io/spyrospsarras/lingarr',
-]);
+// None today.
+const disabled = new Set([]);
 for (const dep of deps) {
   assert(!dep.skipReason, `${dep.depName}: ${dep.skipReason}`);
   assert.match(dep.currentDigest, /^sha256:[a-f0-9]{64}$/);
