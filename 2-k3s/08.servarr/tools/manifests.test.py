@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
+import os
 import re
+import signal
+import subprocess
+import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -294,6 +299,51 @@ class SoularrTests(unittest.TestCase):
         rules = resource("lidarr/network-policy.yaml", "NetworkPolicy", "lidarr-ingress")["spec"]["ingress"]
         self.assertTrue(any(peer({"app": "soularr"}) in rule["from"] and {"port": 8686, "protocol": "TCP"} in rule["ports"]
                             for rule in rules))
+
+
+class QbittorrentAgentTests(unittest.TestCase):
+    """The agent container's shell is PID 1 in its container, which ignores SIGTERM unless it traps it.
+
+    Untrapped, every stop waited for SIGKILL at the 120 s grace period (2026-12-20 backup failure).
+    """
+
+    def run_agent(self, entrypoint_body):
+        pod = resource("qbittorrent/qbittorrent.yaml", "Deployment", "qbittorrent")["spec"]["template"]["spec"]
+        agent = next(c for c in pod["containers"] if c["name"] == "agent")
+        self.assertEqual(agent["command"][:2], ["/bin/sh", "-c"])
+        with tempfile.TemporaryDirectory() as tmp:
+            stub = Path(tmp) / "agent-entrypoint.sh"
+            stub.write_text("#!/bin/sh\n" + entrypoint_body + "\n")
+            stub.chmod(0o755)
+            script = agent["command"][2].replace("/agent-entrypoint.sh", str(stub))
+            err = Path(tmp) / "stderr"
+            with err.open("w") as errf:
+                # Own process group: in the pod, PID 1 exiting kills the rest; here the test cleans up.
+                proc = subprocess.Popen(["sh", "-c", script], stderr=errf, start_new_session=True)
+                try:
+                    time.sleep(0.5)
+                    self.assertIsNone(proc.poll(), "the agent command must keep running")
+                    proc.send_signal(signal.SIGTERM)
+                    try:
+                        rc = proc.wait(timeout=3)
+                    except subprocess.TimeoutExpired:
+                        rc = None
+                finally:
+                    try:
+                        os.killpg(proc.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                    proc.wait()
+            return rc, err.read_text()
+
+    def test_exits_cleanly_on_sigterm(self):
+        rc, _ = self.run_agent("while true; do sleep 1; done")
+        self.assertEqual(rc, 0, "a TERM trap must end the container at once instead of waiting for SIGKILL")
+
+    def test_failed_entrypoint_falls_back_and_still_exits_on_sigterm(self):
+        rc, err = self.run_agent("exit 1")
+        self.assertIn("agent disabled", err)
+        self.assertEqual(rc, 0)
 
 
 if __name__ == "__main__":

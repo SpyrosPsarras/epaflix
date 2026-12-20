@@ -301,13 +301,16 @@ spec:
 
         - name: agent
           image: ghcr.io/spyrospsarras/airvpn-bluetit:latest
+          # sh is PID 1 here and ignores SIGTERM unless it traps it; without the trap every stop waited
+          # the full grace period for SIGKILL. The entrypoint runs in the background so the trap can fire.
           command:
             - /bin/sh
             - -c
             - >-
-              /agent-entrypoint.sh ||
+              trap 'exit 0' TERM;
+              /agent-entrypoint.sh & wait $! ||
               { echo 'agent-entrypoint.sh missing or failed to run - agent disabled, see #617' >&2;
-              exec sleep infinity; }
+              sleep infinity & wait $!; }
           env:
             - { name: TZ, value: "Europe/Oslo" }
             - name: AIRVPN_USERNAME
