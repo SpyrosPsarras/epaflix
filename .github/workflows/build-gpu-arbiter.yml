@@ -1,0 +1,56 @@
+name: build-gpu-arbiter
+
+on:
+  push:
+    branches: [main]
+    paths: ['images/gpu-arbiter/**', '.github/workflows/build-gpu-arbiter.yml']
+  pull_request:
+    paths: ['images/gpu-arbiter/**', '.github/workflows/build-gpu-arbiter.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    if: >-
+      github.event_name != 'pull_request' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+       github.event.pull_request.user.login != 'homelab-windmill-bot[bot]' &&
+       !startsWith(github.head_ref, 'bots/'))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The Dockerfile runs go vet and the unit tests. Here the binary only has to start and refuse a bad call.
+      - name: Build and smoke-test before publishing anything
+        run: |
+          set -euo pipefail
+          docker build -t gpu-arbiter:dev images/gpu-arbiter
+          out=$(docker run --rm --read-only gpu-arbiter:dev 2>&1 || true)
+          echo "$out"
+          grep -q "usage: gpu-arbiter proxy|jellyfin" <<<"$out"
+
+      - name: Log in to GHCR
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: images/gpu-arbiter
+          push: true
+          # :latest is the tag Renovate follows for the digest pins, as for mt-translate.
+          tags: |
+            ghcr.io/spyrospsarras/gpu-arbiter:${{ github.sha }}
+            ghcr.io/spyrospsarras/gpu-arbiter:latest
+
+      - name: Print the digest to pin
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: docker buildx imagetools inspect ghcr.io/spyrospsarras/gpu-arbiter:${{ github.sha }} --format '{{.Manifest.Digest}}'
