@@ -116,7 +116,7 @@ images:
   - name: ghcr.io/linuxserver/prowlarr
     newTag: 3.1.0@sha256:1aa1afd6c10534389d0659d61108d9a5a983dff0e7e03e39c93b53a64c2df0e0
   - name: onerahmet/openai-whisper-asr-webservice
-    newTag: v2.0.1@sha256:fd36d1c44e4509720b0c4c578e62b62d72b76be194a79a680958b2a548d4070b
+    newTag: v2.0.1-gpu@sha256:6b9c9a0977b9558a17935cbc25a37606dc6035b1e9172b99be06e57b0125a616
   - name: holyarrs/holyarrs
     newTag: 1.4.10@sha256:0671bfae070ef5cb5c2b0f2644112be543d74a9af6411081d5fa719e621e040b
   - name: ghcr.io/fredrikburmester/streamystats-aio
