@@ -142,8 +142,8 @@ func TestMakeRoom(t *testing.T) {
 	g = &fakeGPU{free: 100, frees: map[string]int{"strata": 6600}}
 	a := roomArbiter("jellyfin", g)
 	a.MakeRoom(ctx, map[string]bool{"immich": true, "strata": true}, time.Second)
-	if strings.Join(g.unloaded, ",") != "strata" {
-		t.Errorf("jellyfin never unloads immich (no unload_url) and must reach strata: %v", g.unloaded)
+	if strings.Join(g.unloaded, ",") != "whisper,strata" {
+		t.Errorf("jellyfin never unloads immich (no unload_url) and must reach strata after whisper: %v", g.unloaded)
 	}
 	rec := httptest.NewRecorder()
 	a.Metrics.ServeHTTP(rec, nil)
@@ -210,7 +210,7 @@ func TestWatchRenewsBeforeMakingRoom(t *testing.T) {
 	if !a.WatchOnce(context.Background(), jf.Client(), jf.URL, "k", false) {
 		t.Fatal("a transcode is busy")
 	}
-	if strings.Join(g.unloaded, ",") != "strata" || !renewedFirst {
+	if strings.Join(g.unloaded, ",") != "whisper,strata" || !renewedFirst {
 		t.Errorf("unloaded %v, renewed before unloading: %v", g.unloaded, renewedFirst)
 	}
 }
@@ -328,5 +328,14 @@ func TestConcurrentRequestsWaitForMakingRoom(t *testing.T) {
 	wg.Wait()
 	if len(reachedAt) != 2 || reachedAt[0] < 2942 || reachedAt[1] < 2942 {
 		t.Errorf("free MiB when each request reached immich: %v; both must wait for the room", reachedAt)
+	}
+}
+
+func TestMakeRoomAlsoUnloadsAppsWithoutAFreshLease(t *testing.T) {
+	// Strata loaded by its startup probe: it holds 6,600 MiB, but its Lease is stale.
+	g := &fakeGPU{free: 3, frees: map[string]int{"strata": 6600}}
+	roomArbiter("immich", g).MakeRoom(context.Background(), map[string]bool{}, time.Second)
+	if strings.Join(g.unloaded, ",") != "whisper,strata" {
+		t.Errorf("unloaded %v, want whisper then strata even with stale Leases", g.unloaded)
 	}
 }
