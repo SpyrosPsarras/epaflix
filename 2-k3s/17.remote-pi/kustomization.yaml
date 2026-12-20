@@ -36,7 +36,7 @@ images:
   - name: docker.io/eceasy/cli-proxy-api
     newTag: v8.1.31@sha256:27cdb192e540f4886da2835cdb13c308f64e2f5b01e5b168a7c0cfbd4482c8aa
   - name: docker.io/seakee/cpa-manager-plus
-    newTag: v1.14.13@sha256:70f6b705bf8c9639c5a3129505fb11804252d28b6bdaae58a75573e4356dc272
+    newTag: v1.14.14@sha256:75084cb59fbff0382c39f09926093de177d87ede20782437840c052132e1c773
 
 configMapGenerator:
   - name: cliproxy-scripts
