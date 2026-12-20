@@ -90,24 +90,6 @@ spec:
   databaseRoleReclaimPolicy: retain
 ---
 apiVersion: postgresql.cnpg.io/v1
-kind: DatabaseRole
-metadata:
-  name: lingarr
-  namespace: postgres-system
-  labels:
-    app.kubernetes.io/name: lingarr
-    app.kubernetes.io/component: database
-  annotations:
-    argocd.argoproj.io/sync-wave: "-1"
-spec:
-  cluster:
-    name: postgres-cluster
-  name: lingarr
-  ensure: present
-  login: true
-  databaseRoleReclaimPolicy: retain
----
-apiVersion: postgresql.cnpg.io/v1
 kind: Database
 metadata:
   name: sonarr-main
@@ -250,25 +232,3 @@ spec:
   owner: jellyseerr
   ensure: present
   databaseReclaimPolicy: retain
----
-apiVersion: postgresql.cnpg.io/v1
-kind: Database
-metadata:
-  name: lingarr-main
-  namespace: postgres-system
-  labels:
-    app.kubernetes.io/name: lingarr
-    app.kubernetes.io/component: database
-  annotations:
-    argocd.argoproj.io/sync-wave: "0"
-spec:
-  cluster:
-    name: postgres-cluster
-  name: lingarr-main
-  owner: postgres
-  ensure: present
-  databaseReclaimPolicy: retain
-  schemas:
-    - name: public
-      owner: lingarr
-      ensure: present

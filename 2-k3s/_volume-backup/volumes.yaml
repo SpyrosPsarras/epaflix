@@ -18,7 +18,6 @@ outputs:
 
 volumes:
   - {namespace: servarr, pvc: lidarr-config-pithari, mode: live, deploymentName: lidarr, deployment: 08.servarr/lidarr/lidarr.yaml, selector: {app: lidarr}, start: "02:03"}
-  - {namespace: servarr, pvc: lingarr-config-pithari, mode: live, deploymentName: lingarr, deployment: 08.servarr/lingarr/lingarr.yaml, selector: {app: lingarr}, start: "02:06"}
   - {namespace: servarr, pvc: prowlarr-config-pithari, mode: live, deploymentName: prowlarr, deployment: 08.servarr/prowlarr/prowlarr.yaml, selector: {app: prowlarr}, start: "02:10"}
   - {namespace: servarr, pvc: soularr-data-pithari, mode: live, deploymentName: soularr, deployment: 08.servarr/soularr/soularr.yaml, selector: {app: soularr}, start: "03:37"}
   - namespace: servarr
@@ -93,4 +92,5 @@ exempt:
   - {namespace: paperless, pvc: paperless-llm-index, reason: rebuilt with document_llmindex rebuild}
   - {namespace: renovate, pvc: renovate-cache, reason: Renovate job queue and cache}
   - {namespace: vaultwarden, pvc: vaultwarden-data-pithari, reason: covered by vaultwarden-backup}
+  - {namespace: servarr, pvc: lingarr-config-pithari, reason: Lingarr is retired; the claim and its last restic snapshots wait for the owner's delete decision}
   - {namespace: democratic-csi, pvc: iscsi-smoke, reason: storage smoke test applied by hand, holds a timestamp}

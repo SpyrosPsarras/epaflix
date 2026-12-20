@@ -123,7 +123,7 @@
       "versioning": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)-[0-9a-f]+$"
     },
     {
-      "description": "Streamystats' pinned build has no matching release tag (#1129). These moving tags can carry unreleased migrations, so every update needs review. Lingarr left this rule with the batch-contract override: the kustomization entry now carries newName ghcr.io/spyrospsarras/lingarr (disabled by the overlay rule below), so the upstream name no longer extracts as a dependency - the build-lingarr.yml invariant guard covers the upstream base digest instead.",
+      "description": "Streamystats' pinned build has no matching release tag (#1129). These moving tags can carry unreleased migrations, so every update needs review.",
       "matchFileNames": ["2-k3s/08.servarr/kustomization.yaml"],
       "matchDatasources": ["docker"],
       "matchPackageNames": ["ghcr.io/fredrikburmester/streamystats-aio"],
@@ -143,32 +143,11 @@
       "automerge": false
     },
     {
-      "description": "Lingarr build SDK: majors must never be bumped by Renovate (#1372). The dotnet/sdk tag in images/lingarr/Dockerfile has to satisfy upstream Lingarr's own global.json, cloned in-container at UPSTREAM_COMMIT (currently 10.0.0, rollForward latestMinor) - an SDK 11 image fails dotnet restore with exit 155, as PR #1372's build run showed. Our repo holds no global.json, so the dotnet-sdk manager cannot own this either. Minors stay enabled and valid: rollForward latestMinor accepts any 10.x. Lift this rule only in the same change that moves UPSTREAM_COMMIT to a .NET 11 source, and pick the matching SDK tag by reading upstream's global.json at the new commit.",
-      "matchManagers": ["dockerfile"],
-      "matchPackageNames": ["mcr.microsoft.com/dotnet/sdk"],
-      "matchFileNames": ["images/lingarr/Dockerfile"],
-      "matchUpdateTypes": ["major"],
-      "enabled": false
-    },
-    {
       "description": "Update the Renovate CE chart, which pins its image, weekly. Changelog fetching stays off because the #595 in-window hang was inferred to come from fetching release notes across thousands of releases.",
       "matchManagers": ["kustomize"],
       "matchPackageNames": ["mend-renovate-ce"],
       "schedule": ["after 2am and before 6am on monday"],
       "fetchChangeLogs": "off"
-    },
-    {
-      "description": "Temporary overlay image (batch-contract): ghcr.io/spyrospsarras/lingarr is a build of lingarr-translate/lingarr release 1.5.0 (1d451c6) + images/lingarr/batch-contract.patch (chat batch path publishes untranslated lines, its schema-less fallback NREs on null model content, the content API returns 409 for an active duplicate request instead of waiting for it, and never reaps a stuck one, and the batch path treats provider 429/503 as fatal instead of retrying), pinned with an immutable digest until upstream ships the equivalents. The images: block in 2-k3s/08.servarr/kustomization.yaml carries a TEMP OVERRIDE comment naming the revert condition, watched by upstream-release-watch row #270. The digest has no tag stream Renovate could follow, so tracking it is permanent lookup-failure noise. Upstream churn reaches the overlay through images/lingarr/Dockerfile, whose UPSTREAM_COMMIT/base-digest pair is watch-managed: upstream-release-watch row #270 carries the procedure, and build-lingarr.yml's invariant guard fails the build when the base digest's source revision is not UPSTREAM_COMMIT - the :main tag has regressed twice (PR #1368, then #1434 on 2026-09-17). The upstream base digest itself is untracked: see the disable rule below.",
-      "matchDatasources": ["docker"],
-      "matchPackageNames": ["ghcr.io/spyrospsarras/lingarr"],
-      "enabled": false
-    },
-    {
-      "description": "Upstream lingarr base digest in images/lingarr/Dockerfile: release 1.5.0 (1d451c6), tracking disabled. Renovate followed the moving ghcr :main tag into BASE_IMAGE, but upstream flip-flops that tag - it regressed to the older 5eadc933 (release 1.3.0) build twice (merged as PR #1368 on 2026-09-13, then re-raised as #1434 on 2026-09-17), and build-lingarr.yml's invariant guard correctly rejected the second one: BASE_IMAGE's org.opencontainers.image.revision label must equal UPSTREAM_COMMIT, because the base carries the wwwroot build for that same commit (see the Dockerfile header). Renovate can only ever propose the updates that must NOT be taken: a digest bump without moving UPSTREAM_COMMIT first is always a guard failure, and when UPSTREAM_COMMIT does move, the same human PR picks the digest whose revision label equals the new commit. The update signal instead comes from upstream-release-watch row #270 (weekly, on releases past baseline 1.5.0): ALL seven batch-contract behaviors shipped -> revert the overlay per its checklist; SOME -> move UPSTREAM_COMMIT plus the matching digest in one PR. Scoped to images/lingarr/Dockerfile so the rule dies with the overlay directory, like the #1372 SDK rule above.",
-      "matchDatasources": ["docker"],
-      "matchPackageNames": ["ghcr.io/lingarr-translate/lingarr"],
-      "matchFileNames": ["images/lingarr/Dockerfile"],
-      "enabled": false
     },
     {
       "description": "CLIProxyAPI plugin pins (#997): NEVER auto-merge, and this rule overrides the repo-wide automerge. Every agent session goes through cliproxy, so a plugin bump waits for a quiet moment. fetch-plugin.sh fails CLOSED on a checksum mismatch, which fails the initContainer and takes cliproxy.epaflix.com down at the next sync, so sync-checksums.sh copies each zip's sha256 from its release checksums.txt into the args, and the ci.yml step 'CLIProxyAPI plugin pins match upstream checksums' fails the PR when one is stale.",
