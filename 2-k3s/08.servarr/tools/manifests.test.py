@@ -346,5 +346,21 @@ class QbittorrentAgentTests(unittest.TestCase):
         self.assertEqual(rc, 0)
 
 
+class HolyarrsTests(unittest.TestCase):
+    def test_key_stays_owner_only(self):
+        pod = resource("holyarrs/holyarrs.yaml", "Deployment", "holyarrs")["spec"]["template"]["spec"]
+        self.assertEqual(pod["securityContext"]["fsGroupChangePolicy"], "OnRootMismatch")
+        init, = [c for c in pod["initContainers"] if c["name"] == "key-permissions"]
+        self.assertIn({"name": "config", "mountPath": "/config"}, init["volumeMounts"])
+        with tempfile.TemporaryDirectory() as tmp:
+            command = [part.replace("/config", tmp) for part in init["command"]]
+            self.assertEqual(subprocess.run(command).returncode, 0, "a missing key must not block start-up")
+            key = Path(tmp, "holyarrs.key")
+            key.write_text("k")
+            key.chmod(0o660)
+            self.assertEqual(subprocess.run(command).returncode, 0)
+            self.assertEqual(key.stat().st_mode & 0o777, 0o600)
+
+
 if __name__ == "__main__":
     unittest.main()
