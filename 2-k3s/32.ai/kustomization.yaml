@@ -22,6 +22,8 @@ images:
     newTag: 1.38.0@sha256:e76e68c8b9f3423f08ac5b601bccf1b15c7e1cc9e02bab147ac3fb064d7f4569
   - name: ghcr.io/niko1221/strata
     newTag: 0.2.35-cuda13@sha256:46dacd9f5ddd0c6057744243276d88161e27ae6be406eed9cc08e81e4d3b7836
+  - name: ghcr.io/spyrospsarras/gpu-arbiter
+    digest: sha256:ccb6c536bc0f1f2feb7fba9e08b19d19a3f2fe73f678316d13403b9adc51e4db
   - name: ghcr.io/open-webui/open-webui
     newTag: v0.14.3-ollama@sha256:6f79c8b0748f41dc4816b523e4d20e88c108881122b9514f3d46ff8e2c615ab1
   - name: ghcr.io/valkey-io/valkey

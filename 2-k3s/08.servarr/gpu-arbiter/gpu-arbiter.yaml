@@ -1,0 +1,74 @@
+# GPU priority (images/gpu-arbiter): the identity of servarr's arbiter containers, and the Jellyfin watcher.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: gpu-arbiter
+  namespace: servarr
+automountServiceAccountToken: false
+---
+# Holds Jellyfin's Lease while a session transcodes video, so lower-weight GPU work waits. Jellyfin itself is unchanged.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gpu-arbiter-jellyfin
+  namespace: servarr
+  labels:
+    app: gpu-arbiter-jellyfin
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: gpu-arbiter-jellyfin
+  template:
+    metadata:
+      labels:
+        app: gpu-arbiter-jellyfin
+    spec:
+      serviceAccountName: gpu-arbiter
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: gpu-arbiter
+          image: ghcr.io/spyrospsarras/gpu-arbiter
+          args: [jellyfin]
+          env:
+            - {name: APP, value: jellyfin}
+            - {name: LEASE_NAMESPACE, value: gpu-arbiter}
+            - {name: JELLYFIN_URL, value: "http://jellyfin.servarr.svc.cluster.local:8096"}
+            - name: JELLYFIN_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: jellyfin-api-key
+                  key: apiKey
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 5m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          volumeMounts:
+            - name: gpu-arbiter-token
+              mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+              readOnly: true
+      volumes:
+        - name: gpu-arbiter-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  path: token
+                  expirationSeconds: 3607
+              - configMap:
+                  name: kube-root-ca.crt
+                  items:
+                    - {key: ca.crt, path: ca.crt}

@@ -19,6 +19,7 @@ spec:
         app: whisper-asr
     spec:
       enableServiceLinks: false
+      serviceAccountName: gpu-arbiter
       automountServiceAccountToken: false
       # CPU only. worker-62 has the least memory headroom; 63 has the most and the least CPU wait.
       affinity:
@@ -98,7 +99,49 @@ spec:
               mountPath: /cache
             - name: tmp
               mountPath: /tmp
+        # GPU priority (images/gpu-arbiter): requests to the GPU paths wait here while a higher-weight app is busy.
+        - name: gpu-arbiter
+          image: ghcr.io/spyrospsarras/gpu-arbiter
+          args: [proxy]
+          env:
+            - {name: APP, value: whisper}
+            - {name: LEASE_NAMESPACE, value: gpu-arbiter}
+            - {name: LISTEN, value: ":9001"}
+            - {name: UPSTREAM, value: "http://127.0.0.1:9000"}
+          ports:
+            - name: arbiter
+              containerPort: 9001
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          readinessProbe:
+            tcpSocket:
+              port: arbiter
+            periodSeconds: 10
+          volumeMounts:
+            # Only this container gets an API token; the pod keeps automountServiceAccountToken false.
+            - name: gpu-arbiter-token
+              mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+              readOnly: true
       volumes:
+        - name: gpu-arbiter-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  path: token
+                  expirationSeconds: 3607
+              - configMap:
+                  name: kube-root-ca.crt
+                  items:
+                    - {key: ca.crt, path: ca.crt}
         - name: cache
           emptyDir:
             sizeLimit: 2Gi
@@ -120,4 +163,5 @@ spec:
   ports:
     - name: http
       port: 9000
-      targetPort: http
+      # Through the gpu-arbiter sidecar. Rollback: targetPort http.
+      targetPort: arbiter
