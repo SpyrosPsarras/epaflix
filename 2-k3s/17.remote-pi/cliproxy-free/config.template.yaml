@@ -14,11 +14,10 @@ remote-management:
   allow-remote: false
   secret-key: ""
 
-# Client keys: lingarr reads its key from the lingarr-cliproxy-api-key secret in
-# 08.servarr, HolyArrs keeps its key in its own translator settings (copy in
-# the holyarrs-cliproxy-api-key secret in 08.servarr).
+# The one client key: HolyArrs's, kept in the holyarrs-cliproxy-api-key secret in
+# 08.servarr. Lingarr's key went with Lingarr (2026-12-20), and HolyArrs now
+# translates through mt-translate, so no client currently calls this instance.
 api-keys:
-  - "__LINGARR_API_KEY__"
   - "__HOLYARRS_API_KEY__"
 
 # Per-key usage counters, same as the main instance. request-log stays off: those
@@ -97,8 +96,8 @@ payload:
 #     Groq entry of the same model family.
 # Canary rotation check (2026-09-21): 9/9 structurally OK across the pool with
 # strict gemini -> groq -> nex rotation; per-batch 2.4-4.9s (groq), 10.8-13.5s
-# (gemini), 102-118s (nex). To add a model: pass batch-repro.sh 3/3 first, then
-# add it as an entry with the same alias (CLIProxyAPI pools the alias).
+# (gemini), 102-118s (nex). To add a model, add it as an entry with the same
+# alias (CLIProxyAPI pools the alias) and check it with verify.sh.
 openai-compatibility:
   # Pool tiers: groq and gemini at 10 (round-robin within a tier), disabled
   # openrouter at 0. The Antigravity tiers (Google AI Plus through main
