@@ -131,6 +131,7 @@ func (a *Arbiter) Proxy(upstream *url.URL) http.Handler {
 	rp.FlushInterval = -1 // stream token by token
 	rp.ErrorLog = slog.NewLogLogger(a.Log.Handler(), slog.LevelWarn)
 	var inFlight atomic.Int64
+	prep := make(chan struct{}, 1) // one request at a time reads the Leases, renews and makes room
 	go func() {
 		for range time.Tick(10 * time.Second) {
 			if inFlight.Load() > 0 {
@@ -158,13 +159,17 @@ func (a *Arbiter) Proxy(upstream *url.URL) http.Handler {
 		if max > 0 {
 			deadline = start.Add(max)
 		}
+		ctx, cancel := context.WithDeadline(r.Context(), deadline)
+		defer cancel()
+		// A request arriving while another makes room waits for it, then sees its own Lease fresh.
+		held := false
+		select {
+		case prep <- struct{}{}:
+			held = true
+		case <-ctx.Done():
+		}
 		var fresh map[string]bool // read before renewing: a stale own Lease means its models are unloaded
-		var ctx context.Context = r.Context()
-		left := time.Until(deadline)
-		if left > 0 {
-			var cancel context.CancelFunc
-			ctx, cancel = context.WithDeadline(r.Context(), deadline)
-			defer cancel()
+		if ctx.Err() == nil {
 			if f, err := a.Leases.Fresh(ctx); err == nil {
 				fresh = f
 			}
@@ -173,7 +178,10 @@ func (a *Arbiter) Proxy(upstream *url.URL) http.Handler {
 		inFlight.Add(1)
 		a.renew(r.Context())
 		if fresh != nil {
-			a.MakeRoom(ctx, fresh, left)
+			a.MakeRoom(ctx, fresh, time.Until(deadline))
+		}
+		if held {
+			<-prep // only the preparation is one at a time, not the GPU work
 		}
 		defer func() {
 			inFlight.Add(-1)

@@ -277,3 +277,56 @@ func TestProxyRenewsBeforeMakingRoom(t *testing.T) {
 		t.Errorf("unloaded %v, immich renewed before unloading: %v", g.unloaded, renewedFirst)
 	}
 }
+
+// renewingLeases reports an app fresh once it has renewed, like the API server.
+type renewingLeases struct{ fakeLeases }
+
+func (l *renewingLeases) Fresh(context.Context) (map[string]bool, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	m := map[string]bool{}
+	for k, v := range l.fresh {
+		m[k] = v
+	}
+	for _, r := range l.renewed {
+		m[r] = true
+	}
+	return m, nil
+}
+
+func TestConcurrentRequestsWaitForMakingRoom(t *testing.T) {
+	l := &renewingLeases{fakeLeases{fresh: map[string]bool{"strata": true}}}
+	g := &fakeGPU{free: 100, frees: map[string]int{"strata": 6600}}
+	release := make(chan struct{})
+	g.onUnload = func() { <-release } // the first request's unload blocks until released
+	a := roomArbiter("immich", g)
+	a.Leases = l
+	a.SetApps(map[string]App{"immich": {Weight: 2, NeedMiB: 2942, Paths: []string{"/predict"}}, "strata": {Weight: 3, UnloadURL: "u-strata"}})
+	var mu sync.Mutex
+	var reachedAt []int // free MiB when each request reached the app
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		g.mu.Lock()
+		f := g.free
+		g.mu.Unlock()
+		mu.Lock()
+		reachedAt = append(reachedAt, f)
+		mu.Unlock()
+		io.WriteString(w, "ok")
+	}))
+	defer up.Close()
+	u, _ := url.Parse(up.URL)
+	p := httptest.NewServer(a.Proxy(u))
+	defer p.Close()
+	var wg sync.WaitGroup
+	for i := 0; i < 2; i++ {
+		wg.Add(1)
+		go func() { defer wg.Done(); get(t, p.URL+"/predict") }()
+		time.Sleep(50 * time.Millisecond) // the second arrives while the first is unloading
+	}
+	time.Sleep(100 * time.Millisecond)
+	close(release)
+	wg.Wait()
+	if len(reachedAt) != 2 || reachedAt[0] < 2942 || reachedAt[1] < 2942 {
+		t.Errorf("free MiB when each request reached immich: %v; both must wait for the room", reachedAt)
+	}
+}
