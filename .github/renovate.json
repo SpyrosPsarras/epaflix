@@ -240,7 +240,8 @@
       "matchPackageNames": [
         "ghcr.io/immich-app/immich-server",
         "ghcr.io/immich-app/immich-machine-learning",
-        "immich"
+        "immich",
+        "ghcr.io/immich-app/immich-charts/immich"
       ],
       "groupName": "immich",
       "automerge": false
@@ -290,18 +291,6 @@
       "matchManagers": ["custom.regex"],
       "matchDepNames": ["@jangmanj/pi-mcp-ext"],
       "matchDepTypes": ["pi-mcp-ext-npm"],
-      "enabled": false
-    },
-    {
-      "description": "Temporary (immich-app/immich-charts#428): 2-k3s/39.immich uses our copy of the immich chart from oci://ghcr.io/spyrospsarras/charts, with the bjw-s common schema bundled because the upstream schema's external $ref fails on Helm 4.3.3+. This tracks upstream chart tags and never auto-merges: a new chart is an Immich upgrade. Follow 2-k3s/39.immich/README.md (Chart): if the new release has no external $ref, switch back to the upstream chart; otherwise merging publishes our bundled copy of it first.",
-      "matchPackageNames": ["ghcr.io/immich-app/immich-charts/immich"],
-      "automerge": false,
-      "prBodyNotes": ["Upstream released a new immich chart. 2-k3s/39.immich uses our bundled copy; follow 2-k3s/39.immich/README.md (Chart) before merging."]
-    },
-    {
-      "description": "Temporary (immich-app/immich-charts#428): the kustomize manager must not update our bundled immich chart copy on its own. A version we publish exists only after the reminder above starts an upgrade, and that reminder is the reviewed update path.",
-      "matchManagers": ["kustomize"],
-      "matchPackageNames": ["ghcr.io/spyrospsarras/charts/immich"],
       "enabled": false
     }
   ],
@@ -353,9 +342,9 @@
       "versioningTemplate": "semver"
     },
     {
-      "description": "Keep every pinned HELM_VERSION fresh: ci.yml (workflow-level env), upstream-release-watch.yml (the renderer used by shape-probe rows, #290), build-immich-chart.yml (checks the bundled immich chart on current Helm) and 2-k3s/13.t3code/versions.env (the t3code runtime image's cluster tooling, kept at the gate's version). Marker is an inline trailing comment '# renovate: datasource=... depName=...' on the HELM_VERSION= line. Split from kustomize because one regex manager carries only one extractVersionTemplate; helm/helm github-releases auto-strips the leading v. #222/#220.",
+      "description": "Keep every pinned HELM_VERSION fresh: ci.yml (workflow-level env), upstream-release-watch.yml (the renderer used by shape-probe rows, #290) and 2-k3s/13.t3code/versions.env (the t3code runtime image's cluster tooling, kept at the gate's version). Marker is an inline trailing comment '# renovate: datasource=... depName=...' on the HELM_VERSION= line. Split from kustomize because one regex manager carries only one extractVersionTemplate; helm/helm github-releases auto-strips the leading v. #222/#220.",
       "customType": "regex",
-      "managerFilePatterns": ["/^\\.github/workflows/ci\\.yml$/", "/^\\.github/workflows/upstream-release-watch\\.yml$/", "/^\\.github/workflows/build-immich-chart\\.yml$/", "/^2-k3s/13\\.t3code/versions\\.env$/"],
+      "managerFilePatterns": ["/^\\.github/workflows/ci\\.yml$/", "/^\\.github/workflows/upstream-release-watch\\.yml$/", "/^2-k3s/13\\.t3code/versions\\.env$/"],
       "matchStrings": [
         "HELM_VERSION[=:]\\s*(?<currentValue>[^\\s#]+)\\s*#\\s*renovate:\\s*datasource=(?<datasource>\\S+)\\s+depName=(?<depName>\\S+)"
       ],
@@ -466,13 +455,6 @@
       "datasourceTemplate": "custom.pi-mcp-ext-skill-prs",
       "versioningTemplate": "npm",
       "autoReplaceStringTemplate": "\"{{{depName}}}\": \"{{{newValue}}}\""
-    },
-    {
-      "description": "Upstream tags of the immich chart that 2-k3s/39.immich uses as our bundled copy. See the packageRule for ghcr.io/immich-app/immich-charts/immich.",
-      "customType": "regex",
-      "managerFilePatterns": ["/^2-k3s/39\\.immich/kustomization\\.yaml$/"],
-      "matchStrings": ["#\\s*renovate:\\s*datasource=(?<datasource>\\S+)\\s+depName=(?<depName>\\S+)\\s*\\n\\s*version:\\s*\"(?<currentValue>[^\"]+)\""],
-      "versioningTemplate": "semver"
     }
   ],
   "customDatasources": {
