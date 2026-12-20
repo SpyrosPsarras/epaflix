@@ -20,6 +20,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -52,6 +53,7 @@ type Arbiter struct {
 	Log     *slog.Logger
 	GPU     GPU
 	Metrics *Metrics
+	renewMu sync.Mutex
 	apps    atomic.Pointer[map[string]App] // nil until the config is read: nothing waits (fail open)
 }
 
@@ -116,7 +118,11 @@ func (a *Arbiter) Wait(ctx context.Context) string {
 	}
 }
 
+// renew renews the app's Lease, one call at a time: parallel requests renewing at once
+// would read the same version and all but one fail with a conflict.
 func (a *Arbiter) renew(ctx context.Context) {
+	a.renewMu.Lock()
+	defer a.renewMu.Unlock()
 	if err := a.Leases.Renew(ctx, a.Name, a.config()[a.Name].HoldSeconds); err != nil {
 		a.Log.Warn("lease renew failed", "err", err.Error())
 	}
