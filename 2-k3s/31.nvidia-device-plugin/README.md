@@ -10,10 +10,10 @@ One RTX 2070 SUPER (8 GiB) on k3s-worker-64. The device plugin shares it by time
 |---|---:|---|---:|---:|
 | Jellyfin | 1 | watcher `servarr/gpu-arbiter-jellyfin` reads `/Sessions` every 10 s; a video transcode counts | 60 s | never waits |
 | Immich ML | 2 | sidecar in front of `/predict` (port 3004) | 330 s | 30 s |
-| Strata | 3 | sidecar in front of the completion paths (port 8081) | 330 s | 300 s |
+| Strata | 3 | sidecar in front of the completion paths (port 8081) | 330 s | 240 s, so paperless-ngx's 300 s AI timeout still covers the load after it |
 | Whisper | 4 | sidecar in front of `/asr` and `/detect-language` (port 9001) | 90 s | none |
 
-A request already running is never stopped. Jellyfin itself is unchanged. Its scheduled tasks (trickplay, chapter images) are not sessions, so the watcher does not see them.
+A request already running is never stopped, except a Strata answer that blocks Immich ML or Jellyfin past its unload wait: then Strata's pod is killed (see Memory). Jellyfin itself is unchanged. Its scheduled tasks (trickplay, chapter images) are not sessions, so the watcher does not see them.
 
 See who holds the GPU: `kubectl -n gpu-arbiter get lease`. Every wait is one JSON log line from the `gpu-arbiter` container: `waiting` with the busy apps, then `going ahead` with the seconds waited.
 
@@ -24,7 +24,9 @@ Measured on 2026-12-20: Strata 6,634 MiB loaded alone, Immich ML 2,942 MiB with 
 No app keeps memory free for another for good. Instead the arbiter makes room by weight:
 
 - Immich ML (`need_mib` 2,942) and Jellyfin (300) read the card's free VRAM when they start work from cold. If it is short, they unload lower-weight apps, lowest weight first, until enough is free or 30 s have passed, then go ahead either way.
-- Strata unloads through its own `POST /unload?wait=20`: it waits up to 20 s for a running or queued answer, then frees the GPU. If an answer is still running after 20 s, Strata answers 409 and stays loaded; the eviction counts as `result="error"` and Immich goes ahead after its 30 s, possibly without enough VRAM. Its next request loads Strata again (about 55 s from cold). Strata keeps its usual 1 GiB reserve (`vram-reserve-mib=1024`), counting every process on the card.
+- Strata unloads through its own `POST /unload?wait=10`: it waits up to 10 s for a running or queued answer, then frees the GPU. Its next request loads Strata again (about 55 s from cold). Strata keeps its usual 1 GiB reserve (`vram-reserve-mib=1024`), counting every process on the card.
+- **Hard kill.** If Strata answers 409 (an answer still running) or its memory doesn't come back within 5 s, the arbiter deletes the pods labelled `app=llama-server` in `ai`, with a 5 s grace period, and waits up to 10 s for the memory. The running answer fails, and its client has to retry. It is logged as `killed` and counted as `result="killed"`. For this, the Role `ai/gpu-arbiter-kill` lets Immich ML's and servarr's arbiter service accounts get, list and **delete any pod in `ai`**: Kubernetes can't narrow it to one label. The arbiter itself only ever deletes pods whose labels match `app=llama-server`.
+- A killed Strata starts again and loads its model at once, because it serves pictures (`VISION=cpu`) and Strata's lazy start is text-only. It sizes its expert cache from the VRAM free at that moment, keeping its 1 GiB reserve, so it fits around Immich instead of crowding it out. It idle-unloads after 5 minutes.
 - Whisper has no unload call. On the GPU it frees its VRAM after each request (`MODEL_UNLOAD_AFTER_REQUEST`), so it holds memory only while one 90-second piece runs.
 - Immich is never unloaded by Jellyfin: 300 MiB fits beside it.
 - Hold times follow each app's idle unload, so lower-weight work loads only after higher-weight apps have freed their memory.
