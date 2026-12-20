@@ -13,5 +13,8 @@ config:
       sharing:
         timeSlicing:
           resources:
+            # Slots for jellyfin, llama-server, immich-machine-learning and nvidia-gpu-exporter,
+            # plus one for Whisper (its GPU test, then maybe whisper-asr). Slots share the 8 GiB
+            # without isolating memory; images/gpu-arbiter makes lower-weight work wait.
             - name: nvidia.com/gpu
-              replicas: 4
+              replicas: 5
