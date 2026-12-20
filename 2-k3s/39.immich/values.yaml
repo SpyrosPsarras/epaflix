@@ -83,7 +83,7 @@ machine-learning:
         gpu-arbiter:
           image:
             repository: ghcr.io/spyrospsarras/gpu-arbiter
-            tag: latest@sha256:420eeb1ac0cf5c819d5271f819037155dfe034f25ab61ced70abf917bd9094fb
+            tag: latest@sha256:f886f78e80cf8ada27ad2a8786a8eeb237596955c0af55d9b405861a929d6f4e
           args: [proxy]
           env:
             APP: immich
