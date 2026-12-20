@@ -31,6 +31,8 @@ type App struct {
 	HoldSeconds    int      `json:"hold_seconds"`     // the Lease stays fresh this long after the last use
 	MaxWaitSeconds int      `json:"max_wait_seconds"` // 0: wait as long as it takes
 	Paths          []string `json:"paths"`            // request path prefixes that use the GPU (proxy mode)
+	NeedMiB        int      `json:"need_mib"`         // VRAM it needs to load from cold; 0: never makes room
+	UnloadURL      string   `json:"unload_url"`       // POST frees its VRAM when a higher-weight app needs it
 }
 
 // Leases reads and renews the apps' Leases.
@@ -45,10 +47,12 @@ var poll = 2 * time.Second
 
 // Arbiter decides when one app may use the GPU.
 type Arbiter struct {
-	Name   string
-	Leases Leases
-	Log    *slog.Logger
-	apps   atomic.Pointer[map[string]App] // nil until the config is read: nothing waits (fail open)
+	Name    string
+	Leases  Leases
+	Log     *slog.Logger
+	GPU     GPU
+	Metrics *Metrics
+	apps    atomic.Pointer[map[string]App] // nil until the config is read: nothing waits (fail open)
 }
 
 // SetApps replaces the config.
@@ -127,6 +131,7 @@ func (a *Arbiter) Proxy(upstream *url.URL) http.Handler {
 	rp.FlushInterval = -1 // stream token by token
 	rp.ErrorLog = slog.NewLogLogger(a.Log.Handler(), slog.LevelWarn)
 	var inFlight atomic.Int64
+	prep := make(chan struct{}, 1) // one request at a time reads the Leases, renews and makes room
 	go func() {
 		for range time.Tick(10 * time.Second) {
 			if inFlight.Load() > 0 {
@@ -139,11 +144,45 @@ func (a *Arbiter) Proxy(upstream *url.URL) http.Handler {
 			rp.ServeHTTP(w, r)
 			return
 		}
-		if a.Wait(r.Context()) == "cancelled" {
+		start := time.Now()
+		max := time.Duration(a.config()[a.Name].MaxWaitSeconds) * time.Second
+		why := a.Wait(r.Context())
+		if why == "cancelled" {
 			return
 		}
+		if why != "clear" || time.Since(start) > time.Second {
+			a.Metrics.Inc(fmt.Sprintf(`gpu_arbiter_waits_total{app=%q,reason=%q}`, a.Name, why))
+			a.Metrics.Add(fmt.Sprintf(`gpu_arbiter_wait_seconds_total{app=%q}`, a.Name), time.Since(start).Seconds())
+		}
+		// One deadline for waiting and making room, reads included: max_wait_seconds from the start, or 30 s from now.
+		deadline := time.Now().Add(30 * time.Second)
+		if max > 0 {
+			deadline = start.Add(max)
+		}
+		ctx, cancel := context.WithDeadline(r.Context(), deadline)
+		defer cancel()
+		// A request arriving while another makes room waits for it, then sees its own Lease fresh.
+		held := false
+		select {
+		case prep <- struct{}{}:
+			held = true
+		case <-ctx.Done():
+		}
+		var fresh map[string]bool // read before renewing: a stale own Lease means its models are unloaded
+		if ctx.Err() == nil {
+			if f, err := a.Leases.Fresh(ctx); err == nil {
+				fresh = f
+			}
+		}
+		// Hold the Lease before making room, so lower-weight work can't load into the freed memory meanwhile.
 		inFlight.Add(1)
 		a.renew(r.Context())
+		if fresh != nil {
+			a.MakeRoom(ctx, fresh, time.Until(deadline))
+		}
+		if held {
+			<-prep // only the preparation is one at a time, not the GPU work
+		}
 		defer func() {
 			inFlight.Add(-1)
 			a.renew(context.Background()) // fresh for hold_seconds after the last use
@@ -208,10 +247,17 @@ func (a *Arbiter) WatchOnce(ctx context.Context, c *http.Client, base, key strin
 	} else if busy != was {
 		a.Log.Info("jellyfin transcoding", "busy", busy)
 	}
-	if busy {
-		a.renew(ctx)
+	if !busy {
+		return false
 	}
-	return busy
+	// Read the Leases before renewing (a stale own Lease means a cold start), but renew before
+	// making room, so lower-weight work sees Jellyfin as busy at once.
+	fresh, ferr := a.Leases.Fresh(ctx)
+	a.renew(ctx)
+	if err == nil && !was && ferr == nil {
+		a.MakeRoom(ctx, fresh, 30*time.Second)
+	}
+	return true
 }
 
 // kube talks to the API server with the pod's service account.
@@ -379,7 +425,13 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	a := &Arbiter{Name: name, Leases: k, Log: log.With("app", name)}
+	hc := &http.Client{Timeout: 60 * time.Second}
+	a := &Arbiter{Name: name, Leases: k, Log: log.With("app", name), Metrics: &Metrics{},
+		GPU: GPU{Free: exporterFree(hc, env("GPU_METRICS_URL", "http://nvidia-gpu-exporter.observability.svc.cluster.local:9835/metrics")), Unload: postUnload(hc)}}
+	go func() {
+		ms := &http.Server{Addr: env("METRICS_LISTEN", ":9102"), Handler: a.Metrics, ReadHeaderTimeout: 10 * time.Second}
+		a.Log.Warn("metrics server stopped", "err", ms.ListenAndServe().Error())
+	}()
 	a.Log.Info("start", "mode", os.Args[1])
 	go a.refresh(context.Background(), k.Config)
 
