@@ -19,9 +19,10 @@ data:
     {
       "jellyfin": {"weight": 1, "hold_seconds": 60, "need_mib": 300},
       "immich": {"weight": 2, "hold_seconds": 330, "max_wait_seconds": 30, "need_mib": 2942, "paths": ["/predict"]},
-      "strata": {"weight": 3, "hold_seconds": 330, "max_wait_seconds": 300,
+      "strata": {"weight": 3, "hold_seconds": 330, "max_wait_seconds": 240,
                  "paths": ["/v1/chat/completions", "/v1/completions", "/v1/embeddings", "/v1/responses", "/completion"],
-                 "unload_url": "http://llama-server.ai.svc.cluster.local:8080/unload?wait=20"},
+                 "unload_url": "http://llama-server.ai.svc.cluster.local:8080/unload?wait=10",
+                 "kill_namespace": "ai", "kill_selector": "app=llama-server"},
       "whisper": {"weight": 4, "hold_seconds": 90, "paths": ["/asr", "/detect-language"]}
     }
 ---
@@ -50,6 +51,32 @@ roleRef:
   name: gpu-arbiter
 subjects:
   - {kind: ServiceAccount, name: gpu-arbiter, namespace: ai}
+  - {kind: ServiceAccount, name: immich-machine-learning, namespace: immich}
+  - {kind: ServiceAccount, name: gpu-arbiter, namespace: servarr}
+---
+# The hard kill (images/gpu-arbiter README): Immich ML and the Jellyfin watcher may delete Strata's pod when its
+# unload isn't enough. Kubernetes can't narrow delete to one label, so this covers every pod in ai; the binary
+# only deletes pods whose labels match app=llama-server.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: gpu-arbiter-kill
+  namespace: ai
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: gpu-arbiter-kill
+  namespace: ai
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: gpu-arbiter-kill
+subjects:
   - {kind: ServiceAccount, name: immich-machine-learning, namespace: immich}
   - {kind: ServiceAccount, name: gpu-arbiter, namespace: servarr}
 ---
