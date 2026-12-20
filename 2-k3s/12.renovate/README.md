@@ -1,6 +1,6 @@
 # Renovate
 
-Mend Renovate Community Edition (`mend-renovate-ce` Helm chart) runs Renovate for `SpyrosPsarras/epaflix` and the four public image packaging repos (`airvpn-bluetit`, `llama-prism-image`, `openclaw-discord-image`, `immich-chart`). A GitHub App sends webhooks, so a rebase checkbox, a PR edit, a finished check or a push to `main` starts a job within seconds. An hourly scheduled job catches new upstream releases, which send no webhook. Design: `docs/superpowers/specs/2026-12-04-renovate-ce-design.md`.
+Mend Renovate Community Edition (`mend-renovate-ce` Helm chart) runs Renovate for `SpyrosPsarras/epaflix` and the three public image packaging repos (`airvpn-bluetit`, `llama-prism-image`, `openclaw-discord-image`). A GitHub App sends webhooks, so a rebase checkbox, a PR edit, a finished check or a push to `main` starts a job within seconds. An hourly scheduled job catches new upstream releases, which send no webhook. Design: `docs/superpowers/specs/2026-12-04-renovate-ce-design.md`.
 
 ## What runs
 
