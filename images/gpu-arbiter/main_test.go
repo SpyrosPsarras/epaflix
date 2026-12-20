@@ -58,7 +58,9 @@ func (f *fakeLeases) renewals() []string {
 }
 
 func arbiter(name string, l Leases) *Arbiter {
-	return &Arbiter{Name: name, Apps: apps, Leases: l, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	a := &Arbiter{Name: name, Leases: l, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	a.SetApps(apps)
+	return a
 }
 
 func init() { poll = 20 * time.Millisecond }
@@ -76,6 +78,39 @@ func TestWeights(t *testing.T) {
 		if !slices.Equal(got, want) {
 			t.Errorf("%s waits for %v, want %v", name, got, want)
 		}
+	}
+}
+
+func TestNoConfigNeverWaits(t *testing.T) {
+	a := &Arbiter{Name: "whisper", Leases: &fakeLeases{fresh: map[string]bool{"jellyfin": true}}, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	if got := a.Wait(context.Background()); got != "clear" {
+		t.Errorf("before the config is read: %s, want clear (fail open)", got)
+	}
+	a.SetApps(map[string]App{"jellyfin": {Weight: 1}})
+	if got := a.Wait(context.Background()); got != "clear" {
+		t.Errorf("an app missing from the config: %s, want clear", got)
+	}
+}
+
+func TestRefresh(t *testing.T) {
+	a := arbiter("whisper", nil)
+	ctx, cancel := context.WithCancel(context.Background())
+	calls := 0
+	a.refresh(ctx, func(context.Context) (map[string]App, error) {
+		calls++
+		cancel()
+		return nil, errors.New("api down")
+	})
+	if calls != 1 || a.config()["whisper"].Weight != 4 {
+		t.Errorf("an unreadable config must keep the last one: weight %d", a.config()["whisper"].Weight)
+	}
+	ctx, cancel = context.WithCancel(context.Background())
+	a.refresh(ctx, func(context.Context) (map[string]App, error) {
+		cancel()
+		return map[string]App{"whisper": {Weight: 9}}, nil
+	})
+	if a.config()["whisper"].Weight != 9 {
+		t.Error("a new config must replace the old one")
 	}
 }
 
@@ -202,6 +237,8 @@ func TestKubeLeases(t *testing.T) {
 		base := "/apis/coordination.k8s.io/v1/namespaces/ns/leases"
 		name := strings.TrimPrefix(strings.TrimPrefix(r.URL.Path, base), "/")
 		switch {
+		case r.URL.Path == "/api/v1/namespaces/ns/configmaps/gpu-arbiter":
+			json.NewEncoder(w).Encode(map[string]any{"data": map[string]string{"apps.json": `{"whisper": {"weight": 4, "paths": ["/asr"]}}`}})
 		case r.Method == "GET" && name == "":
 			items := []lease{}
 			for _, l := range store {
@@ -250,6 +287,10 @@ func TestKubeLeases(t *testing.T) {
 	later := freshOf([]lease{store["gpu-whisper"], store["gpu-strata"]}, time.Now().Add(2*time.Second))
 	if !later["whisper"] || later["strata"] {
 		t.Errorf("after 2 s: %v, want whisper fresh and strata stale", later)
+	}
+	cfg, err := k.Config(ctx)
+	if err != nil || cfg["whisper"].Weight != 4 || cfg["whisper"].Paths[0] != "/asr" {
+		t.Errorf("config %v, %v", cfg, err)
 	}
 	k.token = filepath.Join(t.TempDir(), "missing")
 	if _, err := k.Fresh(ctx); err == nil {
