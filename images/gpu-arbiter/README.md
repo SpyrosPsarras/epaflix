@@ -15,13 +15,15 @@ Waiting is not enough when a higher-weight app needs memory that a lower-weight 
 
 Free VRAM comes from `nvidia_gpu_exporter`, which runs `nvidia-smi` on every scrape (`GPU_METRICS_URL`). An unload is a JSON `POST` to the app's `unload_url`, such as Strata's `POST /unload?wait=20`, which waits up to 20 s for a running answer and then frees the GPU; its next request loads the model again.
 
+If an app is still short after its unload (an answer kept it busy past the unload's wait, so it answered 409, or the memory didn't come back), and the app has a `kill_selector`, the arbiter deletes the pods in `kill_namespace` whose labels match it, with a 5 s grace period, and waits up to 10 s for the memory. The selector may only be `key=value` pairs, and a pod is deleted only if its own labels match every pair, whatever the API returned. A request running in the killed app fails; its client has to retry. The service account then needs `get`, `list` and `delete` on `pods` in that namespace, which Kubernetes cannot narrow to one label.
+
 Each eviction logs `evicting` (victim, free and needed MiB) and `evicted` (result, free MiB before and after).
 
 ## Metrics
 
 `METRICS_LISTEN` (default `:9102`) serves Prometheus counters:
 
-- `gpu_arbiter_evictions_total{by,victim,result}`
+- `gpu_arbiter_evictions_total{by,victim,result}`: `result` is `ok`, `error` (the unload failed, nothing killed) or `killed`
 - `gpu_arbiter_waits_total{app,reason}`: requests that waited, by why they went ahead (`clear`, `max_wait`, `api_error`)
 - `gpu_arbiter_wait_seconds_total{app}`
 

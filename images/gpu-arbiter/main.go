@@ -34,6 +34,10 @@ type App struct {
 	Paths          []string `json:"paths"`            // request path prefixes that use the GPU (proxy mode)
 	NeedMiB        int      `json:"need_mib"`         // VRAM it needs to load from cold; 0: never makes room
 	UnloadURL      string   `json:"unload_url"`       // POST frees its VRAM when a higher-weight app needs it
+	// When the unload doesn't free enough, the pods matching KillSelector (key=value pairs only)
+	// in KillNamespace are deleted.
+	KillNamespace string `json:"kill_namespace"`
+	KillSelector  string `json:"kill_selector"`
 }
 
 // Leases reads and renews the apps' Leases.
@@ -394,6 +398,65 @@ func (a *Arbiter) refresh(ctx context.Context, read func(context.Context) (map[s
 	}
 }
 
+// parseSelector accepts only "key=value" pairs joined by commas, so a kill can never
+// widen to set-based or negative selectors.
+func parseSelector(s string) (map[string]string, error) {
+	out := map[string]string{}
+	for _, part := range strings.Split(s, ",") {
+		k, v, ok := strings.Cut(part, "=")
+		if !ok || k == "" || v == "" || strings.ContainsAny(k+v, "!=() ") {
+			return nil, fmt.Errorf("kill selector %q: only key=value pairs", s)
+		}
+		if _, dup := out[k]; dup {
+			return nil, fmt.Errorf("kill selector %q: %s twice", s, k)
+		}
+		out[k] = v
+	}
+	return out, nil
+}
+
+// Kill deletes the pods in namespace whose labels match every pair of selector, with a
+// 5 s grace period. Pods the API returns that don't match are never deleted, and each
+// delete is bound to the UID and version that was checked, so a pod changed or replaced
+// in between is refused by the API server.
+func (k *kube) Kill(ctx context.Context, namespace, selector string) (int, error) {
+	want, err := parseSelector(selector)
+	if err != nil {
+		return 0, err
+	}
+	var list struct {
+		Items []struct {
+			Metadata struct {
+				Name            string            `json:"name"`
+				UID             string            `json:"uid"`
+				ResourceVersion string            `json:"resourceVersion"`
+				Labels          map[string]string `json:"labels"`
+			} `json:"metadata"`
+		} `json:"items"`
+	}
+	base := "/api/v1/namespaces/" + url.PathEscape(namespace) + "/pods"
+	if _, err := k.do(ctx, "GET", base+"?labelSelector="+url.QueryEscape(selector), nil, &list); err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, p := range list.Items {
+		match := true
+		for key, v := range want {
+			match = match && p.Metadata.Labels[key] == v
+		}
+		if !match {
+			continue
+		}
+		opts := map[string]any{"apiVersion": "v1", "kind": "DeleteOptions", "gracePeriodSeconds": 5,
+			"preconditions": map[string]string{"uid": p.Metadata.UID, "resourceVersion": p.Metadata.ResourceVersion}}
+		if _, err := k.do(ctx, "DELETE", base+"/"+url.PathEscape(p.Metadata.Name), opts, nil); err != nil {
+			return n, err
+		}
+		n++
+	}
+	return n, nil
+}
+
 func (k *kube) Renew(ctx context.Context, app string, hold int) error {
 	var l lease
 	code, err := k.do(ctx, "GET", k.leases()+"/"+leasePrefix+app, nil, &l)
@@ -433,7 +496,7 @@ func run(log *slog.Logger) error {
 	}
 	hc := &http.Client{Timeout: 60 * time.Second}
 	a := &Arbiter{Name: name, Leases: k, Log: log.With("app", name), Metrics: &Metrics{},
-		GPU: GPU{Free: exporterFree(hc, env("GPU_METRICS_URL", "http://nvidia-gpu-exporter.observability.svc.cluster.local:9835/metrics")), Unload: postUnload(hc)}}
+		GPU: GPU{Free: exporterFree(hc, env("GPU_METRICS_URL", "http://nvidia-gpu-exporter.observability.svc.cluster.local:9835/metrics")), Unload: postUnload(hc), Kill: k.Kill}}
 	go func() {
 		ms := &http.Server{Addr: env("METRICS_LISTEN", ":9102"), Handler: a.Metrics, ReadHeaderTimeout: 10 * time.Second}
 		a.Log.Warn("metrics server stopped", "err", ms.ListenAndServe().Error())

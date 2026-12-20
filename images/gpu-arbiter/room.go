@@ -18,12 +18,16 @@ import (
 type GPU struct {
 	Free   func(ctx context.Context) (int, error) // MiB
 	Unload func(ctx context.Context, url string) error
+	// Kill deletes the pods matching a label selector in a namespace, and returns how many.
+	Kill func(ctx context.Context, namespace, selector string) (int, error)
 }
 
 var (
 	roomPoll = time.Second
 	// settle is how long freed memory may take to show after an unload answered, before the next victim.
 	settle = 5 * time.Second
+	// killSettle is how long a killed pod's memory may take to show: its grace period, then the process exit.
+	killSettle = 10 * time.Second
 )
 
 // MakeRoom frees VRAM for a.Name before it loads, when its own Lease was stale (so its
@@ -67,17 +71,21 @@ func (a *Arbiter) MakeRoom(ctx context.Context, fresh map[string]bool, budget ti
 			a.Log.Warn("unload failed", "victim", v, "err", err.Error())
 		}
 		// Give this victim's memory up to settle to show, reads included, then move on to the next one.
-		sctx, scancel := context.WithTimeout(ctx, settle)
-		for free < me.NeedMiB && sctx.Err() == nil {
-			select {
-			case <-sctx.Done():
-			case <-time.After(roomPoll):
+		free = a.waitFree(ctx, settle, me.NeedMiB, free)
+		// Still short (an answer kept it busy past its unload wait, or it ignored the unload): kill its pod.
+		if k := apps[v]; free < me.NeedMiB && k.KillSelector != "" && a.GPU.Kill != nil && ctx.Err() == nil {
+			n, err := a.GPU.Kill(ctx, k.KillNamespace, k.KillSelector)
+			if err != nil {
+				a.Log.Warn("kill failed", "victim", v, "pods_killed", n, "err", err.Error())
 			}
-			if f, err := a.GPU.Free(sctx); err == nil {
-				free = f
+			if n > 0 { // a partial failure still killed n pods: count them and wait for their memory
+				result = "killed"
+				a.Log.Warn("killed", "victim", v, "pods", n, "namespace", k.KillNamespace, "selector", k.KillSelector)
+				free = a.waitFree(ctx, killSettle, me.NeedMiB, free)
+			} else if err == nil {
+				a.Log.Warn("kill found no pod", "victim", v, "namespace", k.KillNamespace, "selector", k.KillSelector)
 			}
 		}
-		scancel()
 		a.Metrics.Inc(fmt.Sprintf(`gpu_arbiter_evictions_total{by=%q,victim=%q,result=%q}`, a.Name, v, result))
 		a.Log.Info("evicted", "victim", v, "result", result, "free_mib_before", before, "free_mib_after", free)
 		if free >= me.NeedMiB {
@@ -85,6 +93,22 @@ func (a *Arbiter) MakeRoom(ctx context.Context, fresh map[string]bool, budget ti
 		}
 	}
 	a.Log.Warn("not enough VRAM free, going ahead", "free_mib", free, "need_mib", me.NeedMiB, "victims", victims)
+}
+
+// waitFree polls free VRAM for up to d (reads included) until need is free, and returns the last reading.
+func (a *Arbiter) waitFree(ctx context.Context, d time.Duration, need, free int) int {
+	sctx, cancel := context.WithTimeout(ctx, d)
+	defer cancel()
+	for free < need && sctx.Err() == nil {
+		select {
+		case <-sctx.Done():
+		case <-time.After(roomPoll):
+		}
+		if f, err := a.GPU.Free(sctx); err == nil {
+			free = f
+		}
+	}
+	return free
 }
 
 // exporterFree reads nvidia_smi_memory_free_bytes from nvidia_gpu_exporter, which runs nvidia-smi on every scrape.
