@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -295,5 +296,36 @@ func TestKubeLeases(t *testing.T) {
 	k.token = filepath.Join(t.TempDir(), "missing")
 	if _, err := k.Fresh(ctx); err == nil {
 		t.Error("no token must be an error, so the proxy fails open")
+	}
+}
+
+// conflictLeases fails a renew that overlaps another, like the API server's version check.
+type conflictLeases struct {
+	fakeLeases
+	busy      atomic.Bool
+	conflicts atomic.Int32
+}
+
+func (c *conflictLeases) Renew(ctx context.Context, app string, hold int) error {
+	if !c.busy.CompareAndSwap(false, true) {
+		c.conflicts.Add(1)
+		return errors.New("409")
+	}
+	defer c.busy.Store(false)
+	time.Sleep(5 * time.Millisecond) // GET, then PUT
+	return c.fakeLeases.Renew(ctx, app, hold)
+}
+
+func TestParallelRenewsDoNotConflict(t *testing.T) {
+	c := &conflictLeases{}
+	a := arbiter("whisper", c)
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() { defer wg.Done(); a.renew(context.Background()) }()
+	}
+	wg.Wait()
+	if n := c.conflicts.Load(); n != 0 || len(c.renewals()) != 8 {
+		t.Errorf("8 parallel renews: %d conflicts, %d done; want 0 and 8", n, len(c.renewals()))
 	}
 }
