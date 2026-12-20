@@ -573,9 +573,9 @@ spec:
               value: "965646f226358707954e611cc0b4b0bc9db7ab21189b3b6c650c7e1e5addcb29"
             - name: LOCALTHINGS_VERSION
               # renovate: datasource=github-releases depName=mbillow/localthings
-              value: "0.41.0"
+              value: "0.42.0"
             - name: LOCALTHINGS_SHA256
-              value: "e39ae5ec94bdc72f9ad6fc2e8e92733fffeab9c8009eb8f9be506f8f2b5b277d"
+              value: "d851f7bff72d6c10fcd0b62ab107ca3b9f9b7310fbbaeac233ed14e1a1cb6ed7"
             - name: SAMSUNG_TV_NOTIFY_VERSION
               # renovate: datasource=github-releases depName=SpyrosPsarras/samsung-tv-notify
               value: "0.1.0"
