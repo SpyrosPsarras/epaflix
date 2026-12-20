@@ -23,6 +23,7 @@ spec:
     metadata:
       labels:
         app: llama-server
+        gpu-arbiter: "true"
     spec:
       runtimeClassName: nvidia
       nodeSelector:
@@ -57,9 +58,9 @@ spec:
             # The picture reader (mmproj-BF16.gguf in /models) runs on the CPU: about 1.1 GiB more RAM, a few seconds per photo.
             - {name: VISION, value: cpu}
             - {name: PRESET, value: llama-server}
-            # Unload after 5 idle minutes so Immich ML and Jellyfin get the GPU back. Keep 3.5 GiB of VRAM free for them:
-            # Immich ML loaded all its models at 2,942 MiB on 2026-12-20, and its higher weight means it never waits (gpu-arbiter).
-            - {name: STRATA_SET, value: "idle-unload=300 vram-reserve-mib=3584"}
+            # Unload after 5 idle minutes so Immich ML and Jellyfin get the GPU back; keep 1 GiB of VRAM free for them.
+            # When Immich ML or Jellyfin needs more, the gpu-arbiter unloads Strata (POST /unload) by weight.
+            - {name: STRATA_SET, value: "idle-unload=300 vram-reserve-mib=1024"}
             # "none" serves without a key on purpose (serve/server.py explicit_no_key): the API stays cluster-only, as before.
             - {name: API_KEY, value: none}
             # Without a key Strata refuses Host names it does not know (DNS rebinding protection), so it must know the Service's names.
@@ -135,6 +136,8 @@ spec:
           ports:
             - name: arbiter
               containerPort: 8081
+            - name: arbiter-metrics
+              containerPort: 9102
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

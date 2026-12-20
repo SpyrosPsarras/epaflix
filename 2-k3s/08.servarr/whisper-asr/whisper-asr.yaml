@@ -17,6 +17,7 @@ spec:
     metadata:
       labels:
         app: whisper-asr
+        gpu-arbiter: "true"
     spec:
       enableServiceLinks: false
       serviceAccountName: gpu-arbiter
@@ -111,6 +112,8 @@ spec:
           ports:
             - name: arbiter
               containerPort: 9001
+            - name: arbiter-metrics
+              containerPort: 9102
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

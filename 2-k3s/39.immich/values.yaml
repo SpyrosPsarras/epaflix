@@ -51,6 +51,8 @@ machine-learning:
       # The GPU has 4 time-slices and all 4 are taken, so a rolling update would wait for a fifth.
       strategy: Recreate
       pod:
+        labels:
+          gpu-arbiter: "true"
         runtimeClassName: nvidia
         nodeSelector:
           gpu: nvidia
@@ -81,7 +83,7 @@ machine-learning:
         gpu-arbiter:
           image:
             repository: ghcr.io/spyrospsarras/gpu-arbiter
-            tag: latest@sha256:ccb6c536bc0f1f2feb7fba9e08b19d19a3f2fe73f678316d13403b9adc51e4db
+            tag: latest@sha256:b54dec4229bdd266f8e0e69ace659e33e52ba6e4baa22a8922efed5f15cc95c3
           args: [proxy]
           env:
             APP: immich
@@ -91,6 +93,9 @@ machine-learning:
           ports:
             - name: arbiter
               containerPort: 3004
+              protocol: TCP
+            - name: arbiter-metrics
+              containerPort: 9102
               protocol: TCP
           securityContext:
             allowPrivilegeEscalation: false
