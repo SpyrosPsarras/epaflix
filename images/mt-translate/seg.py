@@ -12,9 +12,11 @@ import re
 
 _ASS = re.compile(r"^(\{\\[^}]*\})")
 _TAG = re.compile(r"</?(?:i|b|u|font)[^>]*>", re.I)
-_DASH = re.compile(r"^\s*[-–—]\s*")
-# a sentence ends at . ! ? or … followed by a space and an upper-case letter or quote
-_SENT = re.compile(r"(?<=[.!?…])\s+(?=[\"'¿¡(\[]?[A-Z])")
+# a speaker dash; a minus before a digit ("-10 degrees") is not one
+_DASH = re.compile(r"^\s*[-–—](?!\d)\s*")
+# a sentence ends at . ! ? or …, maybe then a closing quote or bracket, before a
+# space and an upper-case letter or opening quote
+_SENT = re.compile(r"(?:(?<=[.!?…])|(?<=[.!?…][\"'”’)\]]))\s+(?=[\"'“‘¿¡(\[]?[A-Z])")
 _ABBR = re.compile(r"\b(?:Mr|Mrs|Ms|Dr|St|Jr|Sr|Prof|vs)\.$")
 
 
@@ -43,6 +45,12 @@ def is_sign(text):
     return bool(letters) and not any(c.islower() for c in letters) and len(p.split()) <= 3
 
 
+def _wrapped(s):
+    """Exactly one <i>...</i> around all of s."""
+    s = s.strip().lower()
+    return s.startswith("<i>") and s.endswith("</i>") and s.count("<i>") == 1 and s.count("</i>") == 1
+
+
 def split_cue(text):
     """Return (segments, plan) for one cue's text (rows joined by \\n)."""
     prefix = ""
@@ -50,7 +58,12 @@ def split_cue(text):
     if m:
         prefix, text = m.group(1), text[m.end():]
     rows = [r for r in text.split("\n") if r.strip()]
-    italic = bool(rows) and all(re.match(r"^\s*<i>", r, re.I) for r in rows)
+    # "rows": each row wrapped on its own; "whole": one wrapper around the cue
+    italic = None
+    if rows and all(_wrapped(r) for r in rows):
+        italic = "rows"
+    elif _wrapped(text):
+        italic = "whole"
     groups = []  # [dash, rows, words]
     for r in (_TAG.sub("", r).strip() for r in rows):
         if _DASH.match(r) or not groups:
@@ -95,9 +108,12 @@ def merge_cue(plan, translations):
         if dash:
             part[0] = "- " + part[0]
         rows.extend(part)
-    if plan["italic"]:
+    if plan["italic"] == "rows":
         rows = [f"<i>{r}</i>" for r in rows]
-    return plan["prefix"] + "\n".join(rows)
+    out = "\n".join(rows)
+    if plan["italic"] == "whole":
+        out = f"<i>{out}</i>"
+    return plan["prefix"] + out
 
 
 if __name__ == "__main__":
@@ -118,6 +134,19 @@ if __name__ == "__main__":
     assert merge_cue(split_cue("Right.")[1], ["Εντάξει."]) == "Εντάξει."
     s, p = split_cue("- A one\ntwo\n- B")
     assert s == ["A one two", "B"] and merge_cue(p, ["x y", "z"]) == "- x\ny\n- z"
+    # one <i> around a two-row cue survives an identity round trip
+    s, p = split_cue("<i>Hello there.\nHow are you?</i>")
+    assert merge_cue(p, s) == "<i>Hello there.\nHow are you?</i>", merge_cue(p, s)
+    s, p = split_cue("<i>Hello there.</i>\n<i>How are you?</i>")
+    assert merge_cue(p, s) == "<i>Hello there.</i>\n<i>How are you?</i>"
+    assert split_cue("<i>A</i> and <i>B</i>")[1]["italic"] is None
+    # a negative number is not a speaker dash, in the source or in the model's answer
+    s, p = split_cue("-10 degrees is cold.")
+    assert s == ["-10 degrees is cold."] and merge_cue(p, ["-10 βαθμοί."]) == "-10 βαθμοί."
+    s, p = split_cue("- It's -10 outside.\n- Brr.")
+    assert s == ["It's -10 outside.", "Brr."] and merge_cue(p, s) == "- It's -10 outside.\n- Brr."
+    assert sentences('He said, "Stay." Then he left.') == ['He said, "Stay."', "Then he left."]
+    assert sentences("(He left.) She stayed.") == ["(He left.)", "She stayed."]
     s, p = split_cue("I'm gonna go grab something\nto eat. You want to come?")
     assert s == ["I'm gonna go grab something to eat.", "You want to come?"], s
     assert merge_cue(p, ["Πάω να φάω.", "Έρχεσαι;"]) == "Πάω να φάω.\nΈρχεσαι;"

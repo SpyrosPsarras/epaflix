@@ -61,12 +61,21 @@ def parse(body):
     """Return (target language, lines) from a HolyArrs chat request, or raise BadRequest."""
     try:
         req = json.loads(body)
-        msgs = req["messages"]
-        system = " ".join(m["content"] for m in msgs if m.get("role") == "system")
-        user = [m["content"] for m in msgs if m.get("role") == "user"][-1]
-        lines = json.loads(user)["lines"]
-    except (ValueError, KeyError, IndexError, TypeError) as e:
-        raise BadRequest(f"not a HolyArrs translate request: {e.__class__.__name__}")
+    except ValueError:
+        raise BadRequest("the body is not JSON")
+    msgs = req.get("messages") if isinstance(req, dict) else None
+    if not isinstance(msgs, list) or not all(
+            isinstance(m, dict) and isinstance(m.get("role"), str) and isinstance(m.get("content"), str) for m in msgs):
+        raise BadRequest("messages must be a list of objects with string role and content")
+    system = " ".join(m["content"] for m in msgs if m["role"] == "system")
+    users = [m["content"] for m in msgs if m["role"] == "user"]
+    if not users:
+        raise BadRequest("there is no user message")
+    try:
+        data = json.loads(users[-1])
+    except ValueError:
+        raise BadRequest("the user message is not JSON")
+    lines = data.get("lines") if isinstance(data, dict) else None
     pairs = _PAIR.findall(system)
     if not pairs or pairs[-1][0] != "English" or pairs[-1][1] not in LANGS:
         raise BadRequest("only English to Greek or Russian is translated here")
@@ -108,6 +117,8 @@ def make_handler(engine):
             self.send_response(code)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))
+            if self.close_connection:
+                self.send_header("Connection", "close")
             self.end_headers()
             self.wfile.write(body)
 
@@ -124,13 +135,18 @@ def make_handler(engine):
 
         def do_POST(self):
             if self.path != "/v1/chat/completions":
+                self.close_connection = True  # the body stays unread
                 return self._send(404, {"error": {"message": "not found", "type": "invalid_request_error"}})
             t0 = time.monotonic()
             log = {"event": "translate"}
             try:
-                size = int(self.headers.get("Content-Length") or 0)
+                try:
+                    size = int(self.headers.get("Content-Length") or 0)
+                except ValueError:
+                    size = -1
                 if not 0 < size <= MAX_BODY:
-                    raise BadRequest("the body must be 1 byte to 1 MiB")
+                    self.close_connection = True  # the body stays unread
+                    raise BadRequest("Content-Length must be 1 byte to 1 MiB")
                 lang, lines = parse(self.rfile.read(size))
                 log.update(lang=lang, lines=len(lines))
                 out, stats = translate_lines(lang, lines, engine)

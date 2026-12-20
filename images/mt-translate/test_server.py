@@ -112,9 +112,30 @@ class ServerTest(unittest.TestCase):
         base = self.start(FakeEngine())
         too_many = holyarrs_body([(i, "Hi.") for i in range(server.MAX_LINES + 1)])
         bad_n = holyarrs_body([(1, "Hi.")]).replace(b'\\"n\\": 1', b'\\"n\\": \\"1\\"')
-        for body in (b"{}", b"not json", too_many, bad_n):
+        system = {"role": "system", "content": holyarrs_prompt("T", "English", "Greek")}
+        malformed = [b"{}", b"not json", b"[]", too_many, bad_n,
+                     json.dumps({"messages": [None]}).encode(),
+                     json.dumps({"messages": "x"}).encode(),
+                     json.dumps({"messages": [system]}).encode(),  # no user message
+                     json.dumps({"messages": [system, {"role": "user", "content": "not json"}]}).encode(),
+                     json.dumps({"messages": [system, {"role": "user", "content": "[1]"}]}).encode(),
+                     json.dumps({"messages": [system, {"role": "user", "content": {"lines": []}}]}).encode()]
+        for body in malformed:
             code, _ = self.call(base, "/v1/chat/completions", body)
-            self.assertEqual(code, 400, body[:60])
+            self.assertEqual(code, 400, body[:80])
+
+    def test_bad_content_length(self):
+        import http.client
+        base = self.start(FakeEngine())
+        for value in ("abc", "0", str(server.MAX_BODY + 1)):
+            conn = http.client.HTTPConnection(base.removeprefix("http://"), timeout=10)
+            conn.putrequest("POST", "/v1/chat/completions")
+            conn.putheader("Content-Length", value)
+            conn.endheaders()
+            resp = conn.getresponse()
+            self.assertEqual(resp.status, 400, value)
+            self.assertEqual(resp.getheader("Connection"), "close", value)
+            conn.close()
 
     def test_model_failure_is_5xx(self):
         base = self.start(BrokenEngine())
