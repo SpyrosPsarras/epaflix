@@ -1,0 +1,369 @@
+// gpu-arbiter lets GPU work of a lower weight wait while work of a higher weight
+// (a lower number) is active on the one shared GPU. Each app holds a Kubernetes
+// Lease while it uses the GPU; see README.md.
+//
+//	gpu-arbiter proxy     in front of an app: holds its Lease, makes GPU requests wait
+//	gpu-arbiter jellyfin  holds Jellyfin's Lease while a session transcodes video
+package main
+
+import (
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httputil"
+	"net/url"
+	"os"
+	"strings"
+	"sync/atomic"
+	"time"
+)
+
+// App is one app's entry in the shared config. A lower Weight never waits for a higher one.
+type App struct {
+	Weight         int      `json:"weight"`
+	HoldSeconds    int      `json:"hold_seconds"`     // the Lease stays fresh this long after the last use
+	MaxWaitSeconds int      `json:"max_wait_seconds"` // 0: wait as long as it takes
+	Paths          []string `json:"paths"`            // request path prefixes that use the GPU (proxy mode)
+}
+
+// Leases reads and renews the apps' Leases.
+type Leases interface {
+	Fresh(ctx context.Context) (map[string]bool, error)
+	Renew(ctx context.Context, app string, hold int) error
+}
+
+const leasePrefix = "gpu-"
+
+var poll = 2 * time.Second
+
+// Arbiter decides when one app may use the GPU.
+type Arbiter struct {
+	Name   string
+	Apps   map[string]App
+	Leases Leases
+	Log    *slog.Logger
+}
+
+// busyAbove lists the fresh apps with a higher weight (a lower number) than a.Name.
+func (a *Arbiter) busyAbove(fresh map[string]bool) []string {
+	me := a.Apps[a.Name].Weight
+	var out []string
+	for name, ok := range fresh {
+		if app, known := a.Apps[name]; ok && known && name != a.Name && app.Weight < me {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+// Wait returns once no higher-weight app is active, the app's max wait has passed,
+// or the Leases can't be read (fail open: the GPU is shared without the arbiter then).
+// It returns why it stopped waiting.
+func (a *Arbiter) Wait(ctx context.Context) string {
+	start := time.Now()
+	max := time.Duration(a.Apps[a.Name].MaxWaitSeconds) * time.Second
+	logged := false
+	for {
+		fresh, err := a.Leases.Fresh(ctx)
+		if err != nil && ctx.Err() != nil {
+			return "cancelled"
+		}
+		if err != nil {
+			a.Log.Warn("leases unreadable, going ahead", "err", err.Error(), "waited_s", since(start))
+			return "api_error"
+		}
+		busy := a.busyAbove(fresh)
+		switch {
+		case len(busy) == 0:
+			if logged {
+				a.Log.Info("going ahead", "waited_s", since(start))
+			}
+			return "clear"
+		case max > 0 && time.Since(start) >= max:
+			a.Log.Warn("max wait reached, going ahead", "busy", busy, "waited_s", since(start))
+			return "max_wait"
+		case !logged:
+			a.Log.Info("waiting", "busy", busy)
+			logged = true
+		}
+		select {
+		case <-ctx.Done():
+			return "cancelled"
+		case <-time.After(poll):
+		}
+	}
+}
+
+func (a *Arbiter) renew(ctx context.Context) {
+	if err := a.Leases.Renew(ctx, a.Name, a.Apps[a.Name].HoldSeconds); err != nil {
+		a.Log.Warn("lease renew failed", "err", err.Error())
+	}
+}
+
+func since(t time.Time) float64 { return float64(time.Since(t).Milliseconds()) / 1000 }
+
+// Proxy forwards every request to the app. A request to a GPU path first waits
+// for higher-weight apps, and the app's Lease is renewed while one is in flight.
+func (a *Arbiter) Proxy(upstream *url.URL) http.Handler {
+	rp := httputil.NewSingleHostReverseProxy(upstream)
+	rp.FlushInterval = -1 // stream token by token
+	rp.ErrorLog = slog.NewLogLogger(a.Log.Handler(), slog.LevelWarn)
+	var inFlight atomic.Int64
+	go func() {
+		for range time.Tick(10 * time.Second) {
+			if inFlight.Load() > 0 {
+				a.renew(context.Background())
+			}
+		}
+	}()
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !a.usesGPU(r.URL.Path) {
+			rp.ServeHTTP(w, r)
+			return
+		}
+		if a.Wait(r.Context()) == "cancelled" {
+			return
+		}
+		inFlight.Add(1)
+		a.renew(r.Context())
+		defer func() {
+			inFlight.Add(-1)
+			a.renew(context.Background()) // fresh for hold_seconds after the last use
+		}()
+		rp.ServeHTTP(w, r)
+	})
+}
+
+func (a *Arbiter) usesGPU(path string) bool {
+	for _, p := range a.Apps[a.Name].Paths {
+		if strings.HasPrefix(path, p) {
+			return true
+		}
+	}
+	return false
+}
+
+// Session is the part of Jellyfin's /Sessions answer the watcher reads.
+type Session struct {
+	NowPlayingItem  *struct{} `json:"NowPlayingItem"`
+	TranscodingInfo *struct {
+		IsVideoDirect bool   `json:"IsVideoDirect"`
+		VideoCodec    string `json:"VideoCodec"` // empty for audio, which Jellyfin also reports as not video-direct
+	} `json:"TranscodingInfo"`
+}
+
+// transcoding reports whether any session converts video, the only Jellyfin work on the GPU.
+func transcoding(sessions []Session) bool {
+	for _, s := range sessions {
+		if t := s.TranscodingInfo; s.NowPlayingItem != nil && t != nil && !t.IsVideoDirect && t.VideoCodec != "" {
+			return true
+		}
+	}
+	return false
+}
+
+func jellyfinSessions(ctx context.Context, c *http.Client, base, key string) ([]Session, error) {
+	req, err := http.NewRequestWithContext(ctx, "GET", strings.TrimRight(base, "/")+"/Sessions?activeWithinSeconds=60", nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", `MediaBrowser Token="`+key+`"`)
+	resp, err := c.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("jellyfin answered %d", resp.StatusCode)
+	}
+	var out []Session
+	return out, json.NewDecoder(resp.Body).Decode(&out)
+}
+
+// WatchOnce checks Jellyfin once and renews its Lease when it transcodes. A failed
+// check also renews it (fail closed), so Jellyfin is never slowed by a broken check.
+func (a *Arbiter) WatchOnce(ctx context.Context, c *http.Client, base, key string, was bool) bool {
+	s, err := jellyfinSessions(ctx, c, base, key)
+	busy := err != nil || transcoding(s)
+	if err != nil {
+		a.Log.Warn("jellyfin check failed, holding the lease", "err", err.Error())
+	} else if busy != was {
+		a.Log.Info("jellyfin transcoding", "busy", busy)
+	}
+	if busy {
+		a.renew(ctx)
+	}
+	return busy
+}
+
+// kube talks to the API server with the pod's service account.
+type kube struct {
+	base, ns, holder, token string
+	c                       *http.Client
+}
+
+const saDir = "/var/run/secrets/kubernetes.io/serviceaccount"
+
+func inCluster(ns, holder string) (*kube, error) {
+	ca, err := os.ReadFile(saDir + "/ca.crt")
+	if err != nil {
+		return nil, err
+	}
+	pool := x509.NewCertPool()
+	pool.AppendCertsFromPEM(ca)
+	return &kube{
+		base: "https://" + os.Getenv("KUBERNETES_SERVICE_HOST") + ":" + os.Getenv("KUBERNETES_SERVICE_PORT"),
+		ns:   ns, holder: holder, token: saDir + "/token",
+		c: &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool}}},
+	}, nil
+}
+
+func (k *kube) do(ctx context.Context, method, path string, body any, out any) (int, error) {
+	var rd io.Reader
+	if body != nil {
+		b, _ := json.Marshal(body)
+		rd = strings.NewReader(string(b))
+	}
+	req, err := http.NewRequestWithContext(ctx, method, k.base+path, rd)
+	if err != nil {
+		return 0, err
+	}
+	tok, err := os.ReadFile(k.token) // re-read: projected tokens rotate
+	if err != nil {
+		return 0, err
+	}
+	req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(string(tok)))
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := k.c.Do(req)
+	if err != nil {
+		return 0, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		return resp.StatusCode, fmt.Errorf("%s %s: %d", method, path, resp.StatusCode)
+	}
+	if out != nil {
+		return resp.StatusCode, json.NewDecoder(resp.Body).Decode(out)
+	}
+	return resp.StatusCode, nil
+}
+
+type lease struct {
+	APIVersion string         `json:"apiVersion"`
+	Kind       string         `json:"kind"`
+	Metadata   map[string]any `json:"metadata"`
+	Spec       struct {
+		HolderIdentity       string `json:"holderIdentity,omitempty"`
+		LeaseDurationSeconds int    `json:"leaseDurationSeconds,omitempty"`
+		RenewTime            string `json:"renewTime,omitempty"`
+	} `json:"spec"`
+}
+
+const microTime = "2006-01-02T15:04:05.000000Z07:00"
+
+func (k *kube) leases() string {
+	return "/apis/coordination.k8s.io/v1/namespaces/" + k.ns + "/leases"
+}
+
+func (k *kube) Fresh(ctx context.Context) (map[string]bool, error) {
+	var list struct{ Items []lease }
+	if _, err := k.do(ctx, "GET", k.leases(), nil, &list); err != nil {
+		return nil, err
+	}
+	return freshOf(list.Items, time.Now()), nil
+}
+
+func freshOf(items []lease, now time.Time) map[string]bool {
+	out := map[string]bool{}
+	for _, l := range items {
+		name, _ := l.Metadata["name"].(string)
+		if !strings.HasPrefix(name, leasePrefix) {
+			continue
+		}
+		t, err := time.Parse(time.RFC3339Nano, l.Spec.RenewTime)
+		out[strings.TrimPrefix(name, leasePrefix)] = err == nil && now.Before(t.Add(time.Duration(l.Spec.LeaseDurationSeconds)*time.Second))
+	}
+	return out
+}
+
+func (k *kube) Renew(ctx context.Context, app string, hold int) error {
+	var l lease
+	code, err := k.do(ctx, "GET", k.leases()+"/"+leasePrefix+app, nil, &l)
+	method, path := "PUT", k.leases()+"/"+leasePrefix+app
+	if code == http.StatusNotFound {
+		l = lease{APIVersion: "coordination.k8s.io/v1", Kind: "Lease",
+			Metadata: map[string]any{"name": leasePrefix + app, "labels": map[string]string{"app.kubernetes.io/part-of": "gpu-arbiter"}}}
+		method, path = "POST", k.leases()
+	} else if err != nil {
+		return err
+	}
+	l.Spec.HolderIdentity, l.Spec.LeaseDurationSeconds = k.holder, hold
+	l.Spec.RenewTime = time.Now().UTC().Format(microTime)
+	_, err = k.do(ctx, method, path, l, nil)
+	return err
+}
+
+func main() {
+	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	if err := run(log); err != nil {
+		log.Error("exit", "err", err.Error())
+		os.Exit(1)
+	}
+}
+
+func run(log *slog.Logger) error {
+	if len(os.Args) != 2 || (os.Args[1] != "proxy" && os.Args[1] != "jellyfin") {
+		return errors.New("usage: gpu-arbiter proxy|jellyfin")
+	}
+	raw, err := os.ReadFile(env("CONFIG", "/etc/gpu-arbiter/apps.json"))
+	if err != nil {
+		return err
+	}
+	var apps map[string]App
+	if err := json.Unmarshal(raw, &apps); err != nil {
+		return fmt.Errorf("config: %w", err)
+	}
+	name := os.Getenv("APP")
+	if _, ok := apps[name]; !ok {
+		return fmt.Errorf("APP %q is not in the config", name)
+	}
+	k, err := inCluster(env("LEASE_NAMESPACE", "gpu-arbiter"), env("HOSTNAME", name))
+	if err != nil {
+		return err
+	}
+	a := &Arbiter{Name: name, Apps: apps, Leases: k, Log: log.With("app", name)}
+	a.Log.Info("start", "mode", os.Args[1], "weight", apps[name].Weight)
+
+	if os.Args[1] == "jellyfin" {
+		key := os.Getenv("JELLYFIN_API_KEY")
+		if key == "" {
+			return errors.New("JELLYFIN_API_KEY is empty")
+		}
+		c := &http.Client{Timeout: 5 * time.Second}
+		busy := false
+		for {
+			busy = a.WatchOnce(context.Background(), c, env("JELLYFIN_URL", "http://jellyfin.servarr.svc.cluster.local:8096"), key, busy)
+			time.Sleep(10 * time.Second)
+		}
+	}
+	up, err := url.Parse(os.Getenv("UPSTREAM"))
+	if err != nil || up.Host == "" {
+		return fmt.Errorf("UPSTREAM %q is not a URL", os.Getenv("UPSTREAM"))
+	}
+	srv := &http.Server{Addr: env("LISTEN", ":8080"), Handler: a.Proxy(up), ReadHeaderTimeout: 10 * time.Second,
+		ErrorLog: slog.NewLogLogger(a.Log.Handler(), slog.LevelWarn)}
+	return srv.ListenAndServe()
+}
+
+func env(k, def string) string {
+	if v := os.Getenv(k); v != "" {
+		return v
+	}
+	return def
+}
