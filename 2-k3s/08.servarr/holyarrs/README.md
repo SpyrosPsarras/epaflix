@@ -42,6 +42,23 @@ Then check in `GET /api/v1/titles/{id}/subtitles` that every file shows `"from":
 
 Greek and Russian subtitles are translated from English by `mt-translate` in this namespace, local MT models on CPU (`images/mt-translate/README.md`). HolyArrs reaches it with its `openai` translator: address `http://mt-translate.servarr.svc.cluster.local:8000/v1`, model `mt`, no key. Its NetworkPolicy admits only HolyArrs, and `MtTranslateDown` fires after 15 minutes without a replica. HolyArrs's translator Test button asks for English to Spanish, so against `mt-translate` it always reports a refusal; real Greek and Russian jobs are not affected. To switch it off, point the translator elsewhere with `PUT /api/v1/settings/subtitles/translator`; with `mt-translate` down, HolyArrs fails each translation and tries that file again a day later.
 
+## Clean-up rules
+
+These replace Jellysweep (60 days since added and since last played, 60 days in "Leaving soon"), set on 2026-12-20 under Library > Clean-up rules:
+
+| Rule | Folder | Condition | State |
+| --- | --- | --- | --- |
+| 1 Jellysweep Movies: last watched 60d | Movies | `last_watched_days` 60 | on |
+| 3 Jellysweep TV: last watched 60d | TV | `last_watched_days` 60 | preview |
+| 5 Jellysweep Anime: last watched 60d | Anime | `last_watched_days` 60 | on, held back |
+| 2, 4, 6 Jellysweep …: added 60d, unwatched | Movies, TV, Anime | `added_unwatched_days` 60 | preview |
+
+Each rule has `grace_days` 60: a picked title shows under Leaving soon for 60 days, then its files go to the holding folder (`holding_days` 7) before they are deleted. HolyArrs makes no Jellyfin collection for Leaving soon. Conditions in one rule must all hold, and `added_unwatched_days` (never watched) and `last_watched_days` exclude each other, so Jellysweep's single rule became two per folder. `added_at` is the import date, 2026-12-06 for most titles, so the "added 60d, unwatched" rules match nothing before about 2027-02-04. HolyArrs holds back a rule that picks too large a share of its folder: the Anime rule picked 15 of 49 titles and was stopped, and the API has no per-rule override.
+
+To save a title, mark it Keep on its page (`PUT /api/v1/titles/{id}/keep {"keep": true}`). Keep takes it off Leaving soon at once. Kept on 2026-12-20: the Harry Potter films, Home Alone and In the Nick of Time (Radarr's `jellysweep-ignore` tag), every show with status running (Jellysweep's `ongoing` exclusion; a new running show is not kept by itself), and five titles requested less than 180 days ago (Seven Deadly Sins: Four Knights of the Apocalypse, Shelter, In the Grey, Triangle of Sadness, The End of Oak Street).
+
+HolyArrs only spares a requested title until it is available. It has no equivalent of Jellysweep's 180-day protection after a request, so mark recent requests Keep by hand.
+
 ## Prowlarr
 
 Prowlarr syncs indexers to three HolyArrs apps, set in Prowlarr's UI: `HolyArrs Movies` and `HolyArrs TV shows` are untagged, and `HolyArrs Music` carries the `music` tag, as the old Lidarr app does. They reach HolyArrs at `http://holyarrs:6262`, not the public address, which redirects. HolyArrs reads only IPTorrents, Nyaa, Knaben, TorrentsCSV, YTS and SubsPlease by itself, so the other sites keep coming through Prowlarr. Prowlarr skips an indexer whose categories do not overlap the app's sync categories, and the `prowlarr-appsync-drift` check cannot see categories. An untagged music app made the check fail from 2026-12-06 on AvistaZ, which offers only movie and TV categories. Tag a new indexer `music` only if it carries audio categories. The old `Sonarr` and `Radarr` Prowlarr apps were deleted on 2026-12-11; `Lidarr` stays.
