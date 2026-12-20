@@ -65,7 +65,7 @@ spec:
           resources:
             requests:
               cpu: "1"
-              memory: 1Gi
+              memory: 1536Mi  # both models stay loaded: ~730 + ~530 MiB measured
             limits:
               cpu: "4"
               memory: 2Gi
