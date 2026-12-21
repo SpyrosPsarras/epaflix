@@ -20,6 +20,9 @@ spec:
         - podSelector:
             matchLabels:
               app: soularr
+        - podSelector:
+            matchLabels:
+              app: holyarrs
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: observability

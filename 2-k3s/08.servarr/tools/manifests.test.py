@@ -251,7 +251,8 @@ class SlskdTests(unittest.TestCase):
         tcp = lambda port: [{"port": port, "protocol": "TCP"}]
         self.assertCountEqual(rules, [
             {"from": [peer({"app.kubernetes.io/name": "traefik"}, "traefik-system"), peer({"app": "soularr"}),
-                      peer({"app.kubernetes.io/name": "prometheus"}, "observability")], "ports": tcp(5030)},
+                      peer({"app": "holyarrs"}), peer({"app.kubernetes.io/name": "prometheus"}, "observability")],
+             "ports": tcp(5030)},
         ])
 
     def test_images_pinned(self):
@@ -360,6 +361,14 @@ class HolyarrsTests(unittest.TestCase):
             key.chmod(0o660)
             self.assertEqual(subprocess.run(command).returncode, 0)
             self.assertEqual(key.stat().st_mode & 0o777, 0o600)
+
+    def test_lidarr_and_slskd_admit_holyarrs(self):
+        rules = resource("lidarr/network-policy.yaml", "NetworkPolicy", "lidarr-ingress")["spec"]["ingress"]
+        self.assertTrue(any(peer({"app": "holyarrs"}) in rule["from"] and {"port": 8686, "protocol": "TCP"} in rule["ports"]
+                            for rule in rules))
+        rules = resource("slskd/network-policy.yaml", "NetworkPolicy", "slskd-ingress")["spec"]["ingress"]
+        self.assertTrue(any(peer({"app": "holyarrs"}) in rule["from"] and {"port": 5030, "protocol": "TCP"} in rule["ports"]
+                            for rule in rules))
 
 
 if __name__ == "__main__":
