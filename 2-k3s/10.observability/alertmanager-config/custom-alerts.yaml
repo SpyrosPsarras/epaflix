@@ -388,33 +388,7 @@ spec:
             component: servarr
           annotations:
             summary: "slskd is unavailable"
-            description: "slskd has no available replica or Prometheus cannot scrape its metrics. Check the slskd Deployment and its gluetun sidecar in servarr; Soularr cannot search Soulseek while it is down."
-
-    - name: lidarr
-      interval: 60s
-      rules:
-        - alert: LidarrDown
-          expr: |
-            max(kube_deployment_status_replicas_available{namespace="servarr",deployment="lidarr"}) == 0
-              or absent(up{job="lidarr"} == 1)
-          for: 15m
-          labels:
-            severity: warning
-            component: servarr
-          annotations:
-            summary: "Lidarr is unavailable"
-            description: "Lidarr has no available replica or Prometheus cannot scrape its exportarr target. Check the lidarr Deployment, ServiceMonitor and exportarr sidecar in servarr."
-
-        - alert: LidarrHealthIssue
-          # prowlarr-indexer-health owns indexer failures (alerts after 3 days or lost coverage).
-          expr: max(lidarr_system_health_issues{source!~"IndexerStatusCheck|IndexerLongTermStatusCheck"}) > 0
-          for: 1h
-          labels:
-            severity: warning
-            component: servarr
-          annotations:
-            summary: "Lidarr reports a health issue"
-            description: "Lidarr has reported a system health issue for at least one hour. Check System > Status in Lidarr before changing download or indexer settings."
+            description: "slskd has no available replica or Prometheus cannot scrape its metrics. Check the slskd Deployment and its gluetun sidecar in servarr; HolyArrs cannot search Soulseek while it is down."
 
     - name: navidrome
       interval: 60s
@@ -430,21 +404,6 @@ spec:
           annotations:
             summary: "Navidrome is unavailable"
             description: "Navidrome has no available replica or Prometheus cannot scrape its metrics target. Check the navidrome Deployment and ServiceMonitor in servarr."
-
-    - name: digarr
-      interval: 60s
-      rules:
-        - alert: DigarrDown
-          expr: |
-            max(kube_deployment_status_replicas_available{namespace="servarr",deployment="digarr"}) == 0
-              or absent(kube_deployment_status_replicas_available{namespace="servarr",deployment="digarr"})
-          for: 15m
-          labels:
-            severity: warning
-            component: servarr
-          annotations:
-            summary: "Digarr is unavailable"
-            description: "Digarr has no available replica or its Deployment is absent. Check the digarr Deployment and database connection in servarr."
 
     - name: paperless
       interval: 60s

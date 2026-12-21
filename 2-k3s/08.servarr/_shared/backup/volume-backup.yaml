@@ -158,7 +158,7 @@ spec:
             - name: DEPLOYMENT
               value: lidarr
             - name: REPLICAS
-              value: '1'
+              value: '0'
             - name: SELECTOR
               value: app=lidarr
             - name: STOP_WAIT
@@ -402,7 +402,7 @@ spec:
             - name: DEPLOYMENT
               value: soularr
             - name: REPLICAS
-              value: '1'
+              value: '0'
             - name: SELECTOR
               value: app=soularr
             - name: STOP_WAIT

@@ -6,7 +6,7 @@ Digarr discovers music and sends owner-approved picks to Lidarr. It uses the `di
 
 `digarr-ingress` permits TCP 3000 only from Traefik pods in `traefik-system`. Proxy auth trusts `10.42.0.0/16`. Kube-router still permits a pod's own node, including host-network pods on that node. This accepted cluster limit also applies here.
 
-Startup and readiness use `/health`, which checks the database and returns `dbBackend: postgres`. Liveness checks TCP 3000 so a database outage does not restart the pod. `DigarrDown` warns after 15 minutes without an available replica or Deployment. There is no metrics endpoint or ServiceMonitor.
+Startup and readiness use `/health`, which checks the database and returns `dbBackend: postgres`. Liveness checks TCP 3000 so a database outage does not restart the pod. There is no metrics endpoint or ServiceMonitor.
 
 `/app/backups` is a writable `emptyDir` for automatic pre-migration backups. Pod replacement loses these files; they are not durable recovery copies. Retain the shared PostgreSQL backups and the matching encryption key before upgrades. Version 2.2.1 adds no database migrations. Its new media-server address guard still allows Navidrome's Kubernetes service address without `DIGARR_MEDIA_SERVER_ALLOW_LOCAL`.
 
