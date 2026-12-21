@@ -7,9 +7,10 @@ ServiceAccounts, client grants and upstream credentials.
 The active approved homelab inventory is `searxng`, `gmail`, `drive` and `skills`.
 The owner stages Gmail and Drive with fresh consent through
 `bootstrap-gmail.py --instance homelab --context <approved-context>`.
-The work inventory is `searxng`, `notion`, `skills` and `outlook`. The owner stages Notion with
+The work inventory is `searxng`, `notion`, `skills`, `outlook` and `vanta`. The owner stages Notion with
 fresh work-account consent through `bootstrap-notion.py --instance work --context <approved-context>`,
-and Outlook through `bootstrap-outlook.py` (see [Work Outlook](#work-outlook));
+Outlook through `bootstrap-outlook.py` (see [Work Outlook](#work-outlook))
+and Vanta through `bootstrap-notion.py --service vanta` (see [Work Vanta](#work-vanta));
 the work hub and runtime
 counters roll them out.
 Both include the shared authenticated backend in `searxng/`, with an independent upstream
@@ -56,7 +57,8 @@ invalid client digests, so this example cannot start a deployment:
 ```
 
 For work, `environment` must be `work`. Service names are `gmail`,
-`searxng`, `drive`, `kubernetes`, `notion`, `skills` and `outlook`. An empty list, unknown or
+`searxng`, `drive`, `kubernetes`, `notion`, `skills`, `outlook` and `vanta`. `vanta` is
+work-only: a homelab allowlist that lists it fails validation. An empty list, unknown or
 duplicate name, environment mismatch, malformed client digest, missing
 connection or extra connection prevents startup. Both instances reject
 retired vault route names and the retired reader marker. Both T3 pods read
@@ -257,6 +259,45 @@ signed-in account's UPN, never message content.
    the work runtime's `t3code.epaflix.com/inputs-grants-revision`.
 4. O4: Verify a direct request to `outlook-mcp` without the bearer or with
    an ordinary client token returns 401, and one mail read through the hub.
+
+## Work Vanta
+
+Only work serves `/vanta`. The hub forwards it to Vanta's hosted EU MCP,
+`https://mcp.eu.vanta.com/mcp`, with an OAuth grant it holds in
+`mcp-hub-work/mcp-hub-vanta-grant`. The connection has only its URL:
+
+```json
+{"url": "https://mcp.eu.vanta.com/mcp"}
+```
+
+The grant is the owner's Vanta user, so every work client acts with the
+owner's Vanta role, including write tools. Vanta has no read-only mode and
+no per-tool scoping. Remote Vanta MCP is beta.
+
+Vanta refresh tokens are single-use, and replaying an old one revokes the
+sign-in (a 10-second retry window aside). The hub refreshes and saves the
+grant with the Notion code (`files/notion_grant.py`), which is the only
+refresher. The Role in `work/vanta-rbac.yaml` allows the hub's
+ServiceAccount get/patch on that one Secret. Homelab has neither the Role
+nor the route, and `hub_services.py` rejects `vanta` in a homelab allowlist.
+Vanta documents no fixed grant lifetime. When Vanta tools answer
+"Vanta grant expired", run the bootstrap again.
+
+1. V1: Stop the work runtime through the
+   [input rotation procedure](../../13.t3code/env/isolated-runtime.md#input-rotation)
+   with `app=t3code-work`.
+2. V2: Run `tools/bootstrap-notion.py --service vanta --instance work --context <approved-context>`
+   on a machine with a browser and kubectl. It registers a public OAuth client,
+   opens Vanta's consent page, and writes the grant Secret through kubectl
+   stdin. Sign in as the owner and click Allow.
+3. V3: Add `vanta` to both work `services.json` allowlists, hub and runtime,
+   add the connection above to the hub's `credentials.json`, and update
+   `runtime.json.sha256["services.json"]`. Use resource-version checks and
+   suppress Secret output.
+4. V4: Bump the work hub's `mcp-hub.epaflix.com/inputs-revision` and the work
+   runtime's `t3code.epaflix.com/inputs-grants-revision`, merge, then resume
+   the runtime. Verify one Vanta read through the hub, and that an
+   authenticated homelab `/vanta` request returns 404.
 
 ## Notion refresh ownership
 

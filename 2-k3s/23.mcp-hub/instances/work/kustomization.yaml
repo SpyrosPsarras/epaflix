@@ -6,6 +6,7 @@ resources:
   - ../base
   - namespace.yaml
   - ingress.yaml
+  - vanta-rbac.yaml
   - ../searxng
   - ../skills
   - ../outlook
@@ -47,4 +48,4 @@ patches:
         template:
           metadata:
             annotations:
-              mcp-hub.epaflix.com/inputs-revision: "r5"
+              mcp-hub.epaflix.com/inputs-revision: "r6"

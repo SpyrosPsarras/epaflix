@@ -132,7 +132,13 @@ class InstanceTests(unittest.TestCase):
                 self.assertEqual(direct[environment].post("/mcp", json=INIT,
                     headers=auth(environment + "-backend-fixture")).status_code, 200)
 
-    def test_work_notion_requests_leave_homelab_without_notion(self):
+    def test_work_hosted_requests_leave_homelab_without_them(self):
+        for hosted, url, secret in (("notion", "https://mcp.notion.com/mcp", "mcp-hub-notion-grant"),
+                                    ("vanta", "https://mcp.eu.vanta.com/mcp", "mcp-hub-vanta-grant")):
+            with self.subTest(hosted=hosted):
+                self.check_work_hosted_requests(hosted, url, secret)
+
+    def check_work_hosted_requests(self, hosted, url, secret):
         synthetic_oauth_access_token = "synthetic-work-oauth-access"
         synthetic_read_result = {"jsonrpc": "2.0", "id": 2, "result": {
             "content": [{"type": "text", "text": "synthetic-work-page"}]}}
@@ -152,28 +158,30 @@ class InstanceTests(unittest.TestCase):
                       "access_token": synthetic_oauth_access_token, "expires_at": "9999999999"}
         with contextlib.ExitStack() as stack:
             clients = {}
-            for environment, names in (("work", ("searxng", "notion")), ("homelab", ("searxng",))):
+            for environment, names in (("work", ("searxng", hosted)), ("homelab", ("searxng",))):
                 path = self.home / environment
                 services, credentials = fixture(path, environment, names=names)
                 search_app = backend(environment)
                 stack.enter_context(TestClient(search_app))
                 if environment == "work":
-                    credentials["upstreams"]["notion"] = {"url": "https://mcp.notion.com/mcp"}
+                    credentials["upstreams"][hosted] = {"url": url}
                 (path / "credentials.json").write_text(json.dumps(credentials))
                 with patch.object(notion_grant.SecretStore, "read", return_value=(grant_data, "1")), \
                         patch.object(notion_grant, "post_form", side_effect=AssertionError), \
                         patch.object(notion_grant, "SecretStore", wraps=notion_grant.SecretStore) as store, \
                         patch.object(mcp_hub, "Upstream", side_effect=lambda name, *args, **kwargs:
                             Upstream(name, *args, transport=httpx2.ASGITransport(
-                                app=notion_app if name == "notion" else search_app), **kwargs)):
+                                app=notion_app if name == hosted else search_app), **kwargs)):
                     app = mcp_hub.instance_app(environment, path / "services.json", path / "credentials.json")
                     if environment == "homelab":
                         self.assertEqual(store.call_count, 0)
+                    else:
+                        self.assertEqual(store.call_args.args, ("mcp-hub-work", secret))
                 clients[environment] = stack.enter_context(TestClient(app))
                 generated = hub_clients.pi({}, "https://" + environment + ".example.test", "FIXTURE_TOKEN", services)
                 self.assertEqual(set(generated["mcpServers"]), set(names))
-            work_initialize = clients["work"].post("/notion", json=INIT, headers=auth("work.fixture-client"))
-            work_read = clients["work"].post("/notion", headers=auth("work.fixture-client"), json={
+            work_initialize = clients["work"].post("/" + hosted, json=INIT, headers=auth("work.fixture-client"))
+            work_read = clients["work"].post("/" + hosted, headers=auth("work.fixture-client"), json={
                 "jsonrpc": "2.0", "id": 2, "method": "tools/call",
                 "params": {"name": "synthetic_read", "arguments": {}}})
             self.assertEqual(work_initialize.status_code, 200)
@@ -182,9 +190,10 @@ class InstanceTests(unittest.TestCase):
             self.assertEqual(forwarded, ["Bearer " + synthetic_oauth_access_token] * 2)
             for token in (None, "legacy-fixture", "homelab.fixture-client"):
                 headers = HEADERS if token is None else auth(token)
-                self.assertEqual(clients["work"].post("/notion", json=INIT, headers=headers).status_code, 401)
-            self.assertEqual(clients["homelab"].post("/notion", json=INIT,
-                headers=auth("homelab.fixture-client")).status_code, 404)
+                self.assertEqual(clients["work"].post("/" + hosted, json=INIT, headers=headers).status_code, 401)
+            for route in ("/notion", "/vanta"):
+                self.assertEqual(clients["homelab"].post(route, json=INIT,
+                    headers=auth("homelab.fixture-client")).status_code, 404)
             for environment, client in clients.items():
                 response = client.post("/searxng", json=INIT, headers=auth(environment + ".fixture-client"))
                 self.assertEqual(response.status_code, 200)
@@ -583,6 +592,13 @@ class InstanceTests(unittest.TestCase):
             with patch.dict(os.environ, env, clear=True), self.assertRaises(ValueError):
                 mcp_hub.configured_app()
 
+    def test_vanta_is_work_only(self):
+        for names in (["vanta"], ["searxng", "vanta"]):
+            with self.assertRaisesRegex(ValueError, "work-only"):
+                hub_services.validate_services({"environment": "homelab", "services": names}, "homelab")
+            self.assertEqual(hub_services.validate_services({"environment": "work", "services": names}, "work")
+                             ["services"], names)
+
     def test_instances_reject_retired_vault_routes_even_with_reader_marker(self):
         for environment in ("homelab", "work"):
             for name in ("vaultwarden", "vault-secret", "vault-attachment"):
@@ -703,6 +719,14 @@ class InstanceTests(unittest.TestCase):
             with self.assertRaises(ValueError), \
                     patch.object(notion_grant.SecretStore, "read", side_effect=AssertionError):
                 mcp_hub.instance_app("work", path / "services.json", path / "credentials.json")
+        _, credentials = fixture(path, "work", names=("vanta",))
+        for connection in ({"url": "https://mcp.vanta.com/mcp"}, {"url": "https://mcp.eu.vanta.com/mcp", "token": "x"}):
+            credentials["upstreams"]["vanta"] = connection
+            (path / "credentials.json").write_text(json.dumps(credentials))
+            with self.assertRaises(ValueError), \
+                    patch.object(notion_grant.SecretStore, "read", side_effect=AssertionError):
+                mcp_hub.instance_app("work", path / "services.json", path / "credentials.json")
+        self.assertIn("--service vanta --instance work", mcp_hub.HOSTED["vanta"][2]["bootstrap"])
 
     def test_bootstrap_targets_only_selected_namespace_without_auth_flows(self):
         spec = importlib.util.spec_from_file_location("bootstrap_notion", HUB / "tools/bootstrap-notion.py")
@@ -710,7 +734,7 @@ class InstanceTests(unittest.TestCase):
         spec.loader.exec_module(bootstrap)
         for environment in hub_services.ENVIRONMENTS:
             with patch.object(bootstrap.subprocess, "run") as run:
-                bootstrap._kubectl("fixture-context", "get", "secret", bootstrap.NAME,
+                bootstrap._kubectl("fixture-context", "get", "secret", "mcp-hub-notion-grant",
                                    namespace="mcp-hub-" + environment)
                 self.assertEqual(run.call_args.args[0][3:5], ["-n", "mcp-hub-" + environment])
             with patch.object(sys, "argv", ["bootstrap-notion.py", "--instance", environment]), \
@@ -735,7 +759,8 @@ class InstanceTests(unittest.TestCase):
                     contextlib.redirect_stdout(io.StringIO()) as output, \
                     contextlib.redirect_stderr(io.StringIO()) as errors:
                 bootstrap.main()
-                existing.assert_called_once_with("fixture-context", namespace="mcp-hub-" + environment)
+                existing.assert_called_once_with("fixture-context", "mcp-hub-notion-grant",
+                                                 namespace="mcp-hub-" + environment)
                 self.assertEqual(register.call_args.kwargs["client_name"], "mcp-hub " + environment)
                 self.assertEqual(kubectl.call_args.kwargs["namespace"], "mcp-hub-" + environment)
                 self.assertEqual(json.loads(kubectl.call_args.kwargs["stdin"])["metadata"]["namespace"],
@@ -749,12 +774,45 @@ class InstanceTests(unittest.TestCase):
                 self.assertTrue(all(token not in output.getvalue() + errors.getvalue() for token in synthetic_tokens))
             with patch.object(bootstrap.subprocess, "run") as run:
                 with self.assertRaises(TypeError):
-                    bootstrap._kubectl("fixture-context", "get", "secret", bootstrap.NAME)
+                    bootstrap._kubectl("fixture-context", "get", "secret", "mcp-hub-notion-grant")
                 run.assert_not_called()
         with patch.object(sys, "argv", ["bootstrap-notion.py", "--context", "fixture-context"]), \
                 contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as missing_instance:
             bootstrap.main()
         self.assertEqual(missing_instance.exception.code, 2)
+        with patch.object(sys, "argv", ["bootstrap-notion.py", "--service", "vanta", "--instance", "homelab",
+                                         "--context", "fixture-context"]), \
+                patch.object(bootstrap, "_json", side_effect=AssertionError) as json_call, \
+                patch.object(bootstrap, "_existing", side_effect=AssertionError) as existing, \
+                patch.object(bootstrap, "_kubectl", side_effect=AssertionError) as kubectl, \
+                contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as homelab_vanta:
+            bootstrap.main()
+        self.assertEqual(homelab_vanta.exception.code, 2)
+        self.assertFalse(any(mock.called for mock in (json_call, existing, kubectl)))
+        synthetic_tokens = ("vanta-synthetic-access", "vanta-synthetic-refresh")
+        with patch.object(sys, "argv", ["bootstrap-notion.py", "--service", "vanta", "--instance", "work",
+                                         "--context", "fixture-context"]), \
+                patch.object(bootstrap, "_json", side_effect=[{"token_endpoint": "https://vanta.example.test/token"},
+                    {"access_token": synthetic_tokens[0], "refresh_token": synthetic_tokens[1]}]) as json_call, \
+                patch.object(bootstrap, "_existing", return_value=None) as existing, \
+                patch.object(bootstrap, "_register", return_value=("fixture-client", "")), \
+                patch.object(bootstrap, "_authorize", return_value=("fixture-code", "fixture-verifier")) as authorize, \
+                patch.object(bootstrap, "_kubectl", return_value=subprocess.CompletedProcess([], 0)) as kubectl, \
+                contextlib.redirect_stdout(io.StringIO()) as output, contextlib.redirect_stderr(io.StringIO()) as errors:
+            bootstrap.main()
+        self.assertEqual(json_call.call_args_list[0].args[0],
+                         "https://mcp.eu.vanta.com/.well-known/oauth-authorization-server")
+        existing.assert_called_once_with("fixture-context", "mcp-hub-vanta-grant", namespace="mcp-hub-work")
+        self.assertEqual(authorize.call_args.args[2]["scope"], "mcp-api.all:write")
+        self.assertEqual(json_call.call_args.args[1]["resource"], "https://mcp.eu.vanta.com")
+        secret = json.loads(kubectl.call_args.kwargs["stdin"])
+        self.assertEqual((secret["metadata"]["name"], secret["metadata"]["namespace"]),
+                         ("mcp-hub-vanta-grant", "mcp-hub-work"))
+        data = {key: base64.b64decode(value).decode() for key, value in secret["data"].items()}
+        self.assertEqual(data["resource"], "https://mcp.eu.vanta.com")
+        self.assertEqual((data["access_token"], data["refresh_token"]), synthetic_tokens)
+        self.assertEqual(kubectl.call_args.args, ("fixture-context", "create", "-f", "-"))
+        self.assertTrue(all(token not in output.getvalue() + errors.getvalue() for token in synthetic_tokens))
 
 
 class RenderTests(unittest.TestCase):
@@ -788,7 +846,7 @@ class RenderTests(unittest.TestCase):
             self.assertEqual(secret["metadata"]["namespace"], "mcp-hub-homelab")
             work = render(root / "instances/work")
             work_hub = next(doc for doc in work if doc["kind"] == "Deployment" and doc["metadata"]["name"] == "mcp-hub")
-            self.assertEqual(work_hub["spec"]["template"]["metadata"]["annotations"][annotation], "r5")
+            self.assertEqual(work_hub["spec"]["template"]["metadata"]["annotations"][annotation], "r6")
 
             credentials = json.loads((overlay / "credentials.json").read_text())
             credentials["upstreams"]["searxng"]["token"] = "synthetic-rotated-upstream"
@@ -831,13 +889,13 @@ class RenderTests(unittest.TestCase):
             self.assertNotEqual(rotated_work_secret["data"], original_work_secret["data"])
             self.assertEqual(rotated_work_template, original_work_template)
             path = root / "instances/work/kustomization.yaml"
-            path.write_text(path.read_text().replace('"r5"', '"synthetic-r6"'))
+            path.write_text(path.read_text().replace('"r6"', '"synthetic-r7"'))
             revised_work = render(work_overlay)
             revised_work_template = next(doc for doc in revised_work if doc["kind"] == "Deployment"
                                          and doc["metadata"]["name"] == "mcp-hub")["spec"]["template"]
             self.assertNotEqual(revised_work_template, original_work_template)
-            self.assertEqual(revised_work_template["metadata"]["annotations"][annotation], "synthetic-r6")
-            revised_work_template["metadata"]["annotations"][annotation] = "r5"
+            self.assertEqual(revised_work_template["metadata"]["annotations"][annotation], "synthetic-r7")
+            revised_work_template["metadata"]["annotations"][annotation] = "r6"
             self.assertEqual(revised_work, rotated_work)
             self.assertEqual(render(root / "instances/searxng"), original_search)
             self.assertEqual(render(overlay), original_homelab)
@@ -877,10 +935,16 @@ class RenderTests(unittest.TestCase):
                 app = next(doc for doc in documents if doc["kind"] == "ConfigMap" and "mcp_hub.py" in doc["data"])
                 self.assertNotIn("clients.json", app["data"])
                 code_hashes.append(app["metadata"]["name"])
-                role = next(doc for doc in documents if doc["kind"] == "Role")
-                self.assertEqual(role["rules"][0]["resourceNames"], ["mcp-hub-notion-grant"])
-                binding = next(doc for doc in documents if doc["kind"] == "RoleBinding")
-                self.assertEqual(binding["subjects"][0]["namespace"], "mcp-hub-" + environment)
+                roles = {doc["metadata"]["name"]: doc["rules"][0]["resourceNames"]
+                         for doc in documents if doc["kind"] == "Role"}
+                self.assertEqual(set(roles), {"mcp-hub-notion-grant"} | (
+                    {"mcp-hub-outlook-grant", "mcp-hub-vanta-grant"} if environment == "work" else set()))
+                self.assertTrue(all(names == [name] for name, names in roles.items()))
+                hub_bindings = {doc["metadata"]["name"] for doc in documents if doc["kind"] == "RoleBinding"
+                                and doc["subjects"] == [{"kind": "ServiceAccount", "name": "mcp-hub",
+                                                         "namespace": "mcp-hub-" + environment}]}
+                self.assertEqual(hub_bindings, {"mcp-hub-notion-grant"} | (
+                    {"mcp-hub-vanta-grant"} if environment == "work" else set()))
                 credentials = json.loads((overlay / "credentials.json").read_text())
                 credentials["clients"]["fixture"] = digest(environment + ".rotated-fixture")
                 (overlay / "credentials.json").write_text(json.dumps(credentials))

@@ -239,7 +239,7 @@ class WorkRuntimeTests(common.RuntimeChecks, unittest.TestCase):
         self.assertEqual(subprocess.run(['python3', str(self.home / '.config/t3-policy/guard.py'), 'git push']).returncode, 2)
         self.assertFalse((self.home / runtime.LEGACY_PERMISSION_PATH).exists())
 
-    def test_work_notion_allowlist_rotation_preserves_boundaries(self):
+    def test_work_hosted_allowlist_rotation_preserves_boundaries(self):
         self.prepare()
         runtime.apply(self.inputs, self.home, 'work')
         retained = [self.inputs / name for name in ('policies.json', 'bundle.json')]
@@ -254,7 +254,7 @@ class WorkRuntimeTests(common.RuntimeChecks, unittest.TestCase):
         retained_state_before = {path: path.read_bytes() for path in retained}
         grant_digests = json.loads((self.inputs / 'runtime.json').read_text())['grantSha256']
         services = self.inputs / 'services.json'
-        services.write_text(json.dumps({'environment': 'work', 'services': ['searxng', 'notion']}))
+        services.write_text(json.dumps({'environment': 'work', 'services': ['searxng', 'notion', 'vanta']}))
         with self.assertRaises(ValueError):
             self.validate()
         refresh(self.inputs)
@@ -271,15 +271,15 @@ class WorkRuntimeTests(common.RuntimeChecks, unittest.TestCase):
             self.assertFalse((self.home / '.config/t3-runtime/services.json').exists())
             for path in registrations:
                 servers = json.loads(path.read_text())['mcpServers']
-                self.assertEqual(set(servers), {'searxng', 'notion'})
+                self.assertEqual(set(servers), {'searxng', 'notion', 'vanta'})
                 for name, server in servers.items():
                     self.assertEqual(server['url'], work_hub_url + '/' + name)
                     self.assertEqual(server['headers'], {'Authorization': 'Bearer ${MCP_HUB_TOKEN}'})
             codex = tomllib.loads(codex_path.read_text())['mcp_servers']
             requirements = tomllib.loads(self.requirements.read_text())['mcp_servers']
-            self.assertEqual(set(codex), {'searxng', 'notion'})
-            self.assertEqual(set(requirements), {'searxng', 'notion'})
-            for name in ('searxng', 'notion'):
+            self.assertEqual(set(codex), {'searxng', 'notion', 'vanta'})
+            self.assertEqual(set(requirements), {'searxng', 'notion', 'vanta'})
+            for name in ('searxng', 'notion', 'vanta'):
                 self.assertEqual(codex[name], {'url': work_hub_url + '/' + name,
                                              'bearer_token_env_var': 'MCP_HUB_TOKEN'})
                 self.assertEqual(requirements[name], {'identity': {'url': work_hub_url + '/' + name}})

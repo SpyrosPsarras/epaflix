@@ -30,6 +30,10 @@ import hub_services
 from upstream import Upstream, UpstreamError
 
 MODULES = [("/gmail", gmail_mcp.server), ("/searxng", searxng_mcp.server)]
+HOSTED = {"notion": ("https://mcp.notion.com/mcp", "mcp-hub-notion-grant", {}),
+          "vanta": ("https://mcp.eu.vanta.com/mcp", "mcp-hub-vanta-grant", {
+              "label": "Vanta", "bootstrap": "2-k3s/23.mcp-hub/tools/bootstrap-notion.py --service vanta "
+                                            "--instance work --context <approved-context>"})}
 PORT = int(os.environ.get("PORT", "8000"))
 
 
@@ -56,7 +60,7 @@ def instance_app(environment, services_file, credentials_file):
         raise ValueError("upstream credentials must match the service allowlist exactly")
     for name in config["services"]:
         connection = connections[name]
-        keys = {"url"} if name == "notion" else {"url", "token"}
+        keys = {"url"} if name in HOSTED else {"url", "token"}
         if not isinstance(connection, dict) or set(connection) != keys:
             raise ValueError("each upstream requires an explicit URL and its own credential")
         url = connection["url"]
@@ -70,9 +74,9 @@ def instance_app(environment, services_file, credentials_file):
         if parsed.scheme not in ("http", "https") or not parsed.hostname or port == 0 or (
                 parsed.username is not None or parsed.password is not None or parsed.query or parsed.fragment):
             raise ValueError("upstream URL must be HTTP or HTTPS without embedded credentials")
-        if name == "notion":
-            if url != "https://mcp.notion.com/mcp":
-                raise ValueError("notion must use the hosted MCP endpoint")
+        if name in HOSTED:
+            if url != HOSTED[name][0]:
+                raise ValueError(name + " must use the hosted MCP endpoint")
         else:
             token = connection["token"]
             if not isinstance(token, str) or not token or any(ord(c) <= 32 or ord(c) >= 127 for c in token):
@@ -84,13 +88,14 @@ def instance_app(environment, services_file, credentials_file):
     extra_routes = []
     for name in config["services"]:
         connection = connections[name]
-        if name == "notion":
+        if name in HOSTED:
             import notion_grant
 
-            store = notion_grant.SecretStore("mcp-hub-" + environment, "mcp-hub-notion-grant")
+            _, secret, options = HOSTED[name]
+            store = notion_grant.SecretStore("mcp-hub-" + environment, secret, **options)
             data, _ = store.read()
             if not all(data.get(key) for key in ("client_id", "refresh_token", "token_endpoint")):
-                raise ValueError("instance Notion grant requires an independent OAuth client and refresh token")
+                raise ValueError(f"instance {store.label} grant requires an independent OAuth client and refresh token")
             grant = notion_grant.Grant(store)
             grant.access_token()
             up = Upstream(name, connection["url"], grant.headers, on_unauthorized=grant.invalidate)
