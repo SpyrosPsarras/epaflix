@@ -13,7 +13,7 @@ Add-ons → Whisper Subtitles, with HolyArrs 1.4 or later:
 
 - **Whisper server address** `http://whisper-asr.servarr.svc.cluster.local:9000`, and the same name and port under **Also allow your own server**.
 - **Write subtitles from the audio** on. The plugin writes a subtitle only in a language spoken in one of the video's audio tracks, and never translates.
-- **Line up saved subtitles** on with **Check only** on, so sync only reports what it would change. Letting it re-time subtitles needs the owner's decision.
+- **Line up saved subtitles** on with **Check only** off, so sync re-times subtitles and keeps the original in holding. Re-timing has been on since 2026-12-20 by the owner's decision.
 - All three score thresholds (shows, movies, movies scored before 1.4) at 0, so sync checks only the titles in **Check these titles** and leaves the server to the backlog.
 - **Sync jobs at once** 1. Turn down, refresh and recheck off.
 - Folders read-only: `/media/movies`, `/media/tvshows`, `/media/animes`.
