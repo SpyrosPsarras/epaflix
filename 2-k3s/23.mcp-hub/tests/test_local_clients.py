@@ -41,7 +41,7 @@ class IngressTests(unittest.TestCase):
             self.assertNotIn("Ingress", [doc["kind"] for doc in documents])
             deployment = next(doc for doc in documents if doc["kind"] == "Deployment" and doc["metadata"]["name"] == "mcp-hub")
             annotations = deployment["spec"]["template"]["metadata"]["annotations"]
-            self.assertEqual(annotations["mcp-hub.epaflix.com/inputs-revision"], "r5")
+            self.assertEqual(annotations["mcp-hub.epaflix.com/inputs-revision"], "r6" if environment == "work" else "r5")
             self.assertNotIn("mcp-hub.epaflix.com/local-clients-revision", annotations)
             dns = json.loads((ROOT / "inputs/infra/dns.json").read_text())
             self.assertEqual(dns["address"].get(host), "192.168.10.102")

@@ -4,8 +4,10 @@
 Stored in Secret mcp-hub/mcp-hub-notion-grant, outside git, created by
 ../tools/bootstrap-notion.py. Keys: token_endpoint, client_id, client_secret
 (may be empty: public client), refresh_token, access_token, expires_at (epoch
-seconds), consented_at (ISO date), and optional scope, sent on refresh.
-The Outlook gateway (../instances/outlook) reuses this for its Microsoft grant.
+seconds), consented_at (ISO date), and optional scope and resource, sent on refresh.
+The Outlook gateway (../instances/outlook) reuses this for its Microsoft grant,
+and the work hub for its Vanta grant (mcp-hub-vanta-grant), whose refresh
+tokens are single-use too.
 
 Notion rotates the refresh token on every refresh and revokes the whole grant
 if a rotated-out one is replayed, so this process is the only refresher: one
@@ -152,7 +154,7 @@ class Grant:
         if not (data.get("client_id") and data.get("token_endpoint")):
             raise UpstreamError(f"the {self.label} grant Secret is incomplete; re-run " + self.bootstrap)
         form = {"grant_type": "refresh_token", "refresh_token": data["refresh_token"], "client_id": data["client_id"]}
-        for key in ("client_secret", "scope"):
+        for key in ("client_secret", "scope", "resource"):
             if data.get(key):
                 form[key] = data[key]
         status, body = self.post(data["token_endpoint"], form)
@@ -261,6 +263,10 @@ def _selftest():
         raise AssertionError("invalid_grant must raise")
     except UpstreamError as e:
         assert str(e).startswith("Microsoft grant expired") and "bootstrap-outlook.py" in str(e), e
+    vanta = Grant(Store({**base, "resource": "https://mcp.eu.vanta.com", "expires_at": "0"}), post=post,
+                  clock=lambda: now[0])
+    assert vanta.access_token() and forms[-1]["resource"] == "https://mcp.eu.vanta.com", "stored resource goes out"
+    assert "resource" not in forms[0], "Notion grants send no resource"
     print("notion grant selftest OK")
 
 

@@ -3,7 +3,7 @@
 import json
 
 PATHS = {name: "/" + name for name in
-         ("gmail", "searxng", "notion", "vaultwarden", "kubernetes", "drive", "skills", "outlook")}
+         ("gmail", "searxng", "notion", "vaultwarden", "kubernetes", "drive", "skills", "outlook", "vanta")}
 CLIENT_NAMES = {name: name for name in PATHS}
 CLIENT_NAMES["kubernetes"] = "kubernetes-epaflix"
 ENVIRONMENTS = ("homelab", "work")
@@ -27,6 +27,8 @@ def validate_services(config, environment=None):
         raise ValueError("services must be a nonempty list of known instance service names")
     if len(set(services)) != len(services):
         raise ValueError("services must not contain duplicates")
+    if "vanta" in services and config["environment"] != "work":
+        raise ValueError("vanta is a work-only service")
     return config
 
 

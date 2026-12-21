@@ -418,9 +418,11 @@ Secrets.
    tracked counter again. Mounted Secret updates or hand-patched annotations
    alone are not a restart procedure.
 
-The work hub inventory is `searxng` and `notion`. The owner adds Notion with
+The work hub inventory is `searxng`, `notion`, `skills`, `outlook` and `vanta`. The owner adds Notion with
 fresh work-account consent through
 `2-k3s/23.mcp-hub/tools/bootstrap-notion.py --instance work --context <approved-context>`,
+and Vanta by adding `--service vanta` to the same command
+([Work Vanta](../23.mcp-hub/instances/README.md#work-vanta)),
 then stages the
 matching hub inventory and runtime allowlist. The work hub's
 `mcp-hub.epaflix.com/inputs-revision` and this StatefulSet's
