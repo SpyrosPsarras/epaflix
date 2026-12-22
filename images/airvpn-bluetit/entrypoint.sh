@@ -24,6 +24,9 @@
 # traffic-based kubelet liveness probe (#629) as the backstop under it.
 set -eu
 
+# PID 1 ignores SIGTERM unless it traps it, so every pod stop ran to SIGKILL at the end of the grace period.
+trap 'exit 0' TERM
+
 SUPERVISE_INTERVAL=${SUPERVISE_INTERVAL:-60}
 
 log() { echo "airvpn-bluetit: $*"; }
@@ -64,7 +67,9 @@ BLUETIT_PID=$(cat /etc/airvpn/bluetit.lock)
 log "bluetit running pid=${BLUETIT_PID}"
 
 while kill -0 "$BLUETIT_PID" 2>/dev/null; do
-  sleep "$SUPERVISE_INTERVAL"
+  # In the background: the shell runs a trap only after a foreground sleep ends.
+  sleep "$SUPERVISE_INTERVAL" &
+  wait $!
 done
 
 log "bluetit exited - failing so the container restarts"
