@@ -9,6 +9,8 @@ Spyros chose O2 on 2026-12-12, with these changes:
 - D1. Workers 61 and 63 go to 64 GiB today instead of waiting for the next auto-update reboot. The migration work resizes both. Worker-63 restarts from a script on evanthoulaki, because this agent's pod runs on 63.
 - D2. The descheduler ships in dry run only, limited to workers 61 to 63. Its pod filter also skips the volume-backup Job pods (label `app.kubernetes.io/component=volume-backup`). Real evictions need Spyros's yes after the first dry-run report.
 - D3. Nick gets one more VM, not two: nick-2 on evanthoulaki, with 8 GiB (balloon equal to memory) and a 100 GiB disk. It mounts the same TrueNAS share as nick 1041. The migration work builds it. Section 5 and the host table below planned for two VMs; the table now shows one.
+- D4 (2026-12-19). The three k3s masters are the same size, sized to need: 4 vCPU and 6 GiB each. Over 14 days the most any master used was about 3 GiB of memory and about 0.5 cores. This replaces sizing master-52 by the same share of its host as the others, which had left it at 10 vCPU and 12 GiB. Workers keep the sizes above. master-52 keeps `cpu: x86-64-v3`, which its live migration from takaros (Xeon E5-2623 v4) to patroklos (E5-2650 v3) needed; 51 and 53 use `cpu: host`.
+- D5 (2026-12-20). Takaros RAID cache (F25). The master-52 shrink kept failing the F24 etcd fsync gate because takaros' SSD write latency stalled fsync during the PBS backup window. Moving the SSD behind the P440ar cache fixed it: sdb write latency fell from 9.2 ms to a 0.087 ms median, and master-51 etcd fsync p99 in the PBS backup window fell to about 4 ms, well under the 100 ms gate. The pre-change controller config is saved at /root/takaros-ssacli-config-2026-12-20.txt on takaros. To undo, run in order: `ssacli ctrl slot=0 ld 2 modify caching=disable`, then `ssacli ctrl slot=0 array B modify ssdsmartpath=enable`.
 
 The agent prepares the request, descheduler and alert PRs. After both resizes are verified, it moves the CNPG primary to 61, merges those PRs and runs one pass of targeted restarts.
 
@@ -347,6 +349,5 @@ Proposed prompt changes:
 
 - Memory hotplug.
 - Loki on object storage.
-- Shrinking master-52.
 - The t3code pods' resources.
 - Buying anything.
