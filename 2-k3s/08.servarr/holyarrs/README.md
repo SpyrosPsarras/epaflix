@@ -52,12 +52,13 @@ The init container `key-permissions` works around this at every pod start. In `/
 
 ## Shows on TVMaze
 
-New shows take their episodes from TMDB. Two shows were switched to TVMaze on 2026-12-22 (`PUT /api/v1/titles/{id}` with `details_source`), because TMDB does not list episodes that are on disk:
+New shows take their episodes from TMDB. Three shows were switched to TVMaze on 2026-12-22 (`PUT /api/v1/titles/{id}` with `details_source`), because TMDB does not list episodes that are on disk:
 
 - First Dates Greece: TMDB stops at S05E09. S05E10 to S05E17 are matched by hand; the files named by date wait until TVMaze lists their episodes.
 - Bloody Game: TMDB lists season 4 as a separate show, Bloody Game X. TVMaze calls the show Game of Blood, so the title has the custom name Bloody Game. Keep up to date is off for season 4 only, so HolyArrs does not replace those 1080p files.
+- Mushi-Shi: TMDB lists Drops of Bells as a movie, TVMaze as the special Bell Droplets.
 
-Before a switch, run it with `?dry_run=1` and check that `slot_changes` is empty. Set `new_seasons` to `none` in the same call, or the seasons it adds start as wanted, and set it back after matching the files.
+Before a switch, run it with `?dry_run=1` and check that `slot_changes` is empty. Set `new_seasons` to `none` in the same call, or the seasons it adds start as wanted, and set it back after matching the files. Specials can get new numbers, which leaves their files on the wrong episode, so check season 0 and match those again by hand.
 
 ## Clean-up rules
 
