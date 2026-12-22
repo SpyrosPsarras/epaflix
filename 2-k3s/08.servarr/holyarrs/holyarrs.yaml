@@ -67,6 +67,12 @@ spec:
               import json, os
               STATE = "/config/plugins/state.json"
 
+              def child(parent, key):
+                  value = parent.get(key)
+                  if value is not None and not isinstance(value, dict):
+                      raise TypeError(key + " is not an object")
+                  return value or {}
+
               def refresh():
                   if not os.path.exists(STATE):
                       return "no plugins installed"
@@ -79,7 +85,7 @@ spec:
                       state = json.load(f)
                   changed = []
                   for plugin, entry in state["plugins"].items():
-                      for name, grant in ((entry.get("approval") or {}).get("grants") or {}).items():
+                      for name, grant in child(child(entry, "approval"), "grants").items():
                           path, dev, ino = grant["path"], grant["dev"], grant["ino"]
                           if type(dev) is not int or type(ino) is not int:
                               raise TypeError("dev or ino is not a number")

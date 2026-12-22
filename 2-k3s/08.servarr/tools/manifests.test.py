@@ -443,6 +443,13 @@ class HolyarrsTests(unittest.TestCase):
             folder["dev"] += 1
             state["plugins"] = list(state["plugins"].values())
 
+        def empty_list(key):
+            def edit(state, folder):
+                folder["dev"] += 1
+                approval = state["plugins"]["jemplex"]["approval"]
+                (state["plugins"]["jemplex"] if key == "approval" else approval)[key] = []
+            return edit
+
         cases = {
             "same": ({}, "nothing to change"),
             "changed inode": ({"edit": inode}, "nothing to change"),
@@ -452,6 +459,8 @@ class HolyarrsTests(unittest.TestCase):
             "not NFS": ({"edit": device, "fstype": "ext4"}, "not on NFS"),
             "grant without device": ({"edit": no_device}, "nothing changed: KeyError"),
             "device as text": ({"edit": text_device}, "nothing changed: TypeError"),
+            "approval as an empty list": ({"edit": empty_list("approval")}, "nothing changed: TypeError"),
+            "grants as an empty list": ({"edit": empty_list("grants")}, "nothing changed: TypeError"),
             "plugins as a list": ({"edit": list_schema}, "nothing changed: AttributeError"),
             "broken JSON": ({"raw": "{"}, "nothing changed: JSONDecodeError"),
         }

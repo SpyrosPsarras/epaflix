@@ -1,6 +1,7 @@
 # Each case gets its own stream and 20-minute slot so cases in one namespace never add up.
 # HolyArrsPluginOff also looks back 24h: its cases alternate with the 25-hour ones, which keeps them 25h apart.
 # 24h-window cases take 25-hour slots, so no other case's lines fall inside their window.
+# labels, when set, are the exact labels of every alert the rule must return.
 # count repeats lines in order up to that many lines.
 - name: agent-five-errors
   alert: DiscordAgentErrors
@@ -172,14 +173,18 @@
   lines:
     - '2026-11-09T12:00:00Z {"kind": "transcript", "request_id": "0a1b2c3d", "model": "claude-sonnet", "client_backend": "", "stream": true, "account": "synthetic", "turn_role": "user", "turn": "why does \"client_backend\": \"discord-media\" show up? discord-media discord-windmill", "reply": "Done."}'
   fires: false
-- name: plugin-exited-with-late-output
+- name: plugin-off-again-for-another-reason
   alert: HolyArrsPluginOff
   namespace: servarr
   container: holyarrs
   lines:
-    - '2026/12/22 09:01:56 plugin slskd: 2026/12/22 08:01:56 INFO slskd plugin starting'
+    - '2026/12/21 09:01:56 plugins: slskd stopped on its own (signal: killed)'
+    - '2026/12/22 09:01:50 holyarrs: running as 568:568, umask 0022'
+    - '2026/12/22 09:01:51 plugin slskd: 2026/12/22 08:01:51 INFO slskd plugin starting'
+    - '2026/12/22 09:01:52 plugin slskd: 2026/12/22 08:01:52 INFO slskd plugin starting'
     - '2026/12/22 09:01:56 plugins: slskd stopped on its own (exit status 1)'
     - '2026/12/22 09:01:56 plugin slskd: 2026/12/22 08:01:56 CRITICAL slskd plugin startup failed: set the slskd server URL to an http(s) address without credentials or a query'
+  labels: [{plugin: slskd, reason: stopped on its own (exit status 1)}]
   fires: true
 - name: usage-other-backends
   alert: DiscordModelUsageHigh

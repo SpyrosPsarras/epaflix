@@ -220,38 +220,27 @@ data:
       - name: holyarrs-plugins
         rules:
           - alert: HolyArrsPluginOff
-            # Last "off" line against the plugin's last own output, which only a
-            # running plugin writes. The 2s (2e9 ns) margin is for output that a
+            # Keep an "off" line only if it is the plugin's newest line. Any later line
+            # means the plugin ran again. The 2s (2e9 ns) margin is for output that a
             # dying plugin still had in its pipe.
             expr: |
-              (
-                max_over_time(
-                  {namespace="servarr", container="holyarrs"} |= " plugins: "
-                  | regexp `^[0-9/]+ [0-9:]+ plugins: (?P<plugin>\S+) (?P<reason>(?:not started, disabled|not started after list check|stopped and disabled|stopped on its own).*)`
-                  | plugin!=""
-                  | label_format at=`{{ __timestamp__ | unixEpochNanos }}`
-                  | unwrap at
-                  [24h]
-                ) by (plugin, reason)
-              ) unless on (plugin) (
-                max_over_time(
-                  {namespace="servarr", container="holyarrs"}
-                  | regexp `^[0-9/]+ [0-9:]+ plugin (?P<plugin>\S+): `
-                  | plugin!=""
-                  | label_format at=`{{ __timestamp__ | unixEpochNanos }}`
-                  | unwrap at
-                  [24h]
-                ) by (plugin)
-                > on (plugin)
-                max_over_time(
-                  {namespace="servarr", container="holyarrs"} |= " plugins: "
-                  | regexp `^[0-9/]+ [0-9:]+ plugins: (?P<plugin>\S+) (?:not started, disabled|not started after list check|stopped and disabled|stopped on its own)`
-                  | plugin!=""
-                  | label_format at=`{{ __timestamp__ | unixEpochNanos }}`
-                  | unwrap at
-                  [24h]
-                ) by (plugin) + 2e9
-              )
+              max_over_time(
+                {namespace="servarr", container="holyarrs"} |= " plugins: "
+                | regexp `^[0-9/]+ [0-9:]+ plugins: (?P<plugin>[^ :]+) (?P<reason>(?:not started, disabled|not started after list check|stopped and disabled|stopped on its own).*)`
+                | plugin!=""
+                | label_format at=`{{ __timestamp__ | unixEpochNanos }}`
+                | unwrap at
+                [24h]
+              ) by (plugin, reason) + 2e9
+              > on (plugin) group_left
+              max_over_time(
+                {namespace="servarr", container="holyarrs"}
+                | regexp `^[0-9/]+ [0-9:]+ (?:plugin|plugins:) (?P<plugin>[^ :]+)`
+                | plugin!=""
+                | label_format at=`{{ __timestamp__ | unixEpochNanos }}`
+                | unwrap at
+                [24h]
+              ) by (plugin)
             for: 30m
             labels:
               severity: warning
