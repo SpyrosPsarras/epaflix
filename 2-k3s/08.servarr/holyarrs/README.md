@@ -1,6 +1,6 @@
 # HolyArrs
 
-HolyArrs replaced Sonarr, Radarr, Bazarr, Seerr, Cleanuparr, Unpackerr, Rangarr, Jellysweep and bazarr-autotranslate on 2026-12-06, and was adopted after a trial on 2026-12-11, when those apps were removed. Prowlarr, qBittorrent and Jellyfin keep running. HolyArrs took over the music library from Lidarr on 2026-12-22, and Lidarr, Soularr, Digarr and Configarr are stopped. Lingarr was removed on 2026-12-20, when `mt-translate` took over subtitle translation.
+HolyArrs replaced Sonarr, Radarr, Bazarr, Seerr, Cleanuparr, Unpackerr, Rangarr, Jellysweep and bazarr-autotranslate on 2026-12-06, and was adopted after a trial on 2026-12-11, when those apps were removed. Prowlarr, qBittorrent and Jellyfin keep running. HolyArrs took over the music library from Lidarr on 2026-12-22, and Lidarr, Soularr, Digarr and Configarr were removed on 2026-12-23. Lingarr was removed on 2026-12-20, when `mt-translate` took over subtitle translation.
 
 ## Access
 
@@ -83,7 +83,7 @@ HolyArrs extracts RAR-packed torrents into the library itself (an extracted copy
 
 ## Prowlarr
 
-Prowlarr syncs indexers to three HolyArrs apps, set in Prowlarr's UI: `HolyArrs Movies` and `HolyArrs TV shows` are untagged, and `HolyArrs Music` carries the `music` tag, as the old Lidarr app does. They reach HolyArrs at `http://holyarrs:6262`, not the public address, which redirects. HolyArrs reads only IPTorrents, Nyaa, Knaben, TorrentsCSV, YTS and SubsPlease by itself, so the other sites keep coming through Prowlarr. Prowlarr skips an indexer whose categories do not overlap the app's sync categories, and the `prowlarr-appsync-drift` check cannot see categories. An untagged music app made the check fail from 2026-12-06 on AvistaZ, which offers only movie and TV categories. Tag a new indexer `music` only if it carries audio categories. The old `Sonarr` and `Radarr` Prowlarr apps were deleted on 2026-12-11; `Lidarr` stays.
+Prowlarr syncs indexers to three HolyArrs apps, set in Prowlarr's UI: `HolyArrs Movies` and `HolyArrs TV shows` are untagged, and `HolyArrs Music` carries the `music` tag. They reach HolyArrs at `http://holyarrs:6262`, not the public address, which redirects. HolyArrs reads only IPTorrents, Nyaa, Knaben, TorrentsCSV, YTS and SubsPlease by itself, so the other sites keep coming through Prowlarr. Prowlarr skips an indexer whose categories do not overlap the app's sync categories, and the `prowlarr-appsync-drift` check cannot see categories. An untagged music app made the check fail from 2026-12-06 on AvistaZ, which offers only movie and TV categories. Tag a new indexer `music` only if it carries audio categories. The old `Sonarr` and `Radarr` Prowlarr apps were deleted on 2026-12-11, and `Lidarr` on 2026-12-23.
 
 ## Callers
 

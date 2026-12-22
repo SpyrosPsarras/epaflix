@@ -1,6 +1,6 @@
-# slskd and Soularr
+# slskd
 
-slskd connects to Soulseek, and HolyArrs searches and downloads through its slskd plugin (see `../holyarrs/README.md`). Until 2026-12-22 Soularr fed it Lidarr's missing albums; both are stopped. Design: `docs/superpowers/specs/2026-11-27-slskd-soularr-design.md`.
+slskd connects to Soulseek, and HolyArrs searches and downloads through its slskd plugin (see `../holyarrs/README.md`). Until 2026-12-22 Soularr fed it Lidarr's missing albums; both are removed. Design: `docs/superpowers/specs/2026-11-27-slskd-soularr-design.md`.
 
 ## Network
 
@@ -8,12 +8,12 @@ slskd connects to Soulseek, and HolyArrs searches and downloads through its slsk
 - gluetun's firewall keeps slskd's traffic in the tunnel: its output policy is DROP, and new connections may leave only through loopback, the cluster network, the WireGuard endpoint and `tun0`. Packets of already-open connections are allowed on any interface, so while gluetun tears the tunnel down or restarts it, an open Soulseek connection is not blocked by the firewall. While the tunnel is down, slskd's reconnect attempts are dropped.
 - slskd's own VPN integration (`SLSKD_VPN`) is off. It polled gluetun's control server and left Soulseek after one missed answer. slskd stalls for 8 to 27 s after many Soularr searches, so even the 10 s maximum timeout missed, and slskd dropped Soulseek 30 to 65 times every 6 hours with the tunnel up.
 - `enableServiceLinks` is off because slskd reads every `SLSKD_*` variable as a setting, including the ones the Service would inject.
-- `https://slskd.epaflix.com` uses Traefik forward auth and permits only `authentik Admins`. slskd's own login is off. `slskd-ingress` admits TCP 5030 only from Traefik, Soularr, HolyArrs and Prometheus. slskd's login is off, so for the HolyArrs plugin, whose API key is a placeholder, this policy is the only gate. Kubelet probes come from the node and need no rule.
+- `https://slskd.epaflix.com` uses Traefik forward auth and permits only `authentik Admins`. slskd's own login is off. `slskd-ingress` admits TCP 5030 only from Traefik, HolyArrs and Prometheus. slskd's login is off, so for the HolyArrs plugin, whose API key is a placeholder, this policy is the only gate. Kubelet probes come from the node and need no rule.
 
 ## Files
 
 - slskd shares `/media/music` read-only and downloads to `/media/downloads/soulseek`. Incomplete files go to `/media/downloads/soulseek-incomplete`. The `download-dirs` init container creates both, because slskd refuses to start without them.
-- slskd deletes completed and incomplete files that have not been modified for 30 days (`retention` in ConfigMap `slskd-config`). It checks last-write time, not last access (`PruneFiles` in slskd 0.26.2). The scan is recursive, so it also covers `/media/downloads/soulseek/failed_imports`, where Soularr moves albums Lidarr rejects.
+- slskd deletes completed and incomplete files that have not been modified for 30 days (`retention` in ConfigMap `slskd-config`). It checks last-write time, not last access (`PruneFiles` in slskd 0.26.2). The scan is recursive.
 - slskd rescans `/media/music` once a day (`SLSKD_SHARE_CACHE_RETENTION=1440`), so newly imported albums get shared.
 
 ## Secret

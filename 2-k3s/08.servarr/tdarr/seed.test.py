@@ -318,7 +318,7 @@ class NotifyProxyTests(unittest.TestCase):
                             self.assertEqual(json.load(response), expected, path)
                     for path, body in (("/radarr/api/v3/config/host", None), ("/radarr/api/v3/parse", None),
                                        ("/radarr/api/v3/command", b'{"name":"DeleteMovie","movieIds":[1]}'),
-                                       ("/lidarr/api/v1/parse?title=A", None)):
+                                       ("/other/api/v1/parse?title=A", None)):
                         with self.assertRaises(HTTPError):
                             urlopen(Request(base + path, data=body), timeout=2)
                 name_check = ("POST", "/api/v1/releases/name-check", "test-value", {"name": "A.2026.1080p.mkv"})
