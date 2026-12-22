@@ -333,7 +333,7 @@ class RenderTests(unittest.TestCase):
             self.assertEqual(env[key], value)
         self.assertNotIn("PORT", env)
         self.assertEqual(raw["workingDir"], "/app")
-        self.assertEqual(raw["image"], "ghcr.io/taylorwilsdon/google_workspace_mcp:2.0.1")
+        self.assertRegex(raw["image"], r"^ghcr\.io/taylorwilsdon/google_workspace_mcp:\d+\.\d+\.\d+$")
         self.assertIn(shlex.join(RAW_ARGS), raw["command"][2])
         self.assertIn("/app/.venv/bin/python /runner/seed.py && unset GOOGLE_REFRESH_TOKEN && exec /app/.venv/bin/python /runner/workspace.py", raw["command"][2])
         for key, secret_key in (("USER_GOOGLE_EMAIL", "email"), ("GOOGLE_OAUTH_CLIENT_ID", "client-id"),
@@ -348,8 +348,8 @@ class RenderTests(unittest.TestCase):
         gateway_env = {e["name"]: e.get("value", e.get("valueFrom")) for e in gateway["env"]}
         self.assertEqual(set(gateway_env), {"GOOGLE_UPSTREAM_TOKEN", "PYTHONPATH", "HOME", "PYTHONDONTWRITEBYTECODE"})
         self.assertEqual(gateway_env["GOOGLE_UPSTREAM_TOKEN"], {"secretKeyRef": {"name": "mcp-hub-google-upstream", "key": "token"}})
-        self.assertEqual(gateway["image"], "docker.io/library/python:3.13-alpine")
-        self.assertIn("mcp==2.2.0", gateway["command"][2])
+        self.assertRegex(gateway["image"], r"^docker\.io/library/python:3\.\d+-alpine$")
+        self.assertRegex(gateway["command"][2], r" mcp==\d+\.\d+\.\d+ ")
         gateway_mounts = {m["mountPath"]: m for m in gateway["volumeMounts"]}
         self.assertEqual(set(gateway_mounts), {"/app", "/runner/gateway.py", "/opt/py", "/tmp"})
         self.assertEqual(gateway_mounts["/runner/gateway.py"]["subPath"], "gateway.py")

@@ -339,6 +339,11 @@ jobs:
           bash 2-k3s/36.home-assistant/tools/sync-checksums.sh
           git diff --exit-code -- 2-k3s/36.home-assistant/home-assistant.yaml
 
+      - name: Tdarr plugin checksums match their pinned commit
+        run: |
+          bash 2-k3s/08.servarr/tools/sync-tdarr-plugin-checksums.sh
+          git diff --exit-code -- 2-k3s/08.servarr/tdarr/plugins.sha256
+
       - name: Kustomize build (sops-free dirs)
         run: |
           set -euo pipefail
