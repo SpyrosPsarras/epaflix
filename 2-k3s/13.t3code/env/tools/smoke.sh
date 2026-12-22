@@ -278,7 +278,8 @@ kill -TERM "$sup"
 set +e
 wait "$sup"; rc=$?
 set -e
-[[ $rc == 130 || $rc == 143 ]] || fail "unexpected shutdown $rc"
+# On SIGTERM, t3 nightly 20261219 exits 130 and 20261222 exits 0.
+[[ $rc == 0 || $rc == 130 || $rc == 143 ]] || fail "unexpected shutdown $rc"
 python3 - "$round" <<'PY'
 import importlib, json, sys, tomllib, os
 from pathlib import Path
