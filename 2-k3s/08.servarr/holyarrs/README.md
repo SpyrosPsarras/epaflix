@@ -24,12 +24,12 @@ HolyArrs matches a returning person by the Authentik user UUID (`sub_mode: user_
 
 Greek titles want no Greek subtitles (owner decision 2026-12-19): the Whisper plugin would otherwise write Greek subtitles from the Greek audio, and HolyArrs stops searching for person-made ones there. Each Greek title carries its own subtitle wish without `el`, keeping the rest of the default list (`en`, `no`, `ru` translated from `en`):
 
-- shows: Μπαμπά, σ'αγαπώ!, Camping, Greece’s Next Top Model, Murders on the Belfry, First Dates (Greece), MasterChef Greece, Black Paintings;
+- shows: Μπαμπά, σ'αγαπώ!, Camping, Greece’s Next Top Model, Murders on the Belfry, First Dates Greece, MasterChef Greece, Black Paintings;
 - movies: Kapodistrias: The Governor, Sweet Bunch, A Hail of Bullets, In the Nick of Time - 20 Years Later, What Soul Will You Surrender, Child? — Part One.
 
 The settings before the change are in `/media/backups/holyarrs-settings-2026-12-19/pre-greek-wishes/`.
 
-A new Greek title needs the same wish: TMDB original language `el`, or Greek audio under another TMDB language, as First Dates (Greece) is listed as English. Set it with `PUT /api/v1/titles/{id}/subtitle-wish` and this body:
+A new Greek title needs the same wish: TMDB original language `el`, or Greek audio under another or no original language, as with First Dates Greece (English at TMDB, none at TVMaze). Set it with `PUT /api/v1/titles/{id}/subtitle-wish` and this body:
 
 ```json
 {"inherit":false,"languages":[
@@ -49,6 +49,15 @@ HolyArrs 1.4.12 saves the device and inode number of each folder chosen for a pl
 The init container `key-permissions` works around this at every pod start. In `/config/plugins/state.json` it refreshes the saved device number of a folder under `/media` on NFS whose path and inode are unchanged. HolyArrs still refuses any other change. It logs one line, `plugin folders: ...`, and never blocks the start. The workaround goes once a release fixes [HolyArrs#2742](https://github.com/HolyArrs/HolyArrs/issues/2742).
 
 `HolyArrsPluginOff` fires when HolyArrs switched a plugin off and it has not run for 30 minutes since, across restarts. It clears a day after the switch-off even if the plugin is still off. The init container never turns a plugin back on, so as a last resort the owner opens it on the Plugins page, checks its folders and presses Save once.
+
+## Shows on TVMaze
+
+New shows take their episodes from TMDB. Two shows were switched to TVMaze on 2026-12-22 (`PUT /api/v1/titles/{id}` with `details_source`), because TMDB does not list episodes that are on disk:
+
+- First Dates Greece: TMDB stops at S05E09. S05E10 to S05E17 are matched by hand; the files named by date wait until TVMaze lists their episodes.
+- Bloody Game: TMDB lists season 4 as a separate show, Bloody Game X. TVMaze calls the show Game of Blood, so the title has the custom name Bloody Game. Keep up to date is off for season 4 only, so HolyArrs does not replace those 1080p files.
+
+Before a switch, run it with `?dry_run=1` and check that `slot_changes` is empty. Set `new_seasons` to `none` in the same call, or the seasons it adds start as wanted, and set it back after matching the files.
 
 ## Clean-up rules
 
@@ -89,7 +98,7 @@ Prowlarr syncs indexers to three HolyArrs apps, set in Prowlarr's UI: `HolyArrs 
 
 The Discord media agent and the Tdarr notify proxy use HolyArrs's own API with the owner key, and Overlook no longer reads Sonarr, Radarr or Seerr. Tdarr's flow calls HolyArrs's `/sonarr` compatibility API; Lingarr, its other caller, is gone.
 
-The star.gr and MEGA downloaders in `maintenance/star-gr-download-cronjob.yaml` call HolyArrs. They read episodes from `/api/v1/titles/{id}/episodes` and ask for `/api/v1/titles/{id}/rescan` with the owner key from the `holyarrs` Secret. `gntm-star-download` and `camping-megatv-download` run. `first-dates-star-download` stays suspended: HolyArrs takes episodes from TMDB, which lists none after S05E09, so the job cannot match the files S05E10 to S05E17 to their air dates.
+The star.gr and MEGA downloaders in `maintenance/star-gr-download-cronjob.yaml` call HolyArrs. They read episodes from `/api/v1/titles/{id}/episodes` and ask for `/api/v1/titles/{id}/rescan` with the owner key from the `holyarrs` Secret. `gntm-star-download` and `camping-megatv-download` run. `first-dates-star-download` stays suspended: the show takes its episodes from TVMaze, which on 2026-12-22 listed none after S05E17 (2026-11-16), so the job cannot match later episodes to their air dates.
 
 ## Retired apps' data
 
