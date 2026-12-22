@@ -103,7 +103,7 @@ class ManifestTests(unittest.TestCase):
         pod = deployment["spec"]["template"]["spec"]
         [container] = pod["containers"]
         self.assertEqual(deployment["spec"]["replicas"], 1)
-        self.assertEqual(deployment["spec"]["template"]["metadata"]["labels"], {"app": "esphome"})
+        self.assertEqual(deployment["spec"]["template"]["metadata"]["labels"], {"app": "esphome", "rebalance.epaflix.com/movable": "true"})
         self.assertIs(pod["automountServiceAccountToken"], False)
         self.assertIs(pod["enableServiceLinks"], False)
         self.assertEqual(deployment["metadata"]["annotations"]["secret.reloader.stakater.com/reload"], "esphome-auth")
