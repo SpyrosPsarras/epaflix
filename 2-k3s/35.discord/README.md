@@ -4,7 +4,7 @@ A private Discord server with one AI agent per channel. Argo CD app `discord` de
 
 | Channel | Who sees it | What the agent does |
 | --- | --- | --- |
-| `#media` | Discord role `media` | Uses the HolyArrs, Lidarr and Jellyfin APIs. Finds and deletes movies, series and music, and fetches subtitles. Queues a file in Tdarr for DTS or Dolby Vision playback fixes and checks the result. Requests movies and series only through HolyArrs asks. Adds music in Lidarr. Deletes run without the owner's approval. HolyArrs and Lidarr keep deleted files for 7 days. |
+| `#media` | Discord role `media` | Uses the HolyArrs and Jellyfin APIs. Finds and deletes movies, series and music, and fetches subtitles. Queues a file in Tdarr for DTS or Dolby Vision playback fixes and checks the result. Requests movies, series and music only through HolyArrs asks. Deletes run without the owner's approval. HolyArrs keeps deleted files for 7 days. |
 | `#windmill` | Discord role `windmill` | Changes the Windmill workspace. It pushes a `bots/windmill/...` branch, opens a PR and turns on auto-merge. CI fails any bot PR that touches files outside `2-k3s/34.windmill/workspace/`. The bot reports when the PR merged. The deploy runs every minute and pushes it to Windmill. `2-k3s/34.windmill/README.md` has the details. |
 
 ## Threads
@@ -83,7 +83,7 @@ Store the new value in the vault first. Write it into the SOPS file with `sops s
 
 | Secret | File | Keys |
 | --- | --- | --- |
-| `discord-media/openclaw` | `media/secrets.enc.yaml` | `DISCORD_BOT_TOKEN`, `CLIPROXY_API_KEY`, `HOLYARRS_API_KEY`, `LIDARR_API_KEY`, `JELLYFIN_API_KEY`, plus the Discord IDs |
+| `discord-media/openclaw` | `media/secrets.enc.yaml` | `DISCORD_BOT_TOKEN`, `CLIPROXY_API_KEY`, `HOLYARRS_API_KEY`, `JELLYFIN_API_KEY`, plus the Discord IDs |
 | `discord-windmill/openclaw` | `windmill/secrets.enc.yaml` | `DISCORD_BOT_TOKEN`, `CLIPROXY_API_KEY`, plus the Discord IDs |
 | `discord-windmill/github-app` | `windmill/github-app.enc.yaml` | `app-id`, `installation-id`, `private-key` |
 | `windmill/windmill-deploy` | `2-k3s/34.windmill/windmill-deploy.enc.yaml` | `WINDMILL_TOKEN` |
@@ -96,7 +96,6 @@ Resetting a Discord bot token kills the old one at once, so that agent stays off
 The media keys are copies, and they go stale when an app's key changes:
 
 - HolyArrs: copied from Secret `servarr/holyarrs`, key `api-key`.
-- Lidarr: copied from Secret `servarr/music-stack`, key `lidarr-api-key`.
 
 A stale key makes that app's calls fail with HTTP 401.
 

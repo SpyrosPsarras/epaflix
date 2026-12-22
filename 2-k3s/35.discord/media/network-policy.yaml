@@ -56,15 +56,6 @@ spec:
               kubernetes.io/metadata.name: servarr
           podSelector:
             matchLabels:
-              app: lidarr
-      ports:
-        - {protocol: TCP, port: 8686}
-    - to:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: servarr
-          podSelector:
-            matchLabels:
               app: jellyfin
       ports:
         - {protocol: TCP, port: 8096}

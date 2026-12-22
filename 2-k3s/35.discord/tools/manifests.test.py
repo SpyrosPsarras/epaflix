@@ -230,7 +230,7 @@ class MediaTests(AgentChecks, unittest.TestCase):
     STATE_COMMAND = ["chmod", "+t", "/state"]
     EXTRA_EGRESS = {
         ("servarr", (("app", app),), (("TCP", port),))
-        for app, port in {"holyarrs": 6262, "lidarr": 8686, "jellyfin": 8096, "tdarr": 8267}.items()
+        for app, port in {"holyarrs": 6262, "jellyfin": 8096, "tdarr": 8267}.items()
     }
 
     def test_servarr_admits_media_agent(self):
@@ -248,7 +248,6 @@ class MediaTests(AgentChecks, unittest.TestCase):
             "#media",
             "http://holyarrs.servarr.svc.cluster.local:6262/api/v1",
             "http://tdarr.servarr.svc.cluster.local:8267",
-            "http://lidarr.servarr.svc.cluster.local:8686/api/v1",
             "http://jellyfin.servarr.svc.cluster.local:8096",
             "Never print, echo or repeat",
             "If more than one item matches",
@@ -257,7 +256,7 @@ class MediaTests(AgentChecks, unittest.TestCase):
         ]
         positions = [text.index(marker) for marker in markers]
         self.assertEqual(positions, sorted(positions))
-        for key in ["HOLYARRS", "LIDARR", "JELLYFIN"]:
+        for key in ["HOLYARRS", "JELLYFIN"]:
             self.assertIn(f"${key}_API_KEY", text)
 
     def test_thread_lookup_stays_in_the_gateway(self):
@@ -276,7 +275,7 @@ class MediaTests(AgentChecks, unittest.TestCase):
                 self.assertNotRegex(text, rf"\bGET\s+/(?:api/v[13]/)?{endpoint}\b(?![/?-])")
         with self.subTest(rule="no full library or saved responses"):
             self.assertIn(
-                "Never call HolyArrs `/titles` or Lidarr `/artist` without a filter or ID, and never save API responses to files.",
+                "Never call HolyArrs `/titles` without a filter or ID, and never save API responses to files.",
                 text,
             )
 
@@ -288,9 +287,24 @@ class MediaTests(AgentChecks, unittest.TestCase):
 
     def test_agents_md_requests_only_through_asks(self):
         text = (DISCORD / "media/AGENTS.md").read_text()
-        rule = "only through `POST /asks`. Never use `POST /titles` or `POST /shows`."
+        rule = "only through `POST /asks`. Never use `POST /titles`, `POST /shows` or `POST /artists`."
         self.assertIn(rule, text)
-        self.assertIsNone(re.search(r"(POST|PUT) /(titles|shows)\b(?!/<title_id>/)|/(movie|series)/lookup|\badd\b[^.]*\bmovies\b", text.replace(rule, "")))
+        self.assertIsNone(re.search(r"(POST|PUT) /(titles|shows|artists)\b(?!/<title_id>/)|/(movie|series)/lookup|\badd\b[^.]*\bmovies\b", text.replace(rule, "")))
+
+    def test_music_goes_through_holyarrs(self):
+        text = (DISCORD / "media/AGENTS.md").read_text()
+        heading = "### HolyArrs: find, request and delete music"
+        self.assertIn(heading, text)
+        section = re.split(r"\n#{2,3} ", text.split(heading, 1)[1], maxsplit=1)[0]
+        for marker in [
+            "GET /artists/lookup", "term=mbid:<mbid>", "ask_albums",
+            '{"kind": "artist", "id": "mbid:<mbid>", "albums": ["<album mbid>"]}',
+            "always send `albums`", "POST /titles/<title_id>/search", '"album_id": <album id>',
+        ]:
+            self.assertIn(marker, section)
+        for path in ["media/AGENTS.md", "media/network-policy.yaml", "media/secrets.enc.yaml"]:
+            with self.subTest(path=path):
+                self.assertNotIn("lidarr", (DISCORD / path).read_text().lower())
 
     def test_media_egress_tdarr(self):
         policy = resource("media/network-policy.yaml", "NetworkPolicy", "openclaw")
