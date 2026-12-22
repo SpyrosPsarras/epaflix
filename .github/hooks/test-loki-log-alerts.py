@@ -208,21 +208,22 @@ def main():
                 params = urllib.parse.urlencode({"query": expr, "time": str(at)})
                 result = json.loads(request("/loki/api/v1/query?" + params))
                 assert result["status"] == "success", f"Local Loki query failed: {expr}"
-                return sum(float(r["value"][1]) for r in result["data"]["result"])
+                return result["data"]["result"]
 
             for case in rule_cases:
                 stream = f'{{pod="{case["name"]}"}}'
                 entries, previous = 0, None
                 for _ in range(40):
-                    entries = query_at(f"sum(count_over_time({stream}[15m]))", case["at"])
+                    entries = sum(float(r["value"][1]) for r in query_at(f"sum(count_over_time({stream}[15m]))", case["at"]))
                     if entries and entries == case.get("entries", previous):
                         break
                     previous = entries
                     time.sleep(0.25)
-                fired = bool(query_at(by_name[case["alert"]]["expr"], case["at"]))
-                ok = fired == case["fires"] and entries == case.get("entries", entries) and entries > 0
+                labels = [r["metric"] for r in query_at(by_name[case["alert"]]["expr"], case["at"])]
+                fired = bool(labels)
+                ok = fired == case["fires"] and labels == case.get("labels", labels) and entries == case.get("entries", entries) and entries > 0
                 print(f"{'PASS' if ok else 'FAIL'} {case['alert']}/{case['name']}: fires expected={case['fires']}, "
-                      f"actual={fired}; entries expected={case.get('entries', 'any')}, actual={entries:g}")
+                      f"actual={fired}; labels={labels}; entries expected={case.get('entries', 'any')}, actual={entries:g}")
                 if not ok:
                     failed.append(case["name"])
             assert not failed, f"{len(failed)} rule cases failed"

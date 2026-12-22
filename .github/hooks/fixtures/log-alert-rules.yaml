@@ -1,6 +1,7 @@
 # Each case gets its own stream and 20-minute slot so cases in one namespace never add up.
-# HolyArrsPluginOff looks back 1h, so its cases take 70-minute slots.
+# HolyArrsPluginOff also looks back 24h: its cases alternate with the 25-hour ones, which keeps them 25h apart.
 # 24h-window cases take 25-hour slots, so no other case's lines fall inside their window.
+# labels, when set, are the exact labels of every alert the rule must return.
 # count repeats lines in order up to that many lines.
 - name: agent-five-errors
   alert: DiscordAgentErrors
@@ -94,6 +95,16 @@
     - 'Computing the files to update on the remote to match local'
     - '{"commit":"0123456789abcdef0123456789abcdef01234567","outcome":"deployed"}'
   fires: false
+- name: plugin-folder-moved
+  alert: HolyArrsPluginOff
+  namespace: servarr
+  container: holyarrs
+  lines:
+    - '2026/12/22 14:53:40 plugin whisper-subtitles: whisper-subtitles started (build 06d25a635897): 3 folders, sync true (1 jobs at once, check only false, 0 jobs waiting), subtitle site true'
+    - '2026/12/22 11:39:21 plugin whisper-subtitles: whisper-subtitles stopped'
+    - '2026/12/22 11:39:56 WARN plugins: not started plugin=whisper-subtitles err="a folder this plugin uses moved or changed: choose it again (movies: /media/movies is another folder now)"'
+    - '2026/12/22 11:39:57 plugins: whisper-subtitles not started, disabled: a folder this plugin uses moved or changed: choose it again (movies: /media/movies is another folder now)'
+  fires: true
 - name: usage-media-301
   alert: DiscordModelUsageHigh
   namespace: remote-pi
@@ -104,6 +115,18 @@
   lines:
     - '2026-11-09T12:00:00Z {"kind": "transcript", "request_id": "0a1b2c3d", "model": "claude-sonnet", "client_backend": "discord-media", "stream": true, "account": "synthetic", "turn_role": "user", "turn": "add the new film to the watchlist", "reply": "Done."}'
   fires: true
+- name: plugin-folder-moved-then-back
+  alert: HolyArrsPluginOff
+  namespace: servarr
+  container: holyarrs
+  lines:
+    - '2026/12/22 11:39:21 plugin whisper-subtitles: whisper-subtitles stopped'
+    - '2026/12/22 11:39:57 plugins: whisper-subtitles not started, disabled: a folder this plugin uses moved or changed: choose it again (movies: /media/movies is another folder now)'
+    - '2026/12/22 14:53:39 holyarrs: running as 568:568, umask 0022'
+    - '2026/12/22 14:53:40 plugin whisper-subtitles: whisper-subtitles started (build 06d25a635897): 3 folders, sync true (1 jobs at once, check only false, 0 jobs waiting), subtitle site true'
+    - '2026/12/22 14:53:52 plugin whisper-subtitles: GET /api/v1/plugin-hooks/subtitles'
+    - '2026/12/22 14:53:52 plugin whisper-subtitles: GET /api/v1/plugin-hooks/subtitles'
+  fires: false
 - name: usage-media-300
   alert: DiscordModelUsageHigh
   namespace: remote-pi
@@ -114,6 +137,13 @@
   lines:
     - '2026-11-09T12:00:00Z {"kind": "transcript", "request_id": "0a1b2c3d", "model": "claude-sonnet", "client_backend": "discord-media", "stream": true, "account": "synthetic", "turn_role": "user", "turn": "add the new film to the watchlist", "reply": "Done."}'
   fires: false
+- name: plugin-refused-after-list-check
+  alert: HolyArrsPluginOff
+  namespace: servarr
+  container: holyarrs
+  lines:
+    - '2026/12/22 11:39:57 plugins: whisper-subtitles not started after list check: a folder this plugin uses moved or changed: choose it again (movies: /media/movies is another folder now)'
+  fires: true
 - name: usage-split-301
   alert: DiscordModelUsageHigh
   namespace: remote-pi
@@ -125,6 +155,14 @@
     - '2026-11-09T12:00:00Z {"kind": "transcript", "request_id": "0a1b2c3d", "model": "claude-sonnet", "client_backend": "discord-media", "stream": true, "account": "synthetic", "turn_role": "user", "turn": "add the new film to the watchlist", "reply": "Done."}'
     - '2026-11-09T12:00:00Z {"kind": "transcript", "request_id": "0a1b2c3d", "model": "claude-sonnet", "client_backend": "discord-windmill", "stream": true, "account": "synthetic", "turn_role": "user", "turn": "add the new film to the watchlist", "reply": "Done."}'
   fires: false
+- name: plugin-off-signed-list
+  alert: HolyArrsPluginOff
+  namespace: servarr
+  container: holyarrs
+  lines:
+    - '2026/12/20 22:52:31 plugin flaresolverr: GET /api/v1/plugin-hooks/botcheck'
+    - '2026/12/20 22:52:55 plugins: flaresolverr stopped and disabled: plugin is not on the signed plugin list: flaresolverr 1.0.1'
+  fires: true
 - name: usage-chat-mentions-key
   alert: DiscordModelUsageHigh
   namespace: remote-pi
@@ -135,6 +173,19 @@
   lines:
     - '2026-11-09T12:00:00Z {"kind": "transcript", "request_id": "0a1b2c3d", "model": "claude-sonnet", "client_backend": "", "stream": true, "account": "synthetic", "turn_role": "user", "turn": "why does \"client_backend\": \"discord-media\" show up? discord-media discord-windmill", "reply": "Done."}'
   fires: false
+- name: plugin-off-again-for-another-reason
+  alert: HolyArrsPluginOff
+  namespace: servarr
+  container: holyarrs
+  lines:
+    - '2026/12/21 09:01:56 plugins: slskd stopped on its own (signal: killed)'
+    - '2026/12/22 09:01:50 holyarrs: running as 568:568, umask 0022'
+    - '2026/12/22 09:01:51 plugin slskd: 2026/12/22 08:01:51 INFO slskd plugin starting'
+    - '2026/12/22 09:01:52 plugin slskd: 2026/12/22 08:01:52 INFO slskd plugin starting'
+    - '2026/12/22 09:01:56 plugins: slskd stopped on its own (exit status 1)'
+    - '2026/12/22 09:01:56 plugin slskd: 2026/12/22 08:01:56 CRITICAL slskd plugin startup failed: set the slskd server URL to an http(s) address without credentials or a query'
+  labels: [{plugin: slskd, reason: stopped on its own (exit status 1)}]
+  fires: true
 - name: usage-other-backends
   alert: DiscordModelUsageHigh
   namespace: remote-pi
@@ -147,45 +198,12 @@
     - '2026-11-09T12:00:00Z {"kind": "transcript", "request_id": "0a1b2c3d", "model": "claude-sonnet", "client_backend": "homelab", "stream": true, "account": "synthetic", "turn_role": "user", "turn": "add the new film to the watchlist", "reply": "Done."}'
     - '2026-11-09T12:00:00Z [emit-transcripts] watching /var/lib/cliproxy/logs'
   fires: false
-- name: plugin-folder-moved
-  alert: HolyArrsPluginOff
-  namespace: servarr
-  container: holyarrs
-  slot_minutes: 70
-  lines:
-    - '2026/12/22 11:39:57 plugins: whisper-subtitles not started, disabled: a folder this plugin uses moved or changed: choose it again (movies: /media/movies is another folder now)'
-  fires: true
-- name: plugin-folder-moved-after-list-check
-  alert: HolyArrsPluginOff
-  namespace: servarr
-  container: holyarrs
-  slot_minutes: 70
-  lines:
-    - '2026/12/22 11:39:57 plugins: whisper-subtitles not started after list check: a folder this plugin uses moved or changed: choose it again (movies: /media/movies is another folder now)'
-  fires: true
-- name: plugin-off-signed-list
-  alert: HolyArrsPluginOff
-  namespace: servarr
-  container: holyarrs
-  slot_minutes: 70
-  lines:
-    - '2026/12/20 22:52:55 plugins: flaresolverr stopped and disabled: plugin is not on the signed plugin list: flaresolverr 1.0.1'
-  fires: true
-- name: plugin-exited
-  alert: HolyArrsPluginOff
-  namespace: servarr
-  container: holyarrs
-  slot_minutes: 70
-  lines:
-    - '2026/12/22 09:01:56 plugins: slskd stopped on its own (exit status 1)'
-  fires: true
 - name: plugin-running-or-stopped-by-owner
   alert: HolyArrsPluginOff
   namespace: servarr
   container: holyarrs
-  slot_minutes: 70
   lines:
-    - '2026/12/22 06:02:56 plugin whisper-subtitles: whisper-subtitles started (build 06d25a635897): 3 folders, sync true (1 jobs at once, check only false, 0 jobs waiting), subtitle site true'
+    - '2026/12/22 14:53:40 plugin whisper-subtitles: whisper-subtitles started (build 06d25a635897): 3 folders, sync true (1 jobs at once, check only false, 0 jobs waiting), subtitle site true'
     - '2026/12/22 11:39:21 plugin whisper-subtitles: whisper-subtitles stopped'
     - '2026/12/22 11:39:56 WARN plugins: not started plugin=whisper-subtitles err="a folder this plugin uses moved or changed: choose it again (movies: /media/movies is another folder now)"'
   fires: false

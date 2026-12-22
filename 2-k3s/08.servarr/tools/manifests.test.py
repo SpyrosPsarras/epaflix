@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+import copy
+import json
 import os
 import re
 import signal
@@ -354,13 +356,130 @@ class HolyarrsTests(unittest.TestCase):
         init, = [c for c in pod["initContainers"] if c["name"] == "key-permissions"]
         self.assertIn({"name": "config", "mountPath": "/config"}, init["volumeMounts"])
         with tempfile.TemporaryDirectory() as tmp:
-            command = [part.replace("/config", tmp) for part in init["command"]]
+            command = [part.replace("/config", tmp) for part in init["command"] + init["args"]]
             self.assertEqual(subprocess.run(command).returncode, 0, "a missing key must not block start-up")
             key = Path(tmp, "holyarrs.key")
             key.write_text("k")
             key.chmod(0o660)
             self.assertEqual(subprocess.run(command).returncode, 0)
             self.assertEqual(key.stat().st_mode & 0o777, 0o600)
+
+    def refresh_folders(self, edit=lambda state, folder: None, fstype="nfs4", raw=None, before=lambda config: None):
+        """Run the init container on a made-up state.json: (output, state before, state after)."""
+        pod = resource("holyarrs/holyarrs.yaml", "Deployment", "holyarrs")["spec"]["template"]["spec"]
+        init, = [c for c in pod["initContainers"] if c["name"] == "key-permissions"]
+        self.assertIn({"name": "media", "mountPath": "/media", "readOnly": True}, init["volumeMounts"])
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = os.path.realpath(tmp)
+            media, plugins = Path(tmp, "library"), Path(tmp, "conf/plugins")
+            plugins.mkdir(parents=True)
+            grants = {}
+            for name in ("movies", "tvshows"):
+                (media / name).mkdir(parents=True)
+                st = (media / name).stat()
+                grants[name] = {"path": f"{media}/{name}", "mode": "read", "dev": st.st_dev, "ino": st.st_ino}
+            state = {"list_counter": 7, "plugins": {
+                "jemplex": {"id": "jemplex", "enabled": True, "approval": {"hosts": None, "folders": None}},
+                "old": {"id": "old", "enabled": False, "disabled_reason": "<nil> é"},
+                "whisper": {"id": "whisper", "enabled": True, "approval": {"grants": grants}}}}
+            edit(state, grants["movies"])
+            file = plugins / "state.json"
+            file.write_text(json.dumps(state) if raw is None else raw)
+            file.chmod(0o700)
+            mountinfo = Path(tmp, "mountinfo")
+            mountinfo.write_text(f"1 0 0:1 / / rw - overlay overlay rw\n2 1 0:49 / {media} ro - {fstype} nas:/media rw\n")
+            before(plugins)
+            old = file.read_text()
+            command = [part.replace("/config", f"{tmp}/conf").replace("/media", str(media))
+                       .replace("/proc/self/mountinfo", str(mountinfo)) for part in init["command"] + init["args"]]
+            run = subprocess.run(command, capture_output=True, text=True)
+            plugins.chmod(0o700)
+            self.assertEqual(run.returncode, 0, "the check must never stop HolyArrs from starting")
+            self.assertEqual(len(run.stdout.splitlines()), 1, run.stdout)
+            self.assertEqual(sorted(p.name for p in plugins.iterdir()), ["state.json"])
+            self.assertEqual(file.stat().st_mode & 0o777, 0o700)
+            return run.stdout, old, file.read_text()
+
+    def test_changed_device_is_refreshed_and_nothing_else(self):
+        def edit(state, folder):
+            folder["dev"] += 1
+        out, old, new = self.refresh_folders(edit)
+        self.assertIn("device number refreshed: whisper/movies", out)
+        want = copy.deepcopy(json.loads(old))
+        want["plugins"]["whisper"]["approval"]["grants"]["movies"]["dev"] -= 1
+        self.assertEqual(json.loads(new), want)
+
+    def test_everything_else_leaves_the_file_alone(self):
+        def device(state, folder):
+            folder["dev"] += 1
+
+        def inode(state, folder):
+            folder["dev"] += 1
+            folder["ino"] += 1
+
+        def missing(state, folder):
+            folder["dev"] += 1
+            folder["path"] += "-gone"
+
+        def outside(state, folder):
+            st = os.stat("/usr")
+            folder.update(path="/usr", dev=st.st_dev + 1, ino=st.st_ino)
+
+        def link(state, folder):
+            folder["dev"] += 1
+            os.symlink(folder["path"], folder["path"] + "-link")
+            folder["path"] += "-link"
+
+        def no_device(state, folder):
+            # tvshows did change, but one grant this script cannot read stops the whole run.
+            state["plugins"]["whisper"]["approval"]["grants"]["tvshows"]["dev"] += 1
+            del folder["dev"]
+
+        def text_device(state, folder):
+            state["plugins"]["whisper"]["approval"]["grants"]["tvshows"]["dev"] += 1
+            folder["dev"] = str(folder["dev"])
+
+        def list_schema(state, folder):
+            folder["dev"] += 1
+            state["plugins"] = list(state["plugins"].values())
+
+        def empty_list(key):
+            def edit(state, folder):
+                folder["dev"] += 1
+                approval = state["plugins"]["jemplex"]["approval"]
+                (state["plugins"]["jemplex"] if key == "approval" else approval)[key] = []
+            return edit
+
+        cases = {
+            "same": ({}, "nothing to change"),
+            "changed inode": ({"edit": inode}, "nothing to change"),
+            "missing path": ({"edit": missing}, "nothing to change"),
+            "outside /media": ({"edit": outside}, "nothing to change"),
+            "symlink": ({"edit": link}, "nothing to change"),
+            "not NFS": ({"edit": device, "fstype": "ext4"}, "not on NFS"),
+            "grant without device": ({"edit": no_device}, "nothing changed: KeyError"),
+            "device as text": ({"edit": text_device}, "nothing changed: TypeError"),
+            "approval as an empty list": ({"edit": empty_list("approval")}, "nothing changed: TypeError"),
+            "grants as an empty list": ({"edit": empty_list("grants")}, "nothing changed: TypeError"),
+            "plugins as a list": ({"edit": list_schema}, "nothing changed: AttributeError"),
+            "broken JSON": ({"raw": "{"}, "nothing changed: JSONDecodeError"),
+        }
+        if os.geteuid():  # root ignores the mode
+            cases["folder not writable"] = ({"edit": device, "before": lambda d: d.chmod(0o500)}, "nothing changed: PermissionError")
+        for name, (kwargs, message) in cases.items():
+            with self.subTest(name):
+                out, old, new = self.refresh_folders(**kwargs)
+                self.assertIn(message, out)
+                self.assertEqual(new, old)
+
+    def test_a_hung_check_does_not_block_start(self):
+        pod = resource("holyarrs/holyarrs.yaml", "Deployment", "holyarrs")["spec"]["template"]["spec"]
+        init, = [c for c in pod["initContainers"] if c["name"] == "key-permissions"]
+        with tempfile.TemporaryDirectory() as tmp:
+            command = [part.replace("/config", tmp).replace("KILL 30", "KILL 1") for part in init["command"]]
+            run = subprocess.run(command + ["import time; time.sleep(20)"], capture_output=True, text=True, timeout=10)
+        self.assertEqual(run.returncode, 0)
+        self.assertIn("HolyArrs starts anyway", run.stdout)
 
     def test_lidarr_and_slskd_admit_holyarrs(self):
         rules = resource("lidarr/network-policy.yaml", "NetworkPolicy", "lidarr-ingress")["spec"]["ingress"]
