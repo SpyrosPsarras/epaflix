@@ -226,7 +226,7 @@ def main():
                 if not ok:
                     failed.append(case["name"])
             assert not failed, f"{len(failed)} rule cases failed"
-            print(f"PASS: {len(rule_cases)} Discord and Windmill rule cases")
+            print(f"PASS: {len(rule_cases)} log alert rule cases")
         except Exception:
             for container in containers:
                 print(docker("logs", container)[-4000:])
