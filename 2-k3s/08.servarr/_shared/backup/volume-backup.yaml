@@ -127,13 +127,6 @@ spec:
             seccompProfile:
               type: RuntimeDefault
           automountServiceAccountToken: false
-          affinity:
-            podAffinity:
-              requiredDuringSchedulingIgnoredDuringExecution:
-              - labelSelector:
-                  matchLabels:
-                    app: lidarr
-                topologyKey: kubernetes.io/hostname
           containers:
           - name: backup
             image: restic/restic
@@ -142,7 +135,7 @@ spec:
             - /scripts/backup.sh
             env:
             - name: MODE
-              value: live
+              value: idle
             - name: NAMESPACE
               value: servarr
             - name: PVC
@@ -158,7 +151,7 @@ spec:
             - name: DEPLOYMENT
               value: lidarr
             - name: REPLICAS
-              value: '1'
+              value: '0'
             - name: SELECTOR
               value: app=lidarr
             - name: STOP_WAIT
@@ -371,13 +364,6 @@ spec:
             seccompProfile:
               type: RuntimeDefault
           automountServiceAccountToken: false
-          affinity:
-            podAffinity:
-              requiredDuringSchedulingIgnoredDuringExecution:
-              - labelSelector:
-                  matchLabels:
-                    app: soularr
-                topologyKey: kubernetes.io/hostname
           containers:
           - name: backup
             image: restic/restic
@@ -386,7 +372,7 @@ spec:
             - /scripts/backup.sh
             env:
             - name: MODE
-              value: live
+              value: idle
             - name: NAMESPACE
               value: servarr
             - name: PVC
@@ -402,7 +388,7 @@ spec:
             - name: DEPLOYMENT
               value: soularr
             - name: REPLICAS
-              value: '1'
+              value: '0'
             - name: SELECTOR
               value: app=soularr
             - name: STOP_WAIT

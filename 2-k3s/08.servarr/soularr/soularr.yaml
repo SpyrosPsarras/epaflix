@@ -79,7 +79,7 @@ metadata:
   labels:
     app: soularr
 spec:
-  replicas: 1
+  replicas: 0 # paused for the HolyArrs music migration; set back to 1 to resume
   strategy:
     type: Recreate
   selector:
