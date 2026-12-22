@@ -6,7 +6,21 @@
     ":semanticCommits"
   ],
   "kubernetes": {
-    "managerFilePatterns": ["/^2-k3s/29\\.t3-build/(?:base/files/kaniko-job|private/template)\\.yaml$/", "/^2-k3s/38\\.forgejo/checks/(?:offline-)?job\\.yaml$/", "/^2-k3s/34\\.windmill/deploy-cronjob\\.yaml$/"]
+    "managerFilePatterns": [
+      "/^2-k3s/29\\.t3-build/(?:base/files/kaniko-job|private/template)\\.yaml$/",
+      "/^2-k3s/38\\.forgejo/checks/(?:offline-)?job\\.yaml$/",
+      "/^2-k3s/34\\.windmill/deploy-cronjob\\.yaml$/",
+      "/^2-k3s/03\\.kube-vip-cloud-provider/cloud-controller\\.yaml$/",
+      "/^2-k3s/07\\.authentik-deployment/blueprint-check-cronjob\\.yaml$/",
+      "/^2-k3s/10\\.observability/(?:ntfy|pve-exporter/deployment)\\.yaml$/",
+      "/^2-k3s/12\\.renovate/forgejo/cronjob\\.yaml$/",
+      "/^2-k3s/18\\.cloudflare-tunnel/deployment\\.yaml$/",
+      "/^2-k3s/21\\.tailscale/(?:subnet-router|wol-neigh)\\.yaml$/",
+      "/^2-k3s/23\\.mcp-hub/instances/(?:base/deployment|google/workspace|outlook/outlook|searxng/searxng)\\.yaml$/",
+      "/^2-k3s/29\\.t3-build/runner/deployment\\.yaml$/",
+      "/^2-k3s/33\\.paperless/embed\\.yaml$/",
+      "/^2-k3s/maintenance/(?:[^/]+-cronjob|system-upgrade/controller/system-upgrade-controller)\\.yaml$/"
+    ]
   },
   "hostRules": [
     {
@@ -25,6 +39,33 @@
   "automerge": true,
   "platformAutomerge": true,
   "packageRules": [
+    {
+      "description": "The DoVi flow plugins are pinned by commit in tdarr.yaml. The init container checks them against plugins.sha256, so the script rewrites that file. They move with the tdarr group below.",
+      "matchPackageNames": ["https://github.com/nichols89ben/Tdarr_DoVi_Processing"],
+      "postUpgradeTasks": {
+        "commands": ["bash 2-k3s/08.servarr/tools/sync-tdarr-plugin-checksums.sh"],
+        "fileFilters": ["2-k3s/08.servarr/tdarr/plugins.sha256"],
+        "executionMode": "branch"
+      }
+    },
+    {
+      "description": "The python image in the private build template never auto-merges. The release runner compares the live template with EPAFLIX_COMMIT (2-k3s/29.t3-build/runner/deployment.yaml) and refuses to release on a difference. After the merge, move EPAFLIX_COMMIT to a commit that contains it.",
+      "matchFileNames": ["2-k3s/29.t3-build/private/template.yaml"],
+      "matchPackageNames": ["python"],
+      "groupName": "private build template python",
+      "automerge": false
+    },
+    {
+      "description": "These two release very often, so weekly is enough. Changelogs stay off for the reason given for mend-renovate-ce below (#595).",
+      "matchPackageNames": ["ghcr.io/renovatebot/renovate", "ghcr.io/ggml-org/llama.cpp"],
+      "schedule": ["after 2am and before 6am on monday"],
+      "fetchChangeLogs": "off"
+    },
+    {
+      "description": "llama.cpp tags are <variant>-b<build>. Keep the variant fixed and compare the build number. The full and server images in 2-k3s/33.paperless/embed.yaml move together.",
+      "matchPackageNames": ["ghcr.io/ggml-org/llama.cpp"],
+      "versioning": "regex:^(?<compatibility>full|server)-b(?<patch>\\d+)$"
+    },
     {
       "description": "Forgejo majors auto-merge too, by owner decision. A Forgejo major migrates its database one way. To roll back, recover the forgejo database from the daily CNPG cluster backup; changes since that backup are lost.",
       "matchManagers": ["kustomize"],
@@ -208,10 +249,9 @@
       "automerge": false
     },
     {
-      "description": "Tdarr nodes refuse a server of another version, and the pinned DoVi flow plugins target one Tdarr release, so server and node move together in one PR, reviewed by hand.",
-      "matchPackageNames": ["ghcr.io/haveagitgat/tdarr", "ghcr.io/haveagitgat/tdarr_node"],
-      "groupName": "tdarr",
-      "automerge": false
+      "description": "Tdarr nodes refuse a server of another version, and the pinned DoVi flow plugins target one Tdarr release, so all three move together in one PR. Auto-merges by owner decision.",
+      "matchPackageNames": ["ghcr.io/haveagitgat/tdarr", "ghcr.io/haveagitgat/tdarr_node", "https://github.com/nichols89ben/Tdarr_DoVi_Processing"],
+      "groupName": "tdarr"
     },
     {
       "description": "Hold postgres-cluster on Postgres 18. The cluster preloads vchord, and ghcr.io/tensorchord/vchord-scratch has no pg19 tag yet (latest pg18-v1.1.1, checked 2026-12-09), so a 19 image would not start and every database would go down. Change ^18 to the next major once vchord-scratch publishes a pg<major> tag, then follow the major rule below.",
@@ -295,6 +335,31 @@
     }
   ],
   "customManagers": [
+    {
+      "description": "The k3s version in both system-upgrade Plans. It follows the k3s stable channel, not the newest GitHub release. A merge upgrades every node, one at a time.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^2-k3s/maintenance/system-upgrade/plans/system-upgrade-plans\\.yaml$/"],
+      "matchStrings": ["\\n  version: (?<currentValue>v\\S+)"],
+      "depNameTemplate": "k3s-io/k3s",
+      "datasourceTemplate": "custom.k3s-stable",
+      "versioningTemplate": "regex:^v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)\\+k3s(?<build>\\d+)$"
+    },
+    {
+      "description": "The mcp and fastmcp pip pins in the MCP hub pods, and the same pins in CI and the READMEs.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^2-k3s/23\\.mcp-hub/instances/.+\\.(?:yaml|md)$/", "/^2-k3s/33\\.paperless/README\\.md$/", "/^\\.github/workflows/ci\\.yml$/"],
+      "matchStrings": ["\\b(?<depName>(?:fast)?mcp)==(?<currentValue>\\d+\\.\\d+\\.\\d+)"],
+      "datasourceTemplate": "pypi"
+    },
+    {
+      "description": "The commit of the Tdarr DoVi flow plugins, in both download URLs of tdarr.yaml.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^2-k3s/08\\.servarr/tdarr/tdarr\\.yaml$/"],
+      "matchStrings": ["https://raw\\.githubusercontent\\.com/(?<depName>nichols89ben/Tdarr_DoVi_Processing)/(?<currentDigest>[0-9a-f]{40})/"],
+      "currentValueTemplate": "main",
+      "packageNameTemplate": "https://github.com/{{{depName}}}",
+      "datasourceTemplate": "git-refs"
+    },
     {
       "description": "Keep the custom integration versions (tibber_pulse_mqtt, zaptec) in 2-k3s/36.home-assistant/home-assistant.yaml fresh. The init container downloads the release zip by version, which the kustomize and docker managers cannot see. Marker is a '# renovate: datasource=... depName=...' comment on the line above the quoted env value, as for the CLIProxyAPI plugins. Renovate cannot update the *_SHA256 values; see the matching packageRule.",
       "customType": "regex",
@@ -458,6 +523,12 @@
     }
   ],
   "customDatasources": {
+    "k3s-stable": {
+      "description": "The version the k3s stable channel points to.",
+      "defaultRegistryUrlTemplate": "https://update.k3s.io/v1-release/channels",
+      "format": "json",
+      "transformTemplates": ["{\"releases\": [data[id=\"stable\"].{\"version\": latest}]}"]
+    },
     "pi-mcp-ext-skill-prs": {
       "description": "Temporary (#2507): the verdict upstream-release-watch.yml publishes on branch bots/release-watch. It lists only the fork's 0.2.2 base until the npm latest release was built from both merged skills PRs and its own source has both features; then it adds that release, so the pin moves only to it.",
       "defaultRegistryUrlTemplate": "https://raw.githubusercontent.com/SpyrosPsarras/epaflix/bots/release-watch/pi-mcp-ext-skill-prs.json",

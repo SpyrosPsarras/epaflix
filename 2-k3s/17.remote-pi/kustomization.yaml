@@ -33,6 +33,10 @@ images:
     newTag: 0.20.0@sha256:93999df80d4ac6cb148e82d2ef1fe6a81996f17ff535e772723538211b31555a
   - name: alpine/kubectl
     newTag: 1.38.0@sha256:e76e68c8b9f3423f08ac5b601bccf1b15c7e1cc9e02bab147ac3fb064d7f4569
+  - name: docker.io/library/alpine
+    newTag: "3.21"
+  - name: docker.io/library/python
+    newTag: 3.13-alpine
   - name: docker.io/eceasy/cli-proxy-api
     newTag: v8.1.31@sha256:27cdb192e540f4886da2835cdb13c308f64e2f5b01e5b168a7c0cfbd4482c8aa
   - name: docker.io/seakee/cpa-manager-plus

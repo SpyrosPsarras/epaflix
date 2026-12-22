@@ -10,5 +10,7 @@ configMapGenerator:
       - skills.py
 
 images:
+  - name: docker.io/library/python
+    newTag: 3.13-alpine
   - name: registry.k8s.io/git-sync/git-sync
     newTag: v4.8.1@sha256:6eabb33faf08810811756f364a8e2ec9a3a2622363352e469f7bef78cc2294f5

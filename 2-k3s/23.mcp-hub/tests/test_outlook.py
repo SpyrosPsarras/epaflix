@@ -162,7 +162,7 @@ class RenderTests(unittest.TestCase):
         pod = deployment["spec"]["template"]["spec"]
         self.assertFalse(pod["automountServiceAccountToken"])
         raw, gateway = ({c["name"]: c for c in pod["containers"]}[n] for n in ("raw", "gateway"))
-        self.assertEqual(raw["image"], "ghcr.io/softeria/ms-365-mcp-server:0.191.1")
+        self.assertRegex(raw["image"], r"^ghcr\.io/softeria/ms-365-mcp-server:\d+\.\d+\.\d+$")
         self.assertEqual(raw["args"], ["--http", "127.0.0.1:3000", "--org-mode", "--preset", "mail"])
         self.assertNotIn("ports", raw)
         self.assertFalse(any("secretKeyRef" in str(e) for e in raw["env"]))

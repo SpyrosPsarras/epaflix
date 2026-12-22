@@ -7,6 +7,10 @@ resources:
   - env/tailscale.yaml
   - runner/runner.yaml
 
+images:
+  - name: tailscale/tailscale
+    newTag: v1.102.3
+
 patches:
   - path: env/tailscale-sidecar.yaml
     target:
