@@ -6,10 +6,10 @@
 # the API only marks that job, which then misses this push or aborts on it, so
 # this retries until it queues a new job. A newer push cancels the wait.
 # Renovate CE runs one pod with the Recreate strategy, so a push that changes
-# 2-k3s/12.renovate restarts it and the API refuses connections for about two
-# minutes; that is retried too. If Renovate stays busy or unreachable for the
-# whole loop, this only warns: the hourly job picks up the push. Every other
-# error (HTTP errors, DNS, timeouts) still fails.
+# 2-k3s/12.renovate restarts it and the API refuses connections or times out
+# for about two minutes; that is retried too. If Renovate stays busy or
+# unreachable for the whole loop, this only warns: the hourly job picks up the
+# push. Every other error (HTTP errors, DNS) still fails.
 name: renovate-kick
 
 on:
@@ -32,7 +32,7 @@ jobs:
           RENOVATE_API_SECRET: ${{ secrets.RENOVATE_CE_API_SECRET }}
         run: |
           set -euo pipefail
-          # A deadline, not a count: curl's own retries add up to 7 s per refused call.
+          # A deadline, not a count: with curl's own retries a refused call takes up to 7 s, a timed-out one 67 s.
           # The last round starts before 32 min and ends within the 35 min job timeout.
           deadline=$((SECONDS + 32 * 60))
           while (( SECONDS < deadline )); do
@@ -40,8 +40,8 @@ jobs:
             response=$(curl -fsS --retry 3 --retry-all-errors --max-time 15 -X POST \
               -H "Authorization: $RENOVATE_API_SECRET" -H 'Content-Type: application/json' -d '{}' \
               http://renovate.renovate.svc.cluster.local/api/v1/repos/SpyrosPsarras%2Fepaflix/-/jobs/run) || rc=$?
-            if (( rc == 7 )); then
-              echo "Renovate CE refused the connection (restarting?); retrying"
+            if (( rc == 7 || rc == 28 )); then
+              echo "Renovate CE is unreachable (curl exit $rc, restarting?); retrying"
               sleep 30
               continue
             fi
