@@ -155,6 +155,14 @@
   lines:
     - '2026/12/22 11:39:57 plugins: whisper-subtitles not started, disabled: a folder this plugin uses moved or changed: choose it again (movies: /media/movies is another folder now)'
   fires: true
+- name: plugin-folder-moved-after-list-check
+  alert: HolyArrsPluginOff
+  namespace: servarr
+  container: holyarrs
+  slot_minutes: 70
+  lines:
+    - '2026/12/22 11:39:57 plugins: whisper-subtitles not started after list check: a folder this plugin uses moved or changed: choose it again (movies: /media/movies is another folder now)'
+  fires: true
 - name: plugin-off-signed-list
   alert: HolyArrsPluginOff
   namespace: servarr

@@ -225,7 +225,7 @@ data:
               sum by (plugin, reason) (
                 count_over_time(
                   {namespace="servarr", container="holyarrs"}
-                  | regexp `^[0-9/]+ [0-9:]+ plugins: (?P<plugin>\S+) (?P<reason>(?:not started, disabled|stopped and disabled|stopped on its own).*)`
+                  | regexp `^[0-9/]+ [0-9:]+ plugins: (?P<plugin>\S+) (?P<reason>(?:not started, disabled|not started after list check|stopped and disabled|stopped on its own).*)`
                   | plugin!=""
                   [1h]
                 )
