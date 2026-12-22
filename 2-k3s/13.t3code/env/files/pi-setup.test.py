@@ -48,13 +48,19 @@ class SetupTests(unittest.TestCase):
         self.addCleanup(fetch.stop)
         self.model_response = MagicMock(**{'read.return_value': b'{"data": []}'})
         self.limits_response = MagicMock(**{'read.return_value': b'{"models": []}'})
+        self.models_dev_response = MagicMock(**{'read.return_value': b'{"anthropic": {"models": {}}}'})
         self.urlopen.side_effect = self.respond
 
     def respond(self, request, timeout):
         response = MagicMock()
-        response.__enter__.return_value = (self.limits_response if request.full_url.endswith('/v1beta/models')
-                                           else self.model_response)
+        response.__enter__.return_value = (
+            self.models_dev_response if request.full_url == 'https://models.dev/api.json'
+            else self.limits_response if request.full_url.endswith('/v1beta/models') else self.model_response)
         return response
+
+    def proxy_requests(self):
+        return [call.args[0] for call in self.urlopen.call_args_list
+                if call.args[0].full_url != 'https://models.dev/api.json']
 
     def write(self, base_url='http://proxy.test', instance='homelab'):
         with patch.dict(os.environ, {'ANTHROPIC_BASE_URL': base_url, 'MCP_HUB_INSTANCE': instance,
@@ -133,7 +139,7 @@ class SetupTests(unittest.TestCase):
         with patch.dict(os.environ, {'ANTHROPIC_AUTH_TOKEN': token,
                                      'ANTHROPIC_BASE_URL': 'http://proxy.test///'}):
             self.setup.write(self.home, self.safety, self.ssh)
-        requests = [call.args[0] for call in self.urlopen.call_args_list]
+        requests = self.proxy_requests()
         self.assertEqual([request.full_url for request in requests],
                          ['http://proxy.test/v1/models', 'http://proxy.test/v1beta/models'])
         for request, call in zip(requests, self.urlopen.call_args_list):
@@ -141,11 +147,33 @@ class SetupTests(unittest.TestCase):
             self.assertEqual(request.get_header('Authorization'), f'Bearer {token}')
             self.assertEqual(call.kwargs['timeout'], 5)
 
+    def test_models_dev_snapshot_refreshes_without_proxy_token(self):
+        cache = self.home / '.cache/pi-cliproxyapi-provider/models-dev-api.json'
+        catalog = {'anthropic': {'models': {'claude-opus-5-6': {'id': 'claude-opus-5-6', 'reasoning': True}}}}
+        self.models_dev_response.read.return_value = json.dumps(catalog).encode()
+        self.write()
+        snapshot = json.loads(cache.read_text())
+        self.assertEqual(snapshot['data'], catalog)
+        self.assertIsInstance(snapshot['fetchedAt'], int)
+        call = next(call for call in self.urlopen.call_args_list
+                    if call.args[0].full_url == 'https://models.dev/api.json')
+        self.assertIsNone(call.args[0].get_header('Authorization'))
+        # models.dev answers 403 to Python's default User-Agent.
+        self.assertEqual(call.args[0].get_header('User-agent'), 'pi-setup')
+
+        for failure in [b'{broken', b'{"anthropic": null}', b'[]']:
+            with self.subTest(failure=failure):
+                self.models_dev_response.read.return_value = failure
+                with contextlib.redirect_stderr(io.StringIO()) as errors:
+                    self.write()
+                self.assertEqual(errors.getvalue(), 'pi-setup: models.dev unavailable; previous metadata kept\n')
+                self.assertEqual(json.loads(cache.read_text()), snapshot)
+
     def test_missing_anthropic_token_skips_model_request(self):
         with patch.dict(os.environ), contextlib.redirect_stderr(io.StringIO()) as errors:
             os.environ.pop('ANTHROPIC_AUTH_TOKEN')
             self.setup.write(self.home, self.safety, self.ssh)
-        self.urlopen.assert_not_called()
+        self.assertEqual(self.proxy_requests(), [])
         self.assertEqual(errors.getvalue(),
                          'pi-setup: proxy model list unavailable; account model entries skipped\n'
                          'pi-setup: proxy model limits unavailable; previous limits kept\n')
@@ -292,7 +320,7 @@ class SetupTests(unittest.TestCase):
                     with patch.dict(os.environ, environment, clear=True):
                         with contextlib.redirect_stderr(io.StringIO()) as errors:
                             self.setup.write(self.home, self.safety, self.ssh)
-                    self.urlopen.assert_not_called()
+                    self.assertEqual(self.proxy_requests(), [])
                     self.assertIn('pi-setup: ANTHROPIC_BASE_URL is empty; previous models.json kept', errors.getvalue())
                     self.assertIn('pi-setup: ANTHROPIC_BASE_URL is empty; previous provider config kept', errors.getvalue())
                     self.assertEqual(path.exists(), existing)
