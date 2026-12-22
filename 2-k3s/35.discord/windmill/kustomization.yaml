@@ -30,4 +30,4 @@ images:
     newTag: 1.38.0@sha256:e76e68c8b9f3423f08ac5b601bccf1b15c7e1cc9e02bab147ac3fb064d7f4569
   # Built by build-openclaw-discord.yml from images/openclaw-discord; pin the digest it prints.
   - name: ghcr.io/spyrospsarras/openclaw-discord
-    digest: sha256:a190cdd6f9d3c4b220ac8603483fb638901f21370a9f00afb8692b8f72b8f36b
+    digest: sha256:b8c9e9e170e748a80f510ca3dda35f399fd27b17ec6c7d1fcd326bad49704922
