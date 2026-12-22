@@ -75,7 +75,7 @@ Music uses `Music: keep what's there`: it accepts anything from medium-bitrate l
 
 Known limit: HolyArrs reads the audio format from the release name, and it does not recognise `ak320`. It refuses such a release with "the name gives no audio format or bit rate" even when the files are 320 kbps. Choose it by hand if it is the only one; no custom rule covers it. After such an import the quality stays unknown, so HolyArrs keeps looking for a better copy of those tracks.
 
-Known limit: in 1.4.12 a bonus track whose name contains another track's name, such as a remix, can take that track's place when its file is bigger. The import then reports the album as complete. After an import, look in `GET /api/v1/imports` for "a bigger file in the same download holds the same track". To fix it, import the right file by hand with `"replace": true` (`POST /api/v1/manual-import`).
+Known limit: in 1.4.12 a bonus track whose name contains another track's name, such as a remix, can take that track's place when its file is bigger. The import then reports the album as complete. This applies to every music download, including albums requested through the Discord `#media` bot, which cannot see the mistake either. After an import, look in `GET /api/v1/imports` for "a bigger file in the same download holds the same track". To fix it, import the right file by hand with `"replace": true` (`POST /api/v1/manual-import`).
 
 HolyArrs extracts RAR-packed torrents into the library itself (an extracted copy, not a hardlink), so it covers Unpackerr's job.
 
