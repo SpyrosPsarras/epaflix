@@ -40,7 +40,7 @@
   "platformAutomerge": true,
   "packageRules": [
     {
-      "description": "The DoVi flow plugins are pinned by commit in tdarr.yaml. The init container checks them against plugins.sha256, so the script rewrites that file. They move with the tdarr group below, reviewed by hand.",
+      "description": "The DoVi flow plugins are pinned by commit in tdarr.yaml. The init container checks them against plugins.sha256, so the script rewrites that file. They move with the tdarr group below.",
       "matchPackageNames": ["https://github.com/nichols89ben/Tdarr_DoVi_Processing"],
       "postUpgradeTasks": {
         "commands": ["bash 2-k3s/08.servarr/tools/sync-tdarr-plugin-checksums.sh"],
@@ -249,10 +249,9 @@
       "automerge": false
     },
     {
-      "description": "Tdarr nodes refuse a server of another version, and the pinned DoVi flow plugins target one Tdarr release, so server and node move together in one PR, reviewed by hand.",
+      "description": "Tdarr nodes refuse a server of another version, and the pinned DoVi flow plugins target one Tdarr release, so all three move together in one PR. Auto-merges by owner decision.",
       "matchPackageNames": ["ghcr.io/haveagitgat/tdarr", "ghcr.io/haveagitgat/tdarr_node", "https://github.com/nichols89ben/Tdarr_DoVi_Processing"],
-      "groupName": "tdarr",
-      "automerge": false
+      "groupName": "tdarr"
     },
     {
       "description": "Hold postgres-cluster on Postgres 18. The cluster preloads vchord, and ghcr.io/tensorchord/vchord-scratch has no pg19 tag yet (latest pg18-v1.1.1, checked 2026-12-09), so a 19 image would not start and every database would go down. Change ^18 to the next major once vchord-scratch publishes a pg<major> tag, then follow the major rule below.",

@@ -22,8 +22,6 @@ const moving = new Set([
 ]);
 const manual = new Set([
   'ghcr.io/fredrikburmester/streamystats-aio',
-  'ghcr.io/haveagitgat/tdarr',
-  'ghcr.io/haveagitgat/tdarr_node',
 ]);
 // Self-built overlay images (TEMP OVERRIDE entries): excluded from Renovate in
 // .github/renovate.json, so extraction must see exactly these names disabled.

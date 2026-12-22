@@ -40,7 +40,7 @@ To requeue an indexed file, find its exact path in **Search** and click **Requeu
 
 ## Pins and recovery
 
-`fetch-plugins` in [tdarr.yaml](tdarr.yaml) pins `checkHDRType` and `checkDoViProfile` to a full upstream Git commit SHA. The Renovate group `tdarr` updates the server image, the node image and the plugin commit together, and `../tools/sync-tdarr-plugin-checksums.sh` rewrites [plugins.sha256](plugins.sha256). It never auto-merges: test on copies first.
+`fetch-plugins` in [tdarr.yaml](tdarr.yaml) pins `checkHDRType` and `checkDoViProfile` to a full upstream Git commit SHA. The Renovate group `tdarr` updates the server image, the node image and the plugin commit together, and `../tools/sync-tdarr-plugin-checksums.sh` rewrites [plugins.sha256](plugins.sha256). The group auto-merges.
 
 The `seed` sidecar gates server pod readiness through its startup probe. If seeding fails or takes more than about 400 seconds, the kubelet restarts it and the `tdarr` Service loses its ready endpoint. Check `kubectl -n servarr logs deploy/tdarr -c seed` and add `--previous` if it restarted. If Tdarr itself is running, inspect it without the Service via `kubectl -n servarr port-forward pod/<tdarr-pod> 8265:8265`. Use the seed error to fix the input or existing library conflict, then verify the replacement pod is Ready after the fix rolls out.
 
