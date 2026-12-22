@@ -110,7 +110,7 @@ images:
   - name: qmcgaw/gluetun
     newTag: v3.41.3@sha256:fa19cc76b2af13d57a8d3dc3066f2ada061b1c761b8aecf989b3877c0486e027
   - name: mrusse08/soularr
-    newTag: v1.2.3@sha256:e448d49d0ca6091a35653ff9198ebb4a3acf42abfc2f2056490a9a0f0cffd210
+    newTag: v1.2.4@sha256:4757a63ceed7a47b195ce5edd6a1c2fd8aed11212ceb379014a827db65a2df9f
   - name: ghcr.io/onedr0p/exportarr
     newTag: v2.3.0@sha256:af535d94061cf97a52e1661945ffba78c03f9443eae7c0da1a80a5a4be56b520
   - name: ghcr.io/linuxserver/prowlarr
