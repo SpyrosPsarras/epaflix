@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Write Pi startup configuration without exposing credentials."""
 import argparse
+import base64
 from http.client import HTTPException
 import json
 import os
@@ -63,12 +64,12 @@ def proxy_list(base_url, path, key):
 def fetch_account_models(base_url):
     aliases, overrides = {}, {}
     if not base_url:
-        return aliases, overrides
+        return aliases, overrides, []
     try:
         models = proxy_list(base_url, '/v1/models', 'data')
     except PROXY_ERRORS:
         print('pi-setup: proxy model list unavailable; account model entries skipped', file=sys.stderr)
-        return aliases, overrides
+        return aliases, overrides, []
 
     for model in models:
         model_id = model.get('id') if isinstance(model, dict) else None
@@ -81,7 +82,7 @@ def fetch_account_models(base_url):
         if family == 'haiku':
             override['contextWindow'] = HAIKU_CONTEXT_WINDOW
         overrides[model_id] = override
-    return aliases, overrides
+    return aliases, overrides, models
 
 
 # The OpenAI-format model list carries no limits; the Gemini-format list has CLIProxyAPI's own registry values.
@@ -110,6 +111,18 @@ def fetch_model_limits(base_url):
         if entry:
             limits[name.removeprefix('models/')] = entry
     return limits
+
+
+# T3 Code's provider check reads this snapshot without refreshing it, so new models stay hidden until a Pi session runs.
+def write_model_list(home, base_url, models):
+    # The provider rejects the whole snapshot when an entry has no ID or repeats one.
+    unique = {model['id']: model for model in models
+              if isinstance(model, dict) and isinstance(model.get('id'), str) and model['id'].strip()}
+    if not unique:
+        return
+    key = base64.urlsafe_b64encode(f'cliproxy\n{base_url}/v1'.encode()).decode().rstrip('=')
+    write_json(home / '.cache/pi-cliproxyapi-provider' / key / 'cpa-models.json',
+               {'fetchedAt': int(time.time() * 1000), 'data': list(unique.values())})
 
 
 # pi-cliproxyapi-provider never fetches models.dev at startup, so new models lack thinking support until refreshed.
@@ -185,9 +198,10 @@ def write(home, safety_entry, ssh_path=Path('/scripts/homelab-ssh.md')):
     settings['httpIdleTimeoutMs'] = HTTP_IDLE_TIMEOUT_MS
     write_json(settings_path, settings)
     base_url = os.environ.get('ANTHROPIC_BASE_URL', '').rstrip('/')
-    account_aliases, account_overrides = fetch_account_models(base_url)
+    account_aliases, account_overrides, models = fetch_account_models(base_url)
     write_models(home, base_url, account_overrides, fetch_model_limits(base_url))
     write_provider(home, base_url, account_aliases)
+    write_model_list(home, base_url, models)
     write_models_dev(home)
     try:
         instructions = (home / '.claude/AGENTS.md').read_text() + '\n' + ssh_path.read_text()
