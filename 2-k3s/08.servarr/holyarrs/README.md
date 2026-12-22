@@ -42,6 +42,12 @@ Then check in `GET /api/v1/titles/{id}/subtitles` that every file shows `"from":
 
 Greek and Russian subtitles are translated from English by `mt-translate` in this namespace, local MT models on CPU (`images/mt-translate/README.md`). HolyArrs reaches it with its `openai` translator: address `http://mt-translate.servarr.svc.cluster.local:8000/v1`, model `mt`, no key. Its NetworkPolicy admits only HolyArrs, and `MtTranslateDown` fires after 15 minutes without a replica. HolyArrs's translator Test button asks for English to Spanish, so against `mt-translate` it always reports a refusal; real Greek and Russian jobs are not affected. To switch it off, point the translator elsewhere with `PUT /api/v1/settings/subtitles/translator`; with `mt-translate` down, HolyArrs fails each translation and tries that file again a day later.
 
+## Plugins
+
+After a worker reboot, or a move to a worker whose NFS device number differs, the Whisper Subtitles plugin stays off until the owner opens it on the Plugins page, checks its folders and presses Save once. HolyArrs 1.4.12 saves the device and inode number of each chosen folder and refuses to start the plugin when either changes (`openFolder` in `app/backend/internal/plugins/folders_linux.go`). The inodes come from TrueNAS and stay the same, but each worker gives `/mnt/k3s-media` a device number when it mounts the share. On 2026-12-22 it was 48 on workers 61 and 62, and 49 on 63 and 64.
+
+Pinning HolyArrs to one worker doesn't help: worker-61 itself went from 49 to 48 when it rebooted that day. The lasting fix has to come from upstream. `HolyArrsPluginOff` fires when HolyArrs switches a plugin off, and clears after an hour even if the plugin is still off.
+
 ## Clean-up rules
 
 These replace Jellysweep (60 days since added and since last played, 60 days in "Leaving soon"), set on 2026-12-20 under Library > Clean-up rules:

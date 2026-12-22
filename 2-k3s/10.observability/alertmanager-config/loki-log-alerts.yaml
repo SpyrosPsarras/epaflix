@@ -213,6 +213,39 @@ data:
                 permission and the failing job's log in namespace renovate:
                 {namespace="renovate"} |= "Could not ensure issue"
 
+      # HolyArrs switches a plugin off by itself and logs it once. It does this
+      # when a chosen folder has a new device number (2026-12-22, see
+      # 08.servarr/holyarrs/README.md), when a plugin leaves the signed list and
+      # when a plugin exits. The owner's own Stop does not log these lines.
+      - name: holyarrs-plugins
+        rules:
+          - alert: HolyArrsPluginOff
+            # 1h, not minutes: a drain can move HolyArrs and Loki together.
+            expr: |
+              sum by (plugin, reason) (
+                count_over_time(
+                  {namespace="servarr", container="holyarrs"}
+                  | regexp `^[0-9/]+ [0-9:]+ plugins: (?P<plugin>\S+) (?P<reason>(?:not started, disabled|stopped and disabled|stopped on its own).*)`
+                  | plugin!=""
+                  [1h]
+                )
+              ) > 0
+            for: 0m
+            labels:
+              severity: warning
+              component: holyarrs
+            annotations:
+              summary: "HolyArrs switched off its plugin {{ $labels.plugin }}"
+              description: >-
+                Reason: {{ $labels.reason }}.
+                If a folder moved or changed, the owner opens the plugin on the
+                HolyArrs Plugins page, checks its folders and presses Save once.
+                For any other reason, read the plugin's own lines in Grafana →
+                Explore → Loki:
+                {namespace="servarr", container="holyarrs"} |= "{{ $labels.plugin }}"
+                HolyArrs logs this only once, so this alert clears by itself
+                after 1h while the plugin is still off. Check the Plugins page.
+
       # Discord agents and the Windmill deploy (2-k3s/35.discord, 34.windmill).
       # Namespace-scoped selectors, so the ruler echo cannot match. DiscordModelUsageHigh
       # reads the transcripts but counts the parsed client_backend field, never chat text.

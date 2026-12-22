@@ -1,4 +1,5 @@
 # Each case gets its own stream and 20-minute slot so cases in one namespace never add up.
+# HolyArrsPluginOff looks back 1h, so its cases take 70-minute slots.
 # 24h-window cases take 25-hour slots, so no other case's lines fall inside their window.
 # count repeats lines in order up to that many lines.
 - name: agent-five-errors
@@ -145,4 +146,38 @@
     - '2026-11-09T12:00:00Z {"kind": "transcript", "request_id": "0a1b2c3d", "model": "claude-sonnet", "client_backend": "work", "stream": true, "account": "synthetic", "turn_role": "user", "turn": "add the new film to the watchlist", "reply": "Done."}'
     - '2026-11-09T12:00:00Z {"kind": "transcript", "request_id": "0a1b2c3d", "model": "claude-sonnet", "client_backend": "homelab", "stream": true, "account": "synthetic", "turn_role": "user", "turn": "add the new film to the watchlist", "reply": "Done."}'
     - '2026-11-09T12:00:00Z [emit-transcripts] watching /var/lib/cliproxy/logs'
+  fires: false
+- name: plugin-folder-moved
+  alert: HolyArrsPluginOff
+  namespace: servarr
+  container: holyarrs
+  slot_minutes: 70
+  lines:
+    - '2026/12/22 11:39:57 plugins: whisper-subtitles not started, disabled: a folder this plugin uses moved or changed: choose it again (movies: /media/movies is another folder now)'
+  fires: true
+- name: plugin-off-signed-list
+  alert: HolyArrsPluginOff
+  namespace: servarr
+  container: holyarrs
+  slot_minutes: 70
+  lines:
+    - '2026/12/20 22:52:55 plugins: flaresolverr stopped and disabled: plugin is not on the signed plugin list: flaresolverr 1.0.1'
+  fires: true
+- name: plugin-exited
+  alert: HolyArrsPluginOff
+  namespace: servarr
+  container: holyarrs
+  slot_minutes: 70
+  lines:
+    - '2026/12/22 09:01:56 plugins: slskd stopped on its own (exit status 1)'
+  fires: true
+- name: plugin-running-or-stopped-by-owner
+  alert: HolyArrsPluginOff
+  namespace: servarr
+  container: holyarrs
+  slot_minutes: 70
+  lines:
+    - '2026/12/22 06:02:56 plugin whisper-subtitles: whisper-subtitles started (build 06d25a635897): 3 folders, sync true (1 jobs at once, check only false, 0 jobs waiting), subtitle site true'
+    - '2026/12/22 11:39:21 plugin whisper-subtitles: whisper-subtitles stopped'
+    - '2026/12/22 11:39:56 WARN plugins: not started plugin=whisper-subtitles err="a folder this plugin uses moved or changed: choose it again (movies: /media/movies is another folder now)"'
   fires: false
