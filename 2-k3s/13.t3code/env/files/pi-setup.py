@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import sys
 import tempfile
+import time
 import urllib.request
 
 
@@ -28,6 +29,7 @@ LOCAL_MODEL_CONTEXT_WINDOW = 94208
 # A cold 90K-token prompt on llama-server reads for about 311 s before the first byte; Pi's default is 300 s.
 HTTP_IDLE_TIMEOUT_MS = 600000
 PROXY_ERRORS = (HTTPException, OSError, ValueError, RecursionError)
+MODELS_DEV_URL = 'https://models.dev/api.json'
 
 
 def atomic_write(path, content):
@@ -110,6 +112,23 @@ def fetch_model_limits(base_url):
     return limits
 
 
+# pi-cliproxyapi-provider never fetches models.dev at startup, so new models lack thinking support until refreshed.
+# Same snapshot as `/cliproxyapi refresh metadata`; the provider parses the raw catalog on load.
+def write_models_dev(home):
+    try:
+        request = urllib.request.Request(MODELS_DEV_URL, headers={'User-Agent': 'pi-setup'})
+        with urllib.request.urlopen(request, timeout=20) as response:
+            catalog = json.load(response)
+        anthropic = catalog.get('anthropic') if isinstance(catalog, dict) else None
+        if not isinstance(anthropic, dict) or not isinstance(anthropic.get('models'), dict):
+            raise ValueError
+    except PROXY_ERRORS:
+        print('pi-setup: models.dev unavailable; previous metadata kept', file=sys.stderr)
+        return
+    atomic_write(home / '.cache/pi-cliproxyapi-provider/models-dev-api.json',
+                 json.dumps({'fetchedAt': int(time.time() * 1000), 'data': catalog}))
+
+
 def write_provider(home, base_url, account_aliases):
     if not base_url:
         print('pi-setup: ANTHROPIC_BASE_URL is empty; previous provider config kept', file=sys.stderr)
@@ -169,6 +188,7 @@ def write(home, safety_entry, ssh_path=Path('/scripts/homelab-ssh.md')):
     account_aliases, account_overrides = fetch_account_models(base_url)
     write_models(home, base_url, account_overrides, fetch_model_limits(base_url))
     write_provider(home, base_url, account_aliases)
+    write_models_dev(home)
     try:
         instructions = (home / '.claude/AGENTS.md').read_text() + '\n' + ssh_path.read_text()
     except OSError:
