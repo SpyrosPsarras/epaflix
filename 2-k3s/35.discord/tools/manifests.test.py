@@ -299,7 +299,12 @@ class MediaTests(AgentChecks, unittest.TestCase):
         for marker in [
             "GET /artists/lookup", "term=mbid:<mbid>", "ask_albums",
             '{"kind": "artist", "id": "mbid:<mbid>", "albums": ["<album mbid>"]}',
-            "always send `albums`", "POST /titles/<title_id>/search", '"album_id": <album id>',
+            "`\"pending\": true`", "POST /titles/<title_id>/search", '"album_id": <album id>',
+            # a whole-artist ask turns albums back on that the owner switched off
+            "the same call without `albums`, only when the lookup shows no `title_id`.",
+            "For an artist already in the library, always send `albums`",
+            "Delete with the same two steps as for movies: `POST /titles/<title_id>/delete` for the whole artist, or add `\"album_id\": <album id>` to both calls",
+            "`GET /titles/<title_id>/albums` without `included`",
         ]:
             self.assertIn(marker, section)
         for path in ["media/AGENTS.md", "media/network-policy.yaml", "media/secrets.enc.yaml"]:

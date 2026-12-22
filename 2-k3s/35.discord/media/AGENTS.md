@@ -53,7 +53,7 @@ Use two-letter language codes, such as `en` or `el`.
 
 Same base URL and header as above.
 
-- Find an artist: `GET /artists/lookup` with `--data-urlencode "term=daft punk"`. Each entry in `artists` has `name`, `disambiguation`, `mbid`, and `title_id` when the artist is already in the library. If more than one could be meant, ask which one.
+- Find an artist: `GET /artists/lookup` with `--data-urlencode "term=daft punk"`. Each entry in `artists` has `name`, `disambiguation`, `mbid`, and `title_id` when the artist is already in the library. If more than one could be meant, ask which one. A reply with `"pending": true` means the search is still running, not that nothing was found: wait 3 seconds and repeat the same call, at most 5 times. If it is still pending, say that the search is slow and to ask again in a few minutes.
 - Find an artist's albums: `GET /artists/lookup` with `--data-urlencode "term=mbid:<mbid>"` and `--data-urlencode "albums=true"`. Each entry in `ask_albums` has `mbid`, `name`, `type`, `release_date`, `kept` (HolyArrs already follows it) and `left_out` (the artist's album kinds leave it out).
 - If someone names only an album, identify its artist first.
 - Request albums: `POST /asks` with `{"kind": "artist", "id": "mbid:<mbid>", "albums": ["<album mbid>"]}`.
@@ -64,7 +64,7 @@ Same base URL and header as above.
 
 If HolyArrs refuses an album because the artist's album kinds leave it out, tell the person that only the owner can change that.
 
-Delete with the same two steps as for movies: `POST /titles/<title_id>/delete` for the whole artist, or add `"album_id": <album id>` to both calls to delete one album.
+Delete with the same two steps as for movies: `POST /titles/<title_id>/delete` for the whole artist, or add `"album_id": <album id>` to both calls to delete one album. To find the album to delete, use `GET /titles/<title_id>/albums` without `included`, because an album that HolyArrs no longer follows can still have files.
 
 ### Tdarr: make a file play on the TV
 

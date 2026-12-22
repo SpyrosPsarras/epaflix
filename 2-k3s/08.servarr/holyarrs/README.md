@@ -73,7 +73,9 @@ The pick rules `WEB-2160p`, `Remux-1080p - Anime` and `UHD Bluray + WEB` were im
 
 Music uses `Music: keep what's there`: it accepts anything from medium-bitrate lossy up, takes the best release found for a new album, and stops looking for upgrades once a file is medium-bitrate lossy or better.
 
-Known limit: HolyArrs reads the audio format from the release name, and it does not recognise `ak320`. It refuses such a release with "the name gives no audio format or bit rate" even when the files are 320 kbps. Choose it by hand if it is the only one; no custom rule covers it.
+Known limit: HolyArrs reads the audio format from the release name, and it does not recognise `ak320`. It refuses such a release with "the name gives no audio format or bit rate" even when the files are 320 kbps. Choose it by hand if it is the only one; no custom rule covers it. After such an import the quality stays unknown, so HolyArrs keeps looking for a better copy of those tracks.
+
+Known limit: in 1.4.12 a bonus track whose name contains another track's name, such as a remix, can take that track's place when its file is bigger. The import then reports the album as complete. After an import, look in `GET /api/v1/imports` for "a bigger file in the same download holds the same track". To fix it, import the right file by hand with `"replace": true` (`POST /api/v1/manual-import`).
 
 HolyArrs extracts RAR-packed torrents into the library itself (an extracted copy, not a hardlink), so it covers Unpackerr's job.
 
