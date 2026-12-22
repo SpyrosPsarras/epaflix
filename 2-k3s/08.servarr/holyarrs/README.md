@@ -71,6 +71,12 @@ HolyArrs only spares a requested title until it is available. It has no equivale
 
 The pick rules `WEB-2160p`, `Remux-1080p - Anime` and `UHD Bluray + WEB` were imported on 2026-12-06 from the Configarr-built Sonarr and Radarr profiles, and nothing re-syncs them from TRaSH Guides. HolyArrs's TRaSH sync (`POST /api/v1/pick-rules/{id}/trash`) replaces a rule's whole trait list with plain TRaSH scores. Tested on copies on 2026-12-20, it would drop the owner's overrides: DTS ranked last at -1 for movies (Jellyfin direct-streams, and DTS needs Tdarr), and the custom WEB-2160p and anime scores; TRaSH gives DTS X 4500 and TrueHD Atmos 5000. A future sync must first add those overrides back and be tested on a copy of each rule.
 
+Music uses `Music: keep what's there`: it accepts anything from medium-bitrate lossy up, takes the best release found for a new album, and stops looking for upgrades once a file is medium-bitrate lossy or better.
+
+Known limit: HolyArrs reads the audio format from the release name, and it does not recognise `ak320`. It refuses such a release with "the name gives no audio format or bit rate" even when the files are 320 kbps. Choose it by hand if it is the only one; no custom rule covers it. After such an import the quality stays unknown, so HolyArrs keeps looking for a better copy of those tracks.
+
+Known limit: in 1.4.12 a bonus track whose name contains another track's name, such as a remix, can take that track's place when its file is bigger. The import then reports the album as complete. This applies to every music download, including albums requested through the Discord `#media` bot, which cannot see the mistake either. After an import, look in `GET /api/v1/imports` for "a bigger file in the same download holds the same track". To fix it, import the right file by hand with `"replace": true` (`POST /api/v1/manual-import`).
+
 HolyArrs extracts RAR-packed torrents into the library itself (an extracted copy, not a hardlink), so it covers Unpackerr's job.
 
 ## Prowlarr

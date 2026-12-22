@@ -4,7 +4,7 @@ Lidarr manages music downloads and imports into `/media/music` on `servarr-media
 
 The app reads PostgreSQL settings and a read-only passfile from `servarr-postgres`. Its password environment variable stays empty so startup connection-string logs do not expose it. The API key comes from `music-stack/lidarr-api-key`.
 
-`https://lidarr.epaflix.com` uses Traefik forward auth and permits only `authentik Admins`. Lidarr uses External authentication, so its internal `/initialize.json` endpoint can reveal the API key. `lidarr-ingress` permits TCP 8686 only from Traefik, same-namespace Prowlarr, Configarr, digarr, Soularr and HolyArrs pods, and the openclaw agent in `discord-media`. Prometheus can reach only exportarr on TCP 9708. The ServiceMonitor sets `jobLabel: app`, yielding `job="lidarr"`.
+`https://lidarr.epaflix.com` uses Traefik forward auth and permits only `authentik Admins`. Lidarr uses External authentication, so its internal `/initialize.json` endpoint can reveal the API key. `lidarr-ingress` permits TCP 8686 only from Traefik, same-namespace Prowlarr, Configarr, digarr, Soularr and HolyArrs pods. Prometheus can reach only exportarr on TCP 9708. The ServiceMonitor sets `jobLabel: app`, yielding `job="lidarr"`.
 
 Kube-router still permits traffic from a pod's own node, including host-network pods on that node. This accepted cluster limit also applies here. Other Servarr apps are unchanged.
 
