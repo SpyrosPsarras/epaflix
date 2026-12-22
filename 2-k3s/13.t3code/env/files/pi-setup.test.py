@@ -147,6 +147,24 @@ class SetupTests(unittest.TestCase):
             self.assertEqual(request.get_header('Authorization'), f'Bearer {token}')
             self.assertEqual(call.kwargs['timeout'], 5)
 
+    def test_model_list_snapshot_refreshes_and_survives_bad_answers(self):
+        key = base64.urlsafe_b64encode(b'cliproxy\nhttp://proxy.test/v1').decode().rstrip('=')
+        cache = self.home / '.cache/pi-cliproxyapi-provider' / key / 'cpa-models.json'
+        opus = {'id': 'claude-opus-5-6', 'object': 'model', 'owned_by': 'anthropic', 'created': 1797800000}
+        self.model_response.read.return_value = json.dumps(
+            {'data': [opus, opus, {'id': ' '}, {'object': 'model'}, 'junk']}).encode()
+        self.write('http://proxy.test/')
+        snapshot = json.loads(cache.read_text())
+        self.assertEqual(snapshot['data'], [opus])
+        self.assertIsInstance(snapshot['fetchedAt'], int)
+
+        for answer in [b'{broken', b'{"data": null}', b'{"data": []}']:
+            with self.subTest(answer=answer):
+                self.model_response.read.return_value = answer
+                with contextlib.redirect_stderr(io.StringIO()):
+                    self.write()
+                self.assertEqual(json.loads(cache.read_text()), snapshot)
+
     def test_models_dev_snapshot_refreshes_without_proxy_token(self):
         cache = self.home / '.cache/pi-cliproxyapi-provider/models-dev-api.json'
         catalog = {'anthropic': {'models': {'claude-opus-5-6': {'id': 'claude-opus-5-6', 'reasoning': True}}}}
