@@ -213,38 +213,64 @@ data:
                 permission and the failing job's log in namespace renovate:
                 {namespace="renovate"} |= "Could not ensure issue"
 
-      # HolyArrs switches a plugin off by itself and logs it once. It does this
-      # when a chosen folder has a new device number (2026-12-22, see
-      # 08.servarr/holyarrs/README.md), when a plugin leaves the signed list and
-      # when a plugin exits. The owner's own Stop does not log these lines.
+      # HolyArrs switches a plugin off by itself and logs it once: when it refuses
+      # a chosen folder, when a plugin leaves the signed list and when a plugin
+      # exits. The owner's own Stop does not log these lines. A restart can bring
+      # the plugin back, so this waits 30m for it.
       - name: holyarrs-plugins
         rules:
           - alert: HolyArrsPluginOff
-            # 1h, not minutes: a drain can move HolyArrs and Loki together.
+            # Last "off" line against the plugin's last own output, which only a
+            # running plugin writes. The 2s (2e9 ns) margin is for output that a
+            # dying plugin still had in its pipe.
             expr: |
-              sum by (plugin, reason) (
-                count_over_time(
-                  {namespace="servarr", container="holyarrs"}
+              (
+                max_over_time(
+                  {namespace="servarr", container="holyarrs"} |= " plugins: "
                   | regexp `^[0-9/]+ [0-9:]+ plugins: (?P<plugin>\S+) (?P<reason>(?:not started, disabled|not started after list check|stopped and disabled|stopped on its own).*)`
                   | plugin!=""
-                  [1h]
-                )
-              ) > 0
-            for: 0m
+                  | label_format at=`{{ __timestamp__ | unixEpochNanos }}`
+                  | unwrap at
+                  [24h]
+                ) by (plugin, reason)
+              ) unless on (plugin) (
+                max_over_time(
+                  {namespace="servarr", container="holyarrs"}
+                  | regexp `^[0-9/]+ [0-9:]+ plugin (?P<plugin>\S+): `
+                  | plugin!=""
+                  | label_format at=`{{ __timestamp__ | unixEpochNanos }}`
+                  | unwrap at
+                  [24h]
+                ) by (plugin)
+                > on (plugin)
+                max_over_time(
+                  {namespace="servarr", container="holyarrs"} |= " plugins: "
+                  | regexp `^[0-9/]+ [0-9:]+ plugins: (?P<plugin>\S+) (?:not started, disabled|not started after list check|stopped and disabled|stopped on its own)`
+                  | plugin!=""
+                  | label_format at=`{{ __timestamp__ | unixEpochNanos }}`
+                  | unwrap at
+                  [24h]
+                ) by (plugin) + 2e9
+              )
+            for: 30m
             labels:
               severity: warning
               component: holyarrs
             annotations:
-              summary: "HolyArrs switched off its plugin {{ $labels.plugin }}"
+              summary: "HolyArrs plugin {{ $labels.plugin }} is still off after 30m"
               description: >-
-                Reason: {{ $labels.reason }}.
-                If a folder moved or changed, the owner opens the plugin on the
-                HolyArrs Plugins page, checks its folders and presses Save once.
+                HolyArrs switched it off and it has not run since. Reason:
+                {{ $labels.reason }}.
+                If a folder moved or changed, first read what the init container
+                key-permissions of the holyarrs pod logged ("plugin folders:").
+                It should have refreshed the folder's device number at start.
+                Last resort: the owner opens the plugin on the HolyArrs Plugins
+                page, checks its folders and presses Save once.
                 For any other reason, read the plugin's own lines in Grafana →
                 Explore → Loki:
                 {namespace="servarr", container="holyarrs"} |= "{{ $labels.plugin }}"
-                HolyArrs logs this only once, so this alert clears by itself
-                after 1h while the plugin is still off. Check the Plugins page.
+                This alert clears by itself a day after the plugin was switched
+                off, even if it is still off.
 
       # Discord agents and the Windmill deploy (2-k3s/35.discord, 34.windmill).
       # Namespace-scoped selectors, so the ruler echo cannot match. DiscordModelUsageHigh

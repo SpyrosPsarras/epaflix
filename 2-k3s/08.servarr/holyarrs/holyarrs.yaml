@@ -52,7 +52,58 @@ spec:
       initContainers:
         - name: key-permissions
           image: docker.io/library/python
-          command: [sh, -c, "[ ! -e /config/holyarrs.key ] || chmod 600 /config/holyarrs.key"]
+          command:
+            - sh
+            - -c
+            - |
+              [ ! -e /config/holyarrs.key ] || chmod 600 /config/holyarrs.key || exit 1
+              timeout -s KILL 30 python3 -c "$0" || echo "plugin folders: check did not finish, HolyArrs starts anyway"
+          # HolyArrs turns a plugin off when the device number of a chosen folder changes, and
+          # NFS gets a new one per worker and per mount. This refreshes the saved number when
+          # path and inode are unchanged; any other change is left for HolyArrs to refuse.
+          # Remove this script once a release fixes https://github.com/HolyArrs/HolyArrs/issues/2742.
+          args:
+            - |
+              import json, os
+              STATE = "/config/plugins/state.json"
+
+              def refresh():
+                  if not os.path.exists(STATE):
+                      return "no plugins installed"
+                  with open("/proc/self/mountinfo") as f:
+                      mounts = [line.split(" - ") for line in f]
+                  if not any(m[0].split()[4] == "/media" and m[1].split()[0] in ("nfs", "nfs4") for m in mounts):
+                      return "/media is not on NFS, nothing changed"
+                  media = os.stat("/media").st_dev
+                  with open(STATE) as f:
+                      state = json.load(f)
+                  changed = []
+                  for plugin, entry in state["plugins"].items():
+                      for name, grant in ((entry.get("approval") or {}).get("grants") or {}).items():
+                          path, dev, ino = grant["path"], grant["dev"], grant["ino"]
+                          if type(dev) is not int or type(ino) is not int:
+                              raise TypeError("dev or ino is not a number")
+                          if not path.startswith("/media/") or os.path.realpath(path) != path or not os.path.isdir(path):
+                              continue
+                          now = os.stat(path)
+                          if now.st_dev == media and now.st_ino == ino and now.st_dev != dev:
+                              grant["dev"] = now.st_dev
+                              changed.append(f"{plugin}/{name} {dev} -> {now.st_dev}")
+                  if not changed:
+                      return "nothing to change"
+                  # The same temp name and rename as HolyArrs uses, so a crash leaves the old file.
+                  with open(STATE + ".new", "w") as f:
+                      os.fchmod(f.fileno(), os.stat(STATE).st_mode & 0o777)
+                      json.dump(state, f, indent=2, ensure_ascii=False)
+                      f.flush()
+                      os.fsync(f.fileno())
+                  os.replace(STATE + ".new", STATE)
+                  return "device number refreshed: " + ", ".join(changed)
+
+              try:
+                  print("plugin folders:", refresh())
+              except Exception as e:
+                  print("plugin folders: nothing changed:", repr(e))
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -67,6 +118,9 @@ spec:
           volumeMounts:
             - name: config
               mountPath: /config
+            - name: media
+              mountPath: /media
+              readOnly: true
       containers:
         - name: holyarrs
           image: holyarrs/holyarrs

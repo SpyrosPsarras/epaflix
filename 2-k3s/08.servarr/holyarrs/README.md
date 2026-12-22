@@ -44,9 +44,11 @@ Greek and Russian subtitles are translated from English by `mt-translate` in thi
 
 ## Plugins
 
-After a worker reboot, or a move to a worker whose NFS device number differs, the Whisper Subtitles plugin stays off until the owner opens it on the Plugins page, checks its folders and presses Save once. HolyArrs 1.4.12 saves the device and inode number of each chosen folder and refuses to start the plugin when either changes (`openFolder` in `app/backend/internal/plugins/folders_linux.go`). The inodes come from TrueNAS and stay the same, but each worker gives `/mnt/k3s-media` a device number when it mounts the share. On 2026-12-22 it was 48 on workers 61 and 62, and 49 on 63 and 64.
+HolyArrs 1.4.12 saves the device and inode number of each folder chosen for a plugin and refuses to start the plugin when either changes (`openFolder` in `app/backend/internal/plugins/folders_linux.go`). The inodes come from TrueNAS and stay the same, but each worker gives `/mnt/k3s-media` a device number when it mounts the share. On 2026-12-22 it was 48 on workers 61 and 62 and 49 on 63 and 64, so a move switched the Whisper Subtitles plugin off. Pinning HolyArrs to one worker doesn't help: worker-61 itself went from 49 to 48 when it rebooted that day.
 
-Pinning HolyArrs to one worker doesn't help: worker-61 itself went from 49 to 48 when it rebooted that day. The lasting fix has to come from upstream. `HolyArrsPluginOff` fires when HolyArrs switches a plugin off, and clears after an hour even if the plugin is still off.
+The init container `key-permissions` works around this at every pod start. In `/config/plugins/state.json` it refreshes the saved device number of a folder under `/media` on NFS whose path and inode are unchanged. HolyArrs still refuses any other change. It logs one line, `plugin folders: ...`, and never blocks the start. The workaround goes once a release fixes [HolyArrs#2742](https://github.com/HolyArrs/HolyArrs/issues/2742).
+
+`HolyArrsPluginOff` fires when HolyArrs switched a plugin off and it has not run for 30 minutes since, across restarts. It clears a day after the switch-off even if the plugin is still off. The init container never turns a plugin back on, so as a last resort the owner opens it on the Plugins page, checks its folders and presses Save once.
 
 ## Clean-up rules
 
