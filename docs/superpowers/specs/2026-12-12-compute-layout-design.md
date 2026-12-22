@@ -10,7 +10,7 @@ Spyros chose O2 on 2026-12-12, with these changes:
 - D2. The descheduler ships in dry run only, limited to workers 61 to 63. Its pod filter also skips the volume-backup Job pods (label `app.kubernetes.io/component=volume-backup`). Real evictions need Spyros's yes after the first dry-run report.
 - D3. Nick gets one more VM, not two: nick-2 on evanthoulaki, with 8 GiB (balloon equal to memory) and a 100 GiB disk. It mounts the same TrueNAS share as nick 1041. The migration work builds it. Section 5 and the host table below planned for two VMs; the table now shows one.
 - D4 (2026-12-19). The three k3s masters are the same size, sized to need: 4 vCPU and 6 GiB each. Over 14 days the most any master used was about 3 GiB of memory and about 0.5 cores. This replaces sizing master-52 by the same share of its host as the others, which had left it at 10 vCPU and 12 GiB. Workers keep the sizes above. master-52 keeps `cpu: x86-64-v3`, which its live migration from takaros (Xeon E5-2623 v4) to patroklos (E5-2650 v3) needed; 51 and 53 use `cpu: host`.
-- D5 (2026-12-20). Takaros RAID cache (F25). The master-52 shrink kept failing the F24 etcd fsync gate because takaros' SSD write latency stalled fsync during the PBS backup window. Moving the SSD behind the P440ar cache fixed it: sdb write latency fell from 9.2 ms to a 0.087 ms median, and master-51 etcd fsync p99 in the PBS backup window fell to about 4 ms, well under the 100 ms gate. The pre-change controller config is saved at /root/takaros-ssacli-config-2026-12-20.txt on takaros. To undo, run in order: `ssacli ctrl slot=0 ld 2 modify caching=disable`, then `ssacli ctrl slot=0 array B modify ssdsmartpath=enable`.
+- D5 (2026-12-20). Takaros RAID cache (F25). The master-52 shrink kept failing the F24 etcd fsync gate because takaros' SSD write latency stalled fsync during the PBS backup window. The fix moved the SSD behind the P440ar's battery-backed cache: `ssdsmartpath=disable` on array B and `caching=enable` on LD 2 of the HP P440ar. Both latency values below are medians: sdb write latency fell from 9.2 ms to 0.087 ms, and master-51 etcd fsync p99 in the 20:00–23:00 UTC WAL fsync window fell to about 4 ms, well under the 100 ms gate. The pre-change controller config is saved at /root/takaros-ssacli-config-2026-12-20.txt on takaros. To undo, run in order: `ssacli ctrl slot=0 ld 2 modify caching=disable`, then `ssacli ctrl slot=0 array B modify ssdsmartpath=enable`.
 
 The agent prepares the request, descheduler and alert PRs. After both resizes are verified, it moves the CNPG primary to 61, merges those PRs and runs one pass of targeted restarts.
 
@@ -186,7 +186,7 @@ The established tool for the third is the Kubernetes descheduler with its `LowNo
 - **Keep 61 and 63 at 16 vCPU.** Fewer vCPUs would only cap those bursts. The kubelet reports 15.5 allocatable cores against 8 physical cores per HP. That is harmless while all CPU requests together, about 13 cores, stay far below the three workers' allocatable.
 - **Don't grow worker-62.** patroklos has 40 threads at 7% average, but worker-62's root disk is a zvol on TrueNAS (`sync=disabled`), and every TrueNAS stop takes 62 down. A bigger 62 would draw more pods there, which grows the part of the cluster that goes down with TrueNAS. At 24 GiB it already does its job: the third host for CNPG, and N-1 capacity.
 - **Give TrueNAS nothing more.** Its ARC hit rate is 95%, and its CPU is at 7.5%.
-- **Optional, outside this work:** master-52 has 10 vCPU and 12 GiB but uses 0.45 cores and about 3 GiB. Shrinking it to 4 vCPU and 6 GiB, like the other masters, would free 6 GiB on patroklos.
+- **master-52 resized to 4 vCPU and 6 GiB (D4), on 2026-12-21.** It had 10 vCPU and 12 GiB but used 0.45 cores and about 3 GiB. The shrink freed 6 GiB on patroklos.
 
 ### 3. Worker memory and N-1
 
@@ -310,7 +310,7 @@ O2 now. Buy and fit 2 × E5-2680 v4 per HP host only when the trigger in 7 fires
 | --- | --- | --- | --- | --- |
 | takaros | 125.8 | nick 8, master-51 6, worker-61 **64**, Pi-hole 0.5, jump-box 0.5 | 79.0 | 43.8 |
 | evanthoulaki | 188.8 | pdm 4, vidar 3, master-53 6, worker-63 **64**, Pi-hole 0.5, nick-2 8 | 85.5 | 100.3 |
-| patroklos | 125.8 | TrueNAS 64, worker-62 24, master-52 12, PBS 8, Pi-hole 0.5 | 108.5 | about 11 after its 4 GiB ARC (MemAvailable 25.1 now) |
+| patroklos | 125.8 | TrueNAS 64, worker-62 24, master-52 6, PBS 8, Pi-hole 0.5 | 102.5 | about 17 after its 4 GiB ARC (MemAvailable 25.1, historical) |
 | shypowder | 31.3 | worker-64 25.6, Pi-hole 0.5 | 26.1 | 2.2, unchanged |
 
 These are configured budgets, not measured free memory.
