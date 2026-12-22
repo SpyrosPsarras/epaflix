@@ -149,4 +149,22 @@ if ! echo "$out" | grep -q "Enabling persistent network filter and lock"; then
 fi
 echo "ok"
 
+echo "== 10. the entrypoint as PID 1 exits on SIGTERM instead of waiting for SIGKILL =="
+cid=$(docker run -d --cap-add NET_ADMIN -e AIRVPN_USERNAME= -e AIRVPN_PASSWORD= "$IMAGE")
+trap 'docker rm -f "$cid" >/dev/null 2>&1 || true' EXIT
+for _ in $(seq 1 30); do
+  docker logs "$cid" 2>&1 | grep "bluetit running pid=" >/dev/null && break
+  sleep 1
+done
+if ! docker logs "$cid" 2>&1 | grep "bluetit running pid=" >/dev/null; then
+  echo "FAIL: the supervisor loop was never reached"; docker logs "$cid"; exit 1
+fi
+docker stop -t 10 "$cid" >/dev/null
+rc=$(docker inspect -f '{{.State.ExitCode}}' "$cid")
+if [ "$rc" != 0 ]; then
+  echo "FAIL: exit code $rc after docker stop (137 = SIGKILL after the grace period)"; exit 1
+fi
+docker rm -f "$cid" >/dev/null; trap - EXIT
+echo "ok"
+
 echo "ALL CHECKS PASSED"
