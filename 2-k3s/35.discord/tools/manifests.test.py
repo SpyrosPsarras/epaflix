@@ -1,10 +1,7 @@
 #!/usr/bin/env python3
 import json
-import os
 import re
-import shutil
 import subprocess
-import tempfile
 import unittest
 from pathlib import Path
 
@@ -18,8 +15,6 @@ PLUGIN_PATHS = [
     "/opt/openclaw-plugins/node_modules/@openclaw/searxng-plugin",
 ]
 DISCORD_KEYS = ["DISCORD_BOT_TOKEN", "DISCORD_GUILD_ID", "DISCORD_CHANNEL_ID", "DISCORD_ROLE_ID"]
-GUILD_ID = str(10**17 + 1)
-CHANNEL_ID = str(10**17 + 2)
 
 
 def documents(path):
@@ -51,21 +46,6 @@ def peers(policy):
                 namespace = peer["namespaceSelector"]["matchLabels"]["kubernetes.io/metadata.name"]
                 result.add((namespace, tuple(sorted(peer["podSelector"]["matchLabels"].items())), ports))
     return result
-
-
-def render(template, env):
-    with tempfile.TemporaryDirectory() as work:
-        config, state = Path(work, "config"), Path(work, "state")
-        config.mkdir()
-        (config / "openclaw.json").write_text(template)
-        (config / "AGENTS.md").write_text("agent rules")
-        run = subprocess.run(
-            ["node", str(ROOT / "images/openclaw-discord/render.mjs"), str(config), str(state)],
-            env={"PATH": os.environ["PATH"], **env}, capture_output=True, text=True,
-        )
-        rendered = state / "openclaw.json"
-        agents = state / "workspace/AGENTS.md"
-        return run, rendered.read_text() if rendered.exists() else None, agents.read_text() if agents.exists() else None
 
 
 class AgentChecks:
@@ -218,6 +198,12 @@ class AgentChecks:
         self.assertEqual(channel["autoArchiveDuration"], 10080)
         generator = documents(f"{self.APP}/kustomization.yaml")[0]["configMapGenerator"][0]
         self.assertEqual(sorted(generator["files"]), self.CONFIG_FILES)
+
+    def test_config_uses_only_what_render_config_fills(self):
+        # render.mjs in SpyrosPsarras/openclaw-discord-image fills these two IDs and refuses any other placeholder or an empty variable.
+        text = (DISCORD / f"{self.APP}/openclaw.json").read_text()
+        self.assertEqual(set(re.findall(r"__[A-Z0-9_]+__", text)), {"__DISCORD_GUILD_ID__", "__DISCORD_CHANNEL_ID__"})
+        self.assertEqual(set(re.findall(r"\$\{([A-Z0-9_]+)\}", text)), {"DISCORD_BOT_TOKEN", "DISCORD_ROLE_ID", "CLIPROXY_API_KEY"})
 
 
 
@@ -489,37 +475,6 @@ class WindmillTests(AgentChecks, unittest.TestCase):
         text = (DISCORD / "windmill/AGENTS.md").read_text()
         for marker in ['action: "channel-edit"', "only of the current thread"]:
             self.assertIn(marker, text)
-
-
-@unittest.skipUnless(shutil.which("node"), "node is not installed")
-class RenderTests(unittest.TestCase):
-    env = {"DISCORD_GUILD_ID": GUILD_ID, "DISCORD_CHANNEL_ID": CHANNEL_ID, "DISCORD_BOT_TOKEN": "t", "DISCORD_ROLE_ID": "r", "CLIPROXY_API_KEY": "k"}
-
-    def test_renders_ids_and_copies_agents(self):
-        run, rendered, agents = render((DISCORD / "media/openclaw.json").read_text(), self.env)
-        self.assertEqual(run.returncode, 0, run.stderr)
-        guild = json.loads(rendered)["channels"]["discord"]["guilds"][GUILD_ID]
-        self.assertEqual(list(guild["channels"]), [CHANNEL_ID])
-        self.assertIn("${DISCORD_BOT_TOKEN}", rendered)
-        self.assertEqual(agents, "agent rules")
-
-    def test_fails_on_empty_variable(self):
-        for name in ["DISCORD_CHANNEL_ID", "DISCORD_ROLE_ID"]:
-            run, rendered, _ = render((DISCORD / "media/openclaw.json").read_text(), {**self.env, name: ""})
-            self.assertNotEqual(run.returncode, 0)
-            self.assertIn(name, run.stderr)
-            self.assertIsNone(rendered)
-
-    def test_fails_on_non_numeric_id(self):
-        run, rendered, _ = render((DISCORD / "media/openclaw.json").read_text(), {**self.env, "DISCORD_GUILD_ID": '1", "x": "'})
-        self.assertNotEqual(run.returncode, 0)
-        self.assertIsNone(rendered)
-
-    def test_fails_on_leftover_placeholder(self):
-        run, rendered, _ = render('{"a": "__DISCORD_GUILD_ID__", "b": "__OTHER__"}', self.env)
-        self.assertNotEqual(run.returncode, 0)
-        self.assertIn("__OTHER__", run.stderr)
-        self.assertIsNone(rendered)
 
 
 if __name__ == "__main__":

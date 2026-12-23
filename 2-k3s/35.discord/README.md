@@ -101,7 +101,7 @@ A stale key makes that app's calls fail with HTTP 401.
 
 ## Upgrading OpenClaw
 
-Renovate opens one PR, group `openclaw-discord image`, that moves the base image and both `@openclaw` plugins in `images/openclaw-discord/` together. It never auto-merges. After the merge, `build-openclaw-discord.yml` pushes the image and prints its digest. Put that digest in `images:` of `media/kustomization.yaml` and `windmill/kustomization.yaml` in a second PR. `test.sh` runs the Gateway on a state dir with the PVC's mode and fails if OpenClaw complains about it. If the new version still rejects the config, the `render-config` init container fails and the agent stays down until it is fixed. The Deployments use `Recreate`, so the old pod is already gone.
+The image is built in [SpyrosPsarras/openclaw-discord-image](https://github.com/SpyrosPsarras/openclaw-discord-image). Renovate opens one PR there, group `openclaw-discord image`, that moves the base image and both `@openclaw` plugins together. It never auto-merges. After the merge, that repo publishes the image, and Renovate moves the digest in `media/kustomization.yaml` and `windmill/kustomization.yaml` here, which auto-merges and restarts both agents. `test.sh` runs the Gateway on a state dir with the PVC's mode and fails if OpenClaw complains about it. If the new version still rejects the config, the `render-config` init container fails and the agent stays down until it is fixed. The Deployments use `Recreate`, so the old pod is already gone.
 
 ## One-time owner setup
 
