@@ -9,7 +9,7 @@ spec:
   project: default
   source:
     repoURL: https://github.com/SpyrosPsarras/epaflix.git
-    targetRevision: main
+    targetRevision: deployed
     path: 2-k3s/30.democratic-csi
   destination:
     server: https://kubernetes.default.svc

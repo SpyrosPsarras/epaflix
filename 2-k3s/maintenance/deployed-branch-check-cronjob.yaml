@@ -1,0 +1,59 @@
+---
+# Argo CD follows branch `deployed`, which CI moves to each commit of main that passed.
+# A failed run on main therefore holds every deploy. This job then fails, and KubeJobFailedLastRun reports it.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: deployed-branch-check
+  namespace: kube-system
+  labels:
+    app: deployed-branch-check
+spec:
+  schedule: "*/30 * * * *"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 300
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      activeDeadlineSeconds: 300
+      backoffLimit: 2
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels:
+            app: deployed-branch-check
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: check
+              image: python:3.15-alpine
+              imagePullPolicy: IfNotPresent
+              command: ["python3", "/script/deployed-branch-check.py"]
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: script
+                  mountPath: /script
+                  readOnly: true
+              resources:
+                requests:
+                  cpu: "10m"
+                  memory: "32Mi"
+                limits:
+                  cpu: "250m"
+                  memory: "128Mi"
+          volumes:
+            - name: script
+              configMap:
+                name: deployed-branch-check-script
+                defaultMode: 0444

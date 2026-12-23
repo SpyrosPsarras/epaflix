@@ -90,6 +90,7 @@ jobs:
           python3 2-k3s/41.overlook/tools/manifests.test.py -v
           python3 2-k3s/21.tailscale/policy.test.py -v
           python3 2-k3s/maintenance/system-upgrade/plans/plans.test.py -v
+          python3 2-k3s/maintenance/deployed-branch-check.test.py -v
           python3 2-k3s/30.democratic-csi/mount-propagation.test.py -v
           python3 inputs/infra/test_inputs.py -v
           python3 .github/hooks/test-code-images.py -v

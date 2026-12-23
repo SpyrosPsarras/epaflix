@@ -1,8 +1,10 @@
 # epaflix
 
-A homelab as code. Four Proxmox hosts run the VMs: TrueNAS for storage and seven k3s nodes: three masters and one worker per host. Argo CD deploys everything under `2-k3s` from `main`. Secrets are SOPS files named `*.enc.yaml` that one age key decrypts.
+A homelab as code. Four Proxmox hosts run the VMs: TrueNAS for storage and seven k3s nodes: three masters and one worker per host. Argo CD deploys everything under `2-k3s` from branch `deployed`, which CI moves to each commit of `main` that passed. Secrets are SOPS files named `*.enc.yaml` that one age key decrypts.
 
 Host provisioning (TrueNAS apps and scripts, Proxmox host notes, Proxmox Backup Server config, Pi-hole DNS, the SSH inventory, ESPHome firmware) lives in the private repository [`homelab/homelab-infra`](https://git.epaflix.com/homelab/homelab-infra), with the same `0-truenas/`, `1-proxmox/` and `3-devices/` folders. Paths below under those folders are in that repository.
+
+When CI on `main` fails, nothing new deploys, and `KubeJobFailedLastRun` reports CronJob `deployed-branch-check`. Rerun a flaky job, or fix `main` with a PR. In an emergency the owner can deploy `main` untested with `git push origin origin/main:deployed`.
 
 | Folder | Holds |
 | --- | --- |

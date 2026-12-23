@@ -8,7 +8,7 @@ spec:
   project: default
   source:
     repoURL: https://github.com/SpyrosPsarras/epaflix.git
-    targetRevision: main
+    targetRevision: deployed
     path: 2-k3s/21.vidar-edge
   destination:
     server: https://kubernetes.default.svc

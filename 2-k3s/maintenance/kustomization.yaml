@@ -13,12 +13,17 @@ resources:
   - helm-manager-drift-cronjob.yaml
   - star-gr-download-cronjob.yaml
   - nebula-sync-cronjob.yaml
+  - deployed-branch-check-cronjob.yaml
 
 configMapGenerator:
   - name: aaaa-tripwire-script
     namespace: kube-system
     files:
       - files/aaaa-tripwire.sh
+  - name: deployed-branch-check-script
+    namespace: kube-system
+    files:
+      - files/deployed-branch-check.py
   - name: torrent-hnr-check-script
     namespace: servarr
     files:
