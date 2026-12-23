@@ -50,7 +50,7 @@ The init container `key-permissions` works around this at every pod start. In `/
 
 `HolyArrsPluginOff` fires when HolyArrs switched a plugin off and it has not run for 30 minutes since, across restarts. It clears a day after the switch-off even if the plugin is still off. The init container never turns a plugin back on, so as a last resort the owner opens it on the Plugins page, checks its folders and presses Save once.
 
-## Shows on TVMaze
+## Shows on TVMaze and split shows
 
 New shows take their episodes from TMDB. Three shows were switched to TVMaze on 2026-12-22 (`PUT /api/v1/titles/{id}` with `details_source`), because TMDB does not list episodes that are on disk:
 
@@ -59,6 +59,13 @@ New shows take their episodes from TMDB. Three shows were switched to TVMaze on 
 - Mushi-Shi: TMDB lists Drops of Bells as a movie, TVMaze as the special Bell Droplets.
 
 Before a switch, run it with `?dry_run=1` and check that `slot_changes` is empty. Set `new_seasons` to `none` in the same call, or the seasons it adds start as wanted, and set it back after matching the files. Specials can get new numbers, which leaves their files on the wrong episode, so check season 0 and match those again by hand.
+
+Neither source lists three seasons that Sonarr kept inside older shows, so on 2026-12-23 their files moved into shows of their own, all with Keep up to date off:
+
+- The Grand Tour (2016) S07 is The Grand Tour (2026).
+- Monster (2022) S03 is Monster: The Ed Gein Story, and S04 is Monster: The Lizzie Borden Story. Monster (2022) itself is DAHMER in HolyArrs.
+
+To split a season, add the new show, then import its files with `POST /api/v1/manual-import` in `move` mode. The import keeps the old file names, so rename the new show afterwards (`POST /api/v1/rename/preview`, then `POST /api/v1/rename` with its `plan_hash`), or Jellyfin reads the old season number. Three things need a check by hand: subtitles stay behind as second hardlinks in the old folder, a `.fil.srt` loses its language code, and Jellyfin loses the watched marks, so save them first and set them again.
 
 ## Clean-up rules
 
