@@ -92,6 +92,7 @@ class ManifestTests(unittest.TestCase):
             "requireConfig": "required",
             "repositoryCache": "enabled",
             "persistRepoData": True,
+            "cachePrivatePackages": True,
             "allowedCommands": ALLOWED_COMMANDS,
         })
 
