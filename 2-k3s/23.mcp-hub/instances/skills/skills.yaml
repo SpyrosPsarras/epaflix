@@ -89,7 +89,7 @@ spec:
             - -c
             - >-
               pip install -q --no-cache-dir --disable-pip-version-check
-              --target /opt/py fastmcp==4.2.6 &&
+              --target /opt/py fastmcp==4.2.11 &&
               until [ -e "$SKILLS_ROOT" ]; do sleep 2; done &&
               exec python /runner/skills.py
           env:
