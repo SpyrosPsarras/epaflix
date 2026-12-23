@@ -1,6 +1,6 @@
 # slskd and Soularr
 
-slskd connects to Soulseek and Soularr feeds it Lidarr's missing albums. Design: `docs/superpowers/specs/2026-11-27-slskd-soularr-design.md`.
+slskd connects to Soulseek, and HolyArrs searches and downloads through its slskd plugin (see `../holyarrs/README.md`). Until 2026-12-22 Soularr fed it Lidarr's missing albums; both are stopped. Design: `docs/superpowers/specs/2026-11-27-slskd-soularr-design.md`.
 
 ## Network
 
