@@ -71,7 +71,7 @@ spec:
           restartPolicy: Never
           containers:
             - name: tripwire
-              image: alpine:3.19
+              image: alpine:3.25
               imagePullPolicy: IfNotPresent
               command:
                 - /bin/sh
