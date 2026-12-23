@@ -91,7 +91,7 @@ spec:
             - name: raw-tmp
               mountPath: /tmp
         - name: gateway
-          image: docker.io/library/python:3.13-alpine
+          image: docker.io/library/python:3.15-alpine
           command:
             - sh
             - -c

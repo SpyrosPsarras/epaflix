@@ -36,7 +36,7 @@ images:
   - name: docker.io/library/alpine
     newTag: "3.25"
   - name: docker.io/library/python
-    newTag: 3.13-alpine
+    newTag: 3.15-alpine
   - name: docker.io/eceasy/cli-proxy-api
     newTag: v8.1.31@sha256:27cdb192e540f4886da2835cdb13c308f64e2f5b01e5b168a7c0cfbd4482c8aa
   - name: docker.io/seakee/cpa-manager-plus
