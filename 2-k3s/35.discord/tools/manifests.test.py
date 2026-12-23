@@ -432,8 +432,9 @@ class WindmillTests(AgentChecks, unittest.TestCase):
     def test_clone_repo(self):
         clone = self.inits["clone-repo"]
         script = " ".join(clone["command"])
-        self.assertIn("https://github.com/SpyrosPsarras/epaflix.git", script)
-        self.assertIn("/home/node/work/epaflix", script)
+        self.assertIn("https://github.com/SpyrosPsarras/windmill-screener.git", script)
+        self.assertIn("/home/node/work/windmill-screener", script)
+        self.assertNotIn("epaflix", script)
         self.assertIn("users.noreply.github.com", script)
         self.assertNotIn("envFrom", clone)
         self.assertEqual([entry for entry in clone.get("env", []) if "valueFrom" in entry], [])
@@ -448,16 +449,20 @@ class WindmillTests(AgentChecks, unittest.TestCase):
             'openclaw message thread list --channel discord --guild-id "$DISCORD_GUILD_ID" --channel-id "$DISCORD_CHANNEL_ID" --include-archived --json',
             "--before <nextBefore>",
             "openclaw message read --channel discord --target channel:<thread id> --limit 20 --json",
-            "/home/node/work/epaflix",
-            "2-k3s/34.windmill/workspace/",
+            "/home/node/work/windmill-screener",
+            "`windmill-screener`",
+            "`f/`, `tests/`, `requirements-test.txt` and `wmill-lock.yaml`",
+            "## The move from epaflix",
+            "/home/node/work/windmill-screener/f/screener",
+            "Never commit, push or open a pull request there",
             "bots/windmill/<short-name>",
-            "-m pytest -q 2-k3s/34.windmill/workspace/tests",
+            "-m pytest -q tests",
             "gh pr create",
             "gh pr merge --auto --merge",
             "gh pr checks",
             "--watch",
             "mergedAt",
-            "every minute",
+            "1-2 hours",
             "15 minutes",
             "git fetch && git rebase origin/main && git push --force-with-lease",
             "Never merge `main`",

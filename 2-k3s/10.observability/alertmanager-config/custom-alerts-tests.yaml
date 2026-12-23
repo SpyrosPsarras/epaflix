@@ -236,6 +236,51 @@ tests:
             exp_annotations:
               summary: Windmill is unavailable
               description: "Windmill has no available app replica or its Deployment is absent. Users cannot open Windmill. Check the windmill-app Deployment and its database connection in windmill."
+  - name: WindmillDeployOverdue fires 40 minutes after the last success
+    interval: 1m
+    input_series:
+      - series: 'kube_cronjob_info{namespace="windmill",cronjob="windmill-deploy"}'
+        values: '1x60'
+      - series: 'kube_cronjob_status_last_successful_time{namespace="windmill",cronjob="windmill-deploy"}'
+        values: '60x60'
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: WindmillDeployOverdue
+        exp_alerts: []
+      - eval_time: 42m
+        alertname: WindmillDeployOverdue
+        exp_alerts: &windmill_deploy_overdue
+          - exp_labels:
+              namespace: windmill
+              cronjob: windmill-deploy
+              severity: warning
+              component: windmill
+            exp_annotations:
+              summary: Windmill screener deploy is overdue
+              description: "CronJob windmill-deploy has not succeeded for over 40 minutes, or never, so the pinned screener bundle may not be live. It runs every 10 minutes. This also covers failures before deploy.mjs starts, such as a screener image that cannot be pulled or copied, which WindmillDeployFailed cannot see. Check the latest Job's pod events and the copy-screener init container. Runbook: 2-k3s/34.windmill/README.md, section Deploy."
+  - name: WindmillDeployOverdue fires when the CronJob never succeeded
+    interval: 1m
+    input_series:
+      - series: 'kube_cronjob_info{namespace="windmill",cronjob="windmill-deploy"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: WindmillDeployOverdue
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: WindmillDeployOverdue
+        exp_alerts: *windmill_deploy_overdue
+  - name: WindmillDeployOverdue stays quiet while runs succeed every 10 minutes
+    interval: 1m
+    input_series:
+      - series: 'kube_cronjob_info{namespace="windmill",cronjob="windmill-deploy"}'
+        values: '1x90'
+      - series: 'kube_cronjob_status_last_successful_time{namespace="windmill",cronjob="windmill-deploy"}'
+        values: '60 60 60 60 60 60 60 60 60 60 660 660 660 660 660 660 660 660 660 660 1260 1260 1260 1260 1260 1260 1260 1260 1260 1260 1860 1860 1860 1860 1860 1860 1860 1860 1860 1860 2460 2460 2460 2460 2460 2460 2460 2460 2460 2460 3060 3060 3060 3060 3060 3060 3060 3060 3060 3060'
+    alert_rule_test:
+      - eval_time: 59m
+        alertname: WindmillDeployOverdue
+        exp_alerts: []
   - name: WindmillDown missing deployment fires after 15 minutes
     interval: 1m
     input_series: []
