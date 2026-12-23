@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import contextlib
 import importlib.util
 import json
 import os
@@ -262,6 +263,14 @@ class StartupTests(unittest.TestCase):
     def calls(self):
         return [json.loads(line) for line in (self.home / 'calls').read_text().splitlines()]
 
+    @contextlib.contextmanager
+    def client(self, prefix):
+        with subprocess.Popen(prefix, env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
+            try:
+                yield process
+            finally:
+                process.kill()  # Popen's own exit waits without a limit, so a failed check would hang the suite.
+
     def wait_ready(self, process, timeout=10):
         deadline = time.monotonic() + timeout
         while not self.scope.exists() and process.poll() is None and time.monotonic() < deadline:
@@ -277,7 +286,7 @@ class StartupTests(unittest.TestCase):
         for cached in (False, True):
             self.fixture(cached=cached)
             (self.home / 'calls').unlink(missing_ok=True)
-            with subprocess.Popen(self.prefix, env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
+            with self.client(self.prefix) as process:
                 self.wait_ready(process)
                 self.assertEqual(json.loads(self.scope.read_text()), {'environment': 'homelab',
                     'organizationId': '11111111-1111-4111-8111-111111111111',
@@ -297,9 +306,36 @@ class StartupTests(unittest.TestCase):
             self.assertFalse(self.scope.exists())
             self.assertFalse(Path('/proc/' + (self.home / 'server-pid').read_text()).exists())
 
+    def test_a_stop_signal_swallowed_by_a_library_call_still_stops_the_client(self):
+        self.fixture(cached=True)
+        prefix = self.prefix.copy()
+        prefix[2] = prefix[2].replace('sys.exit(', """
+ready = m.client_ready
+def lossy(server):
+    if not m.SCOPE_FILE.exists():
+        return ready(server)
+    (m.SCOPE_FILE.parent / "checking").touch()
+    try:
+        m.time.sleep(5)
+    except m.Cancelled:
+        pass
+    return True
+m.client_ready = lossy
+sys.exit(""")
+        with self.client(prefix) as process:
+            self.wait_ready(process)
+            deadline = time.monotonic() + 5
+            while not (self.home / 'checking').exists() and time.monotonic() < deadline:
+                time.sleep(0.01)
+            process.send_signal(signal.SIGTERM)
+            stdout, stderr = process.communicate(timeout=4)
+            self.assertEqual(process.returncode, 130, stderr)
+            self.assert_quiet(stdout, stderr)
+        self.assertFalse(self.scope.exists())
+
     def test_cached_restart_starts_serve_before_sync_and_publishes_only_after_sync(self):
         self.fixture(cached=True, block_sync=True)
-        with subprocess.Popen(self.prefix, env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
+        with self.client(self.prefix) as process:
             try:
                 deadline = time.monotonic() + 5
                 while not (self.home / 'sync-started').exists() and not self.scope.exists() and (
@@ -332,7 +368,7 @@ class StartupTests(unittest.TestCase):
                 self.fixture(cached=True, **change)
                 for name in ('calls', 'http-calls', 'http-posts', 'unlocked'):
                     (self.home / name).unlink(missing_ok=True)
-                with subprocess.Popen(self.proc_prefix(), env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
+                with self.client(self.proc_prefix()) as process:
                     try:
                         deadline = time.monotonic() + 5
                         while process.poll() is None and not self.scope.exists() and time.monotonic() < deadline:
@@ -351,7 +387,7 @@ class StartupTests(unittest.TestCase):
 
     def test_owned_listener_proceeds_to_unlock_and_sync(self):
         self.fixture(cached=True, listener_uid=os.getuid())
-        with subprocess.Popen(self.proc_prefix(), env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
+        with self.client(self.proc_prefix()) as process:
             try:
                 self.wait_ready(process)
                 self.assertEqual((self.home / 'http-posts').read_text().splitlines(), ['/unlock', '/sync'])
@@ -372,7 +408,7 @@ class StartupTests(unittest.TestCase):
 
     def test_listener_ownership_is_rechecked_before_sending_the_password(self):
         self.fixture(cached=True, listener_uid=os.getuid(), swap_listener=True)
-        with subprocess.Popen(self.proc_prefix(), env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
+        with self.client(self.proc_prefix()) as process:
             try:
                 deadline = time.monotonic() + 5
                 while process.poll() is None and not self.scope.exists() and time.monotonic() < deadline:
@@ -390,7 +426,7 @@ class StartupTests(unittest.TestCase):
 
     def test_sync_can_take_longer_than_the_normal_http_deadline(self):
         self.fixture(cached=True, sync_delay=11)
-        with subprocess.Popen(self.prefix, env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
+        with self.client(self.prefix) as process:
             try:
                 self.wait_ready(process, timeout=15)
             finally:
@@ -428,7 +464,7 @@ class StartupTests(unittest.TestCase):
                 self.fixture(cached=True, **change)
                 for name in ('logged-in', 'calls', 'http-posts'):
                     (self.home / name).unlink(missing_ok=True)
-                with subprocess.Popen(self.prefix, env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
+                with self.client(self.prefix) as process:
                     try:
                         self.wait_ready(process)
                     finally:
@@ -447,7 +483,7 @@ class StartupTests(unittest.TestCase):
             key = Path(directory) / 'key'
             subprocess.run(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', str(key)], check=True)
             self.fixture(ssh_key_path=str(key))
-            with subprocess.Popen(self.prefix, env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
+            with self.client(self.prefix) as process:
                 try:
                     self.wait_ready(process)
                     sock = self.home / 'ssh-agent.sock'
@@ -491,7 +527,7 @@ class StartupTests(unittest.TestCase):
                 self.fail('condition not met within 5 seconds')
 
             self.fixture(cached=True, ssh_key_path=str(old))
-            with subprocess.Popen(self.prefix, env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
+            with self.client(self.prefix) as process:
                 try:
                     self.wait_ready(process)
                     self.assertTrue(loaded(old))
@@ -525,7 +561,7 @@ class StartupTests(unittest.TestCase):
         for cached in (True, False):
             with self.subTest(cached=cached):
                 self.fixture(cached=cached, items=[])
-                with subprocess.Popen(self.prefix, env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
+                with self.client(self.prefix) as process:
                     try:
                         self.wait_ready(process)
                         sock = self.home / 'ssh-agent.sock'
@@ -611,7 +647,7 @@ class StartupTests(unittest.TestCase):
     def test_two_transient_failures_do_not_restart_the_client(self):
         responses = ['ok', 'ok', 'error', 'error', 'ok', 'error', 'error', 'ok']
         self.fixture(cached=True, responses=responses)
-        with subprocess.Popen(self.prefix, env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
+        with self.client(self.prefix) as process:
             self.wait_ready(process)
             deadline = time.monotonic() + 5
             while len((self.home / 'http-calls').read_text().splitlines()) < len(responses) and time.monotonic() < deadline:
@@ -626,7 +662,7 @@ class StartupTests(unittest.TestCase):
 
     def test_locked_server_removes_scope_and_stops_client(self):
         self.fixture(cached=True)
-        with subprocess.Popen(self.prefix, env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
+        with self.client(self.prefix) as process:
             self.wait_ready(process)
             (self.home / 'lock').touch()
             stdout, stderr = process.communicate(timeout=5)
@@ -651,7 +687,7 @@ class StartupTests(unittest.TestCase):
                 else:
                     path.write_text(content)
                 self.fixture(cached=True, items=[{'type': 5}])
-                with subprocess.Popen(self.prefix, env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
+                with self.client(self.prefix) as process:
                     try:
                         self.wait_ready(process)
                         result = subprocess.run(['ssh-add', '-L'],
@@ -687,7 +723,7 @@ class StartupTests(unittest.TestCase):
     def test_work_sidecar_scope_and_https_login_validation(self):
         self.fixture(cached=True)
         self.env['T3_RUNTIME_VARIANT'] = 'work'
-        with subprocess.Popen(self.prefix, env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
+        with self.client(self.prefix) as process:
             self.wait_ready(process)
             self.assertEqual(json.loads(self.scope.read_text())['environment'], 'work')
             process.send_signal(signal.SIGTERM)
