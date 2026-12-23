@@ -26,6 +26,8 @@ renovate:
         secretKeyRef:
           name: renovate-registry
           key: hostRules
+  # cachePrivatePackages: Renovate caches only Docker Hub lookups by default. With it on, a ghcr.io lookup that fails
+  # with 429 falls back to the last good tag list, up to 7 days old.
   config: |
     module.exports = {
       "platformCommit": "disabled",
@@ -33,6 +35,7 @@ renovate:
       "requireConfig": "required",
       "repositoryCache": "enabled",
       "persistRepoData": true,
+      "cachePrivatePackages": true,
       "allowedCommands": [
         "^bash 2-k3s/13\\.t3code/env/tools/sync-lock\\.sh$",
         "^bash 2-k3s/13\\.t3code/env/tools/sync-runtime-image\\.sh$",
