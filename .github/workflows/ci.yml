@@ -20,6 +20,38 @@ env:
   PROMTOOL_VERSION: 3.17.0  # renovate: datasource=github-releases depName=prometheus/prometheus
 
 jobs:
+  # Which jobs below a PR can skip. A push to main runs them all.
+  plan:
+    if: >-
+      github.event_name == 'push' ||
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    outputs:
+      restores: ${{ steps.plan.outputs.restores }}
+      alerts: ${{ steps.plan.outputs.alerts }}
+      log-alerts: ${{ steps.plan.outputs.log-alerts }}
+      hub-and-windmill: ${{ steps.plan.outputs.hub-and-windmill }}
+      t3-tests: ${{ steps.plan.outputs.t3-tests }}
+      t3-runner: ${{ steps.plan.outputs.t3-runner }}
+      kube-vip: ${{ steps.plan.outputs.kube-vip }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      - name: Pick the jobs this change needs
+        id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [[ $EVENT == pull_request ]]; then
+            # A pull_request checkout is the merge commit, so HEAD^1 is the base branch.
+            git -c core.quotePath=false diff --name-only --no-renames HEAD^1 HEAD | python3 .github/scripts/needed-jobs.py
+          else
+            python3 .github/scripts/needed-jobs.py --all
+          fi | tee -a "$GITHUB_OUTPUT"
+
   checks:
     if: >-
       github.event_name == 'push' ||
@@ -56,13 +88,21 @@ jobs:
           print("No placeholder image digests.")
           PY
 
+      - name: Cache CI tools
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ci-tools
+          key: ci-tools-${{ github.job }}-${{ env.HELM_VERSION }}-${{ env.KUSTOMIZE_VERSION }}-${{ env.PROMTOOL_VERSION }}-${{ hashFiles('.github/scripts/install-ci-tools.sh') }}
+
+      - name: Install tools
+        run: bash .github/scripts/install-ci-tools.sh helm kustomize
+
       - name: Hook fixture suites + plaintext Secret guard
         run: |
           set -euo pipefail
           python3 -m pip install --disable-pip-version-check \
             -r .github/hooks/requirements.txt
           python3 .github/scripts/run-parallel.py <<'EOF'
-          python3 .github/hooks/test-loki-log-alerts.py
           ./.github/hooks/check-sops-encrypted.sh --full-tree
           ./.github/hooks/test-check-sops-encrypted.sh
           ./.github/hooks/test-log-pipeline-regexes.sh  # go: runner image default
@@ -97,23 +137,23 @@ jobs:
           python3 2-k3s/_volume-backup/render.py --check
           python3 2-k3s/_volume-backup/tools/render.test.py -v
           bash 2-k3s/_volume-backup/tools/walrange.test.sh
-          docker run --rm --entrypoint sh -v "$PWD/2-k3s/_volume-backup:/vb:ro" restic/restic:0.20.0@sha256:93999df80d4ac6cb148e82d2ef1fe6a81996f17ff535e772723538211b31555a -c 'cp -r /vb /tmp/vb && chown -R 65534 /tmp/vb && su -s /bin/sh nobody -c "sh /tmp/vb/tools/backup.test.sh"'
           bash .github/hooks/test-renovate-hold-state.sh
           bash 2-k3s/_node-media-guard/k3s-media-guard.test.sh
           bash 2-k3s/_move-local-pv/move-local-pv.test.sh
           node --test 2-k3s/35.discord/windmill/gh-token.test.mjs
           ./.github/hooks/test-run-parallel.sh
+          bash 2-k3s/28.kured/kured.test.sh
+          bash 2-k3s/42.descheduler/descheduler.test.sh
+          python3 2-k3s/42.descheduler/movable.test.py
+          bash 2-k3s/28.kured/node-apt/apply.test.sh
+          bash 2-k3s/maintenance/containerd-cleanup-removed.test.sh
+          bash 2-k3s/maintenance/aaaa-tripwire-cronjob.test.sh
+          bash 2-k3s/maintenance/torrent-policy.test.sh
+          python3 - --selftest < <(python3 -c 'import yaml; print(next(yaml.safe_load_all(open("2-k3s/maintenance/prowlarr-indexer-health-cronjob.yaml")))["data"]["check.py"])')
+          python3 - --selftest < <(python3 -c 'import yaml; print(next(yaml.safe_load_all(open("2-k3s/maintenance/star-gr-download-cronjob.yaml")))["data"]["download.py"])')
           ./.github/hooks/test-unittest-shard.sh
+          python3 .github/hooks/test-needed-jobs.py
           EOF
-
-      - name: Cache CI tools
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/ci-tools
-          key: ci-tools-${{ github.job }}-${{ env.HELM_VERSION }}-${{ env.KUSTOMIZE_VERSION }}-${{ env.PROMTOOL_VERSION }}-${{ hashFiles('.github/scripts/install-ci-tools.sh') }}
-
-      - name: Install tools
-        run: bash .github/scripts/install-ci-tools.sh helm kustomize
 
       - name: YAML parse check (syntax only, no style)
         run: |
@@ -378,9 +418,8 @@ jobs:
           PY
 
   restores:
-    if: >-
-      github.event_name == 'push' ||
-      github.event.pull_request.head.repo.full_name == github.repository
+    needs: plan
+    if: needs.plan.outputs.restores == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -390,7 +429,7 @@ jobs:
           python3 -m pip install --disable-pip-version-check \
             -r .github/hooks/requirements.txt
 
-      - name: Drive restores of one volume and of the database cluster
+      - name: Backup script, and Drive restores of one volume and of the database cluster
         run: |
           set -euo pipefail
           vb_bin="$(mktemp -d)"
@@ -402,13 +441,15 @@ jobs:
             docker cp "vb-$tool:$path" "$vb_bin/$tool"
             docker rm "vb-$tool" >/dev/null
           done
-          SILO="$vb_bin/silo" RESTIC="$vb_bin/restic" bash 2-k3s/_volume-backup/tools/restore-one.test.sh
-          SILO="$vb_bin/silo" bash 2-k3s/_volume-backup/tools/restore-database.test.sh
+          export SILO="$vb_bin/silo" RESTIC="$vb_bin/restic"
+          python3 .github/scripts/run-parallel.py <<'EOF'
+          bash 2-k3s/_volume-backup/tools/restore-one.test.sh && bash 2-k3s/_volume-backup/tools/restore-database.test.sh
+          docker run --rm --entrypoint sh -v "$PWD/2-k3s/_volume-backup:/vb:ro" restic/restic:0.20.0@sha256:93999df80d4ac6cb148e82d2ef1fe6a81996f17ff535e772723538211b31555a -c 'cp -r /vb /tmp/vb && chown -R 65534 /tmp/vb && su -s /bin/sh nobody -c "sh /tmp/vb/tools/backup.test.sh"'
+          EOF
 
   alerts:
-    if: >-
-      github.event_name == 'push' ||
-      github.event.pull_request.head.repo.full_name == github.repository
+    needs: plan
+    if: needs.plan.outputs.alerts == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -455,10 +496,23 @@ jobs:
           cd "$tmp"
           ls *-tests-*.yaml | xargs -P "$(nproc)" -n 1 promtool test rules
 
+  log-alerts:
+    needs: plan
+    if: needs.plan.outputs.log-alerts == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Log alert rules against a real Loki
+        run: |
+          set -euo pipefail
+          python3 -m pip install --disable-pip-version-check \
+            -r .github/hooks/requirements.txt
+          python3 .github/hooks/test-loki-log-alerts.py
+
   hub-and-windmill:
-    if: >-
-      github.event_name == 'push' ||
-      github.event.pull_request.head.repo.full_name == github.repository
+    needs: plan
+    if: needs.plan.outputs.hub-and-windmill == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -500,9 +554,8 @@ jobs:
           EOF
 
   t3-tests:
-    if: >-
-      github.event_name == 'push' ||
-      github.event.pull_request.head.repo.full_name == github.repository
+    needs: plan
+    if: needs.plan.outputs.t3-tests == 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -561,12 +614,8 @@ jobs:
           python3 2-k3s/13.t3code/env/files/pi-setup.test.py
           python3 2-k3s/13.t3code-homelab/tools/inputs.test.py -v
           python3 2-k3s/13.t3code/env/tools/image-commands.test.py -v
-          bash 2-k3s/28.kured/kured.test.sh
-          bash 2-k3s/42.descheduler/descheduler.test.sh
-          python3 2-k3s/42.descheduler/movable.test.py
           python3 2-k3s/13.t3code/env/tools/network-policy.test.py -v
           python3 2-k3s/13.t3code-work/tools/provision.test.py -v
-          bash 2-k3s/28.kured/node-apt/apply.test.sh
           python3 2-k3s/13.t3code-homelab/tools/github-scope.test.py -v
           python3 2-k3s/13.t3code/env/tools/rotate-skills.test.py -v
           python3 2-k3s/13.t3code/env/tools/forgejo-grant.test.py -v
@@ -574,7 +623,6 @@ jobs:
           python3 2-k3s/29.t3-build/tools/rbac.test.py -v
           python3 2-k3s/29.t3-build/tools/export.test.py -v
           python3 2-k3s/13.t3code/env/tools/vault-org-denial.test.py -v
-          bash 2-k3s/maintenance/containerd-cleanup-removed.test.sh
           python3 2-k3s/17.remote-pi/search-guard/search-guard.test.py
           python3 2-k3s/13.t3code/env/files/t3-pi-settings.test.py
           python3 2-k3s/17.remote-pi/cliproxy/tools/client-backend.test.py -v
@@ -583,10 +631,6 @@ jobs:
           python3 2-k3s/13.t3code-homelab/tools/rbac.test.py -v
           python3 2-k3s/13.t3code/env/tools/private-config.test.py
           bash 2-k3s/13.t3code/env/files/selftest.sh
-          bash 2-k3s/maintenance/aaaa-tripwire-cronjob.test.sh
-          bash 2-k3s/maintenance/torrent-policy.test.sh
-          python3 - --selftest < <(python3 -c 'import yaml; print(next(yaml.safe_load_all(open("2-k3s/maintenance/prowlarr-indexer-health-cronjob.yaml")))["data"]["check.py"])')
-          python3 - --selftest < <(python3 -c 'import yaml; print(next(yaml.safe_load_all(open("2-k3s/maintenance/star-gr-download-cronjob.yaml")))["data"]["download.py"])')
           bash -n 2-k3s/13.t3code-work/tools/owner-login.sh
           EOF
 
@@ -668,9 +712,8 @@ jobs:
         run: bash 2-k3s/13.t3code/env/tools/smoke.sh
 
   t3-runner:
-    if: >-
-      github.event_name == 'push' ||
-      github.event.pull_request.head.repo.full_name == github.repository
+    needs: plan
+    if: needs.plan.outputs.t3-runner == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -680,9 +723,8 @@ jobs:
         run: bash 2-k3s/13.t3code/runner/smoke.sh
 
   kube-vip:
-    if: >-
-      github.event_name == 'push' ||
-      github.event.pull_request.head.repo.full_name == github.repository
+    needs: plan
+    if: needs.plan.outputs.kube-vip == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -737,7 +779,7 @@ jobs:
           echo "All changed paths are inside 2-k3s/34.windmill/workspace/."
 
   validate:
-    needs: [checks, restores, alerts, hub-and-windmill, t3-tests, smoke, t3-runner, kube-vip, bot-paths]
+    needs: [plan, checks, restores, alerts, log-alerts, hub-and-windmill, t3-tests, smoke, t3-runner, kube-vip, bot-paths]
     if: >-
       always() &&
       (github.event_name == 'push' ||
@@ -746,15 +788,17 @@ jobs:
        startsWith(github.head_ref, 'bots/'))
     runs-on: ubuntu-latest
     steps:
-      - name: Require all validation jobs to succeed
+      - name: Require every job to succeed, or to be one the plan skipped
         env:
           NEEDS: ${{ toJSON(needs) }}
         run: |
           python3 - <<'PY'
           import json, os, sys
-          results = {name: job['result'] for name, job in json.loads(os.environ['NEEDS']).items()}
+          needs = json.loads(os.environ['NEEDS'])
+          results = {name: job['result'] for name, job in needs.items()}
           print(results)
-          sys.exit(not all(result == 'success' for result in results.values()))
+          skippable = {name for name, needed in needs['plan']['outputs'].items() if needed == 'false'}
+          sys.exit(not all(result == 'success' or (result == 'skipped' and name in skippable) for name, result in results.items()))
           PY
 
   # Moves branch `deployed` to a commit of main once every job above passed on it.
