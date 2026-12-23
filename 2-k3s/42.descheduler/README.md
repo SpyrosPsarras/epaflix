@@ -22,12 +22,12 @@ What it never evicts:
 
 It evicts at most 12 pods per worker per run, all at once: it has no pause between evictions.
 
-The thresholds and the limit are set so that one run does the whole job. On 2026-12-23 they were replayed against the placements after the seven drains since 2026-12-14, one run a day. The simulation used the algorithm of descheduler 0.37.0 and the CPU and memory scoring of the Kubernetes 1.37 scheduler:
+The thresholds and the limit are set so that one run usually finishes the rebalance. On 2026-12-23 they were replayed against the placements after the seven drains since 2026-12-14, one run a day. The simulation used the algorithm of descheduler 0.37.0 and the CPU and memory scoring of the Kubernetes 1.37 scheduler:
 
 - With the earlier limit of 5, a run stopped halfway, and the next one often did nothing. A worker only counts as under-used while both its CPU and its memory are low.
 - With 12, one run evicts 4 to 15 pods in total. On average the CPU spread ends at 14 to 17 points and the memory spread at 17 to 25. After the 2026-12-16 drains, when worker-62 was the empty one, it was 24 on CPU and 14 on memory.
 - Most of the remaining gap sits in pods without the label. Worker-62 has a third of the others' memory, so it fills up on memory while its CPU share stays low.
-- It doesn't move pods back and forth. In 0.4% of 8000 replays the second run evicted up to 5 more pods, and later runs evicted none. From 3000 random placements, no run after the first evicted anything.
+- The replays showed no lasting back and forth. In 0.4% of 8000 replays the second run evicted up to 5 more pods, and later runs evicted none. From random placements, a second run was needed in at most 4 of 3000.
 - Separate CPU and memory profiles don't fit. On CPU alone worker-62 always looks under-used, and on memory alone it always looks overloaded.
 
 Read the cycles since the pod started:
