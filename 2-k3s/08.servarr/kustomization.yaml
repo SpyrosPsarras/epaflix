@@ -100,7 +100,7 @@ images:
   - name: docker.io/library/python
     newTag: 3.15-alpine@sha256:13776e2caf0d34b5e76aedb7cec8682d4912b694e2cfda15ec7391124c1d211b
   - name: ghcr.io/raydak-labs/configarr
-    newTag: 1.43.0@sha256:dbd8ae0be2f5a4caaaa0299297f12008adb26aa1ae32f4adbb5bcf06f4dee040
+    newTag: 1.43.1@sha256:748646823aa279fc2f8575917675670c96f896eb300569e7796471ad32856c48
   - name: ghcr.io/linuxserver/lidarr
     newTag: 3.1.6@sha256:840da67c4cb3994238e3d05002851a0ff8f311eb0a37e622720b1e909ee987c9
   - name: ghcr.io/iuliandita/digarr
