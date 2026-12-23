@@ -1,6 +1,6 @@
 # HolyArrs
 
-HolyArrs replaced Sonarr, Radarr, Bazarr, Seerr, Cleanuparr, Unpackerr, Rangarr, Jellysweep and bazarr-autotranslate on 2026-12-06, and was adopted after a trial on 2026-12-11, when those apps were removed. Prowlarr, Lidarr, Soularr, Digarr, Configarr (for Lidarr only), qBittorrent and Jellyfin keep running. Lingarr was removed on 2026-12-20, when `mt-translate` took over subtitle translation.
+HolyArrs replaced Sonarr, Radarr, Bazarr, Seerr, Cleanuparr, Unpackerr, Rangarr, Jellysweep and bazarr-autotranslate on 2026-12-06, and was adopted after a trial on 2026-12-11, when those apps were removed. Prowlarr, qBittorrent and Jellyfin keep running. HolyArrs took over the music library from Lidarr on 2026-12-22, and Lidarr, Soularr, Digarr and Configarr are stopped. Lingarr was removed on 2026-12-20, when `mt-translate` took over subtitle translation.
 
 ## Access
 
@@ -73,7 +73,7 @@ The pick rules `WEB-2160p`, `Remux-1080p - Anime` and `UHD Bluray + WEB` were im
 
 Music uses `Music: keep what's there`: it accepts anything from medium-bitrate lossy up, takes the best release found for a new album, and stops looking for upgrades once a file is medium-bitrate lossy or better.
 
-HolyArrs searches Soulseek through the slskd plugin, source `Soulseek (slskd)`, with **Only when the others find nothing** on. Automatic searches and Discord requests ask the torrent indexers first, and Soulseek only when none of them has a release that passes. A list opened to choose a release by hand asks every source. The release feed is off for this source. Its limits are a 55 s timeout, which the plugin needs, and 30 s between calls: one call can start several Soulseek searches, and too many in a short time can get the account banned for a while. The settings live in HolyArrs, not in Git.
+HolyArrs searches Soulseek through the slskd plugin, source `Soulseek (slskd)`, with **Only when the others find nothing** on. Automatic searches and Discord requests ask the torrent indexers first, and Soulseek only when none of them has a release that passes. A list opened to choose a release by hand also asks Soulseek, even when another source has results. The release feed is off for this source. Its limits are a 55 s timeout, which the plugin needs, and 30 s between calls: one call can start several Soulseek searches, and too many in a short time can get the account banned for a while. The settings live in HolyArrs, not in Git.
 
 Known limit: HolyArrs reads the audio format from the release name, and it does not recognise `ak320`. It refuses such a release with "the name gives no audio format or bit rate" even when the files are 320 kbps. Choose it by hand if it is the only one; no custom rule covers it. After such an import the quality stays unknown, so HolyArrs keeps looking for a better copy of those tracks.
 
