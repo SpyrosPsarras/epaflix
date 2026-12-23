@@ -758,29 +758,28 @@ jobs:
           PY
 
   # Moves branch `deployed` to a commit of main once every job above passed on it.
+  # Its ruleset admits only the owner and deploy keys: a personal repo cannot admit GITHUB_TOKEN.
+  # Environment `deployed` gives the key only to runs on main.
   deploy:
     needs: validate
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
+    environment: deployed
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          ssh-key: ${{ secrets.DEPLOYED_BRANCH_KEY }}
+
       - name: Move the deployed branch to this commit
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          # Runs on main finish in any order, so a newer commit can be deployed first, even between the two calls.
+          # Runs on main finish in any order, so a newer commit can be deployed first, even between fetch and push.
           for attempt in 1 2 3; do
-            status=$(gh api "repos/$REPO/compare/deployed...$SHA" --jq .status)
-            case "$status" in
-              identical|behind) echo "deployed already contains $SHA."; exit 0 ;;
-              ahead) gh api -X PATCH "repos/$REPO/git/refs/heads/deployed" -f sha="$SHA" -F force=false --jq '"deployed is now " + .object.sha' && exit 0 ;;
-              *) echo "::error::deployed has commits that $SHA lacks ($status)."; exit 1 ;;
-            esac
+            git fetch -q origin deployed
+            if git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD; then echo "deployed already contains $GITHUB_SHA."; exit 0; fi
+            git push origin "$GITHUB_SHA:refs/heads/deployed" && exit 0
             sleep $((attempt * 5))
           done
-          echo "::error::could not move deployed to $SHA."
+          echo "::error::could not move deployed to $GITHUB_SHA."
           exit 1
