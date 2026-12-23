@@ -40,6 +40,12 @@
   "platformAutomerge": true,
   "packageRules": [
     {
+      "description": "New T3 runtime releases for the homelab pod: any time and auto-merge after CI, whose smoke job boots the release with the scripts in this repo. The pod switches after 30 idle minutes.",
+      "matchPackageNames": ["ghcr.io/spyrospsarras/t3-runtime"],
+      "schedule": ["at any time"],
+      "automerge": true
+    },
+    {
       "description": "The DoVi flow plugins are pinned by commit in tdarr.yaml. The init container checks them against plugins.sha256, so the script rewrites that file. They move with the tdarr group below.",
       "matchPackageNames": ["https://github.com/nichols89ben/Tdarr_DoVi_Processing"],
       "postUpgradeTasks": {
@@ -309,6 +315,15 @@
     }
   ],
   "customManagers": [
+    {
+      "description": "The homelab T3 pod's image, released by SpyrosPsarras/t3-runtime. A regex, not the kubernetes manager, because the StatefulSet's other containers carry placeholder images that Kustomize fills in. It matches only homelab-latest, so a hand-pinned older image (the way back from a bad release) stays until someone returns the line to homelab-latest.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^2-k3s/13\\.t3code-homelab/statefulset\\.yaml$/"],
+      "matchStrings": [
+        "image: (?<depName>ghcr\\.io/spyrospsarras/t3-runtime):(?<currentValue>homelab-latest)@(?<currentDigest>sha256:[0-9a-f]{64})"
+      ],
+      "datasourceTemplate": "docker"
+    },
     {
       "description": "The k3s version in both system-upgrade Plans. It follows the k3s stable channel, not the newest GitHub release. A merge upgrades every node, one at a time.",
       "customType": "regex",

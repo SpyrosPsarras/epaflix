@@ -84,8 +84,11 @@ else
   timeout 120 git clone -q https://github.com/t3dotgg/tstack.git "$tstack" ||
     echo 'tstack: clone failed; skills unavailable' >&2
 fi
+# Images from SpyrosPsarras/t3-runtime carry their own installer; older ones and the work image use the mounted copy.
+safety_installer=/opt/cc-safety-net/install.py
+[[ -f $safety_installer ]] || safety_installer=/scripts/cc-safety-net-install.py
 SAFETY_ENTRY=$(/usr/bin/env -i HOME="$HOME" PATH=/usr/local/bin:/usr/bin:/bin \
-  /usr/bin/python3 -I -S /scripts/cc-safety-net-install.py | tail -n 1)
+  /usr/bin/python3 -I -S "$safety_installer" | tail -n 1)
 python3 /scripts/pi-setup.py write "$HOME" "$SAFETY_ENTRY"
 [[ -s $HOME/.pi/agent/pi-cliproxyapi-provider/config.json ]]
 python3 /scripts/isolated-config.py apply "$inputs" "$HOME" "$MCP_HUB_INSTANCE"

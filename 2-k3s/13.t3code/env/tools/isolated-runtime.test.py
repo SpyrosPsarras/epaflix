@@ -807,7 +807,7 @@ nested = {"🏠" = ["fixture", {enabled = false}]}
             self.assertIn({'name': 'T3_BUILD_KUBECONFIG', 'value': '/run/t3-build/kubeconfig'}, spec['containers'][0]['env'])
             self.assertNotIn('KUBECONFIG', {e['name'] for e in spec['containers'][0]['env']})
             image = spec['containers'][0]['image']
-            self.assertIn(':homelab-inputs-', image)
+            self.assertRegex(image, r'^ghcr\.io/spyrospsarras/t3-runtime:homelab-[a-z0-9-]+@sha256:[0-9a-f]{64}$')
             self.assertEqual(spec['containers'][1]['image'], image)
             for doc in docs:
                 if doc['kind'] in {'Job', 'CronJob'}:

@@ -2,7 +2,8 @@
 # Run after changing the shared inventory or image inputs, before committing.
 set -euo pipefail
 dir=$(cd "$(dirname "$0")" && pwd)
-for variant in homelab work runner; do
+# The homelab pod pins a release of SpyrosPsarras/t3-runtime by digest, which Renovate moves.
+for variant in work runner; do
   tag=$(bash "$dir/runtime-tag.sh" "$variant")
   manifest=$dir/../../../13.t3code-$variant/statefulset.yaml
   [[ $variant == runner ]] && manifest=$dir/../../runner/runner.yaml

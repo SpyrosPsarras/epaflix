@@ -16,7 +16,9 @@ import contextlib
 from contextlib import redirect_stderr, redirect_stdout
 from unittest.mock import patch
 
-SOURCE = Path(__file__).resolve().parents[1] / 'files/vault-client.py'
+FILES = Path(__file__).resolve().parents[1] / 'files'
+# CI's smoke job also runs this suite against the client in the pinned homelab image.
+SOURCE = Path(os.environ.get('T3_IMAGE_FILES') or FILES) / 'vault-client.py'
 spec = importlib.util.spec_from_file_location('vault', SOURCE)
 vault = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(vault)
@@ -114,7 +116,7 @@ class AgentTests(unittest.TestCase):
         self.assertFalse(self.socket.exists())
 
     def test_readiness_accepts_an_empty_agent_but_requires_scope_and_socket(self):
-        source = SOURCE.parent / 'ssh-agent-ready.sh'
+        source = FILES / 'ssh-agent-ready.sh'
         helper = self.root / 'ssh-agent-ready.sh'
         helper.write_text(source.read_text().replace('/run/t3-vault', str(self.root)))
         command = ['bash', '-c', 'sleep() { return 1; }; source "$1"', 'fixture', str(helper)]
@@ -237,7 +239,7 @@ class AgentTests(unittest.TestCase):
             self.assertEqual(self.add('-T', str(other.with_suffix('.pub'))).returncode, 0)
 
     def homelab_config(self):
-        overlay = SOURCE.parents[3] / '13.t3code-homelab'
+        overlay = FILES.parents[2] / '13.t3code-homelab'
         scripts = self.root / 'scripts'
         scripts.mkdir()
         config = (overlay / 'files/homelab-ssh.conf').read_text().replace('~/.ssh/', str(self.root / '.ssh') + '/')
@@ -308,7 +310,7 @@ class AgentTests(unittest.TestCase):
     def test_rendered_homelab_only_exposes_an_agent_socket(self):
         import yaml
         for variant in ('homelab', 'work'):
-            overlay = SOURCE.parents[3] / ('13.t3code-' + variant)
+            overlay = FILES.parents[2] / ('13.t3code-' + variant)
             docs = list(yaml.safe_load_all(subprocess.check_output(['kustomize', 'build', str(overlay)])))
             statefulset = next(doc for doc in docs if doc and doc['kind'] == 'StatefulSet')
             containers = {container['name']: container for container in statefulset['spec']['template']['spec']['containers']}

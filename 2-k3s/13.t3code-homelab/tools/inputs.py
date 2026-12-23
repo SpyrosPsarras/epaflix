@@ -7,7 +7,6 @@ import importlib
 import json
 from pathlib import Path
 import re
-import runpy
 import secrets
 import subprocess
 import sys
@@ -61,7 +60,7 @@ def add_github_token(files, grants, token):
 
 
 def public_inputs(skill_file=DEFAULT_SKILL_FILE):
-    version = runpy.run_path(str(ROOT.parent / '13.t3code/env/files/cc-safety-net-install.py'))['VERSION']
+    version = (ROOT.parent / '13.t3code/safety-net-version').read_text().strip()
     cli = f'.local/share/pi/cc-safety-net/{version}/dist/bin/cc-safety-net.js'
     def encoded(value):
         return {'data': base64.b64encode(value if isinstance(value, bytes) else json_bytes(value)).decode(), 'executable': False}
