@@ -58,14 +58,14 @@ New shows take their episodes from TMDB. Three shows were switched to TVMaze on 
 - Bloody Game: TMDB lists season 4 as a separate show, Bloody Game X. TVMaze calls the show Game of Blood, so the title has the custom name Bloody Game. Keep up to date is off for season 4 only, so HolyArrs does not replace those 1080p files.
 - Mushi-Shi: TMDB lists Drops of Bells as a movie, TVMaze as the special Bell Droplets.
 
-Before a switch, run it with `?dry_run=1` and check that `slot_changes` is empty. Set `new_seasons` to `none` in the same call, or the seasons it adds start as wanted, and set it back after matching the files. Specials can get new numbers, which leaves their files on the wrong episode, so check season 0 and match those again by hand.
+Before a switch, run it with `?dry_run=1` and check that `changes.slot_changes` is there and empty. Set `new_seasons` to `none` in the same call, or the seasons it adds start as wanted, and set it back after matching the files. Specials can get new numbers, which leaves their files on the wrong episode, so check season 0 and match those again by hand.
 
 Neither source lists three seasons that Sonarr kept inside older shows, so on 2026-12-23 their files moved into shows of their own, all with Keep up to date off:
 
 - The Grand Tour (2016) S07 is The Grand Tour (2026).
 - Monster (2022) S03 is Monster: The Ed Gein Story, and S04 is Monster: The Lizzie Borden Story. Monster (2022) itself is DAHMER in HolyArrs.
 
-To split a season, add the new show, then import its files with `POST /api/v1/manual-import` in `move` mode. The import keeps the old file names, so rename the new show afterwards (`POST /api/v1/rename/preview`, then `POST /api/v1/rename` with its `plan_hash`), or Jellyfin reads the old season number. Three things need a check by hand: subtitles stay behind as second hardlinks in the old folder, a `.fil.srt` loses its language code, and Jellyfin loses the watched marks, so save them first and set them again.
+To split a season, add the new show, then import its files with `POST /api/v1/manual-import` in `move` mode. The import keeps the old file names, so rename the new show afterwards (`POST /api/v1/rename/preview`, then `POST /api/v1/rename` with its `plan_hash`), or Jellyfin reads the old season number. Three things need work by hand. Subtitles stay behind as second hardlinks in the old folder. A `.fil.srt` loses its language code. Jellyfin finds watched marks by show ID, season and episode, so save them before the move and set them again on the new show, as was done for the 16 marks on Monster.
 
 ## Clean-up rules
 
@@ -106,7 +106,7 @@ Prowlarr syncs indexers to three HolyArrs apps, set in Prowlarr's UI: `HolyArrs 
 
 The Discord media agent and the Tdarr notify proxy use HolyArrs's own API with the owner key, and Overlook no longer reads Sonarr, Radarr or Seerr. Tdarr's flow calls HolyArrs's `/sonarr` compatibility API; Lingarr, its other caller, is gone.
 
-The star.gr and MEGA downloaders in `maintenance/star-gr-download-cronjob.yaml` call HolyArrs. They read episodes from `/api/v1/titles/{id}/episodes` and ask for `/api/v1/titles/{id}/rescan` with the owner key from the `holyarrs` Secret. `gntm-star-download` and `camping-megatv-download` run. `first-dates-star-download` stays suspended: the show takes its episodes from TVMaze, which on 2026-12-22 listed none after S05E17 (2026-11-16), so the job cannot match later episodes to their air dates.
+The star.gr and MEGA downloaders in `maintenance/star-gr-download-cronjob.yaml` call HolyArrs. They read episodes from `/api/v1/titles/{id}/episodes` and ask for `/api/v1/titles/{id}/rescan` with the owner key from the `holyarrs` Secret. `gntm-star-download` and `camping-megatv-download` run. `first-dates-star-download` is still suspended. It was stopped because TMDB listed no episode after S05E09. With the show on TVMaze that reason is gone: S05E10 to S05E17 are linked, so the job would skip them, and it names later episodes by date until TVMaze lists them. Resuming it is not decided yet.
 
 ## Retired apps' data
 
