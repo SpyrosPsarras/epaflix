@@ -9,7 +9,7 @@ metadata:
   labels:
     k3s-upgrade: server
 spec:
-  version: v1.37.3+k3s1
+  version: v1.37.4+k3s1
 
   concurrency: 1
 
@@ -46,7 +46,7 @@ metadata:
   labels:
     k3s-upgrade: agent
 spec:
-  version: v1.37.3+k3s1
+  version: v1.37.4+k3s1
 
   concurrency: 1
 
