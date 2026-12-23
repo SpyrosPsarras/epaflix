@@ -33,7 +33,7 @@ spec:
             - -c
             - >-
               pip install -q --no-cache-dir --disable-pip-version-check
-              --target /opt/py mcp==2.2.0 &&
+              --target /opt/py mcp==2.4.1 &&
               exec python /runner/searxng.py
           env:
             - name: SEARCH_UPSTREAM_TOKEN

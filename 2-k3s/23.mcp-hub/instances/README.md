@@ -520,7 +520,7 @@ contact infrastructure, and do not decrypt existing Secrets:
 
 ```sh
 python3 -m venv /tmp/hub-fixture-venv
-/tmp/hub-fixture-venv/bin/pip install mcp==2.2.0 -r .github/hooks/requirements.txt
+/tmp/hub-fixture-venv/bin/pip install mcp==2.4.1 -r .github/hooks/requirements.txt
 /tmp/hub-fixture-venv/bin/python -m unittest discover -s 2-k3s/23.mcp-hub/tests -v
 /tmp/hub-fixture-venv/bin/python 2-k3s/23.mcp-hub/files/mcp_hub.py --selftest
 python3 2-k3s/23.mcp-hub/tools/hub_clients.py --selftest
