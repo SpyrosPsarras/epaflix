@@ -30,7 +30,7 @@ data:
     Files are named "<Title> - S09E04.mp4" when HolyArrs knows which episode
     aired on that date, because Jellyfin cannot map a date to an episode. Until
     HolyArrs lists the episode the file is named "<Title> - <date>.mp4", and a
-    later run renames it. An episode HolyArrs already has a file for is skipped,
+    later run renames it, also when it has left the tag page. An episode HolyArrs already has a file for is skipped,
     whatever that file is called.
 
     Exits non-zero if the tag page yields no episodes, an episode page has no
@@ -175,6 +175,32 @@ data:
                     assert download("https://example.test/video.m3u8", None, ep, link) is None
                     probe.assert_not_called()
                 assert "FAIL: %s: no air date" % link in errors.getvalue()
+            with tempfile.TemporaryDirectory() as SERIES_DIR:
+                def add(*names):
+                    for n in names:
+                        with open(os.path.join(SERIES_DIR, SERIES_TITLE + " - " + n), "x") as f:
+                            f.write(n)
+                def listed(day, number, slots=()):
+                    return {"season": 5, "episode": number, "air_day": day, "slots": list(slots)}
+                add("2026-01-01.mp4", "2026-01-01.en.srt", "2026-01-01.no.hi.srt", "2026-01-01.mp4.part",
+                    "2026-01-02.mp4", "2026-01-03.mp4", "2026-01-04.mp4", "2026-01-05.mp4", "S05E05.mp4",
+                    "2026-01-06.mp4", "S05E06.en.srt", "2026-01-07.en.srt")
+                before = set(os.listdir(SERIES_DIR))
+                eps = episodes_by_date([
+                    listed("2026-01-01", 1, [{"state": "wanted"}]), listed("2026-01-02", 2, [{"file_id": 7}]),
+                    listed("2026-01-03", 3), listed("2026-01-03", 4), listed("2026-01-05", 5),
+                    listed("2026-01-06", 6), listed("2026-01-07", 7)])
+                with contextlib.redirect_stdout(io.StringIO()):
+                    assert number_dated_files(eps) is True
+                    assert number_dated_files(eps) is False
+                moved = {"2026-01-01.mp4": "S05E01.mp4", "2026-01-01.en.srt": "S05E01.en.srt",
+                         "2026-01-01.no.hi.srt": "S05E01.no.hi.srt"}
+                t = SERIES_TITLE + " - "
+                assert set(os.listdir(SERIES_DIR)) == before - {t + a for a in moved} | {t + b for b in moved.values()}
+                for n in os.listdir(SERIES_DIR):  # nothing overwritten: each file still holds its first name
+                    with open(os.path.join(SERIES_DIR, n)) as f:
+                        first = f.read()
+                        assert moved.get(first, first) == n[len(t):], (first, n)
         finally:
             SERIES_DIR = series_dir
         assert jellyfin_path("/media/tvshows/Show (2009)") == "/tvshows/Show (2009)"
@@ -209,20 +235,37 @@ data:
         print("selftest ok")
 
 
+    def number_dated_files(eps):
+        """Rename files named by date, with their subtitles, once HolyArrs lists the episode."""
+        names, renamed = sorted(os.listdir(SERIES_DIR)), False
+        for name in names:
+            m = re.fullmatch(re.escape(SERIES_TITLE) + r" - (\d{4}-\d\d-\d\d)\.mp4", name)
+            found = eps.get(m.group(1), []) if m else []
+            if len(found) != 1 or any(s.get("file_id") for s in found[0].get("slots") or []):
+                continue
+            old = name[:-len(".mp4")]
+            new = "%s - S%02dE%02d" % (SERIES_TITLE, found[0]["season"], found[0]["episode"])
+            if any(n.startswith(new + ".") for n in names):
+                print("keep  %s (%s is on disk)" % (name, new))
+                continue
+            subs = [n for n in names if n.startswith(old + ".") and n.endswith((".srt", ".ass", ".vtt"))]
+            # Video first: without it a cut-off rename would download the episode again.
+            for n in [name] + subs:
+                os.rename(os.path.join(SERIES_DIR, n), os.path.join(SERIES_DIR, new + n[len(old):]))
+            print("renamed %s -> %s.mp4 (%d subtitles)" % (name, new, len(subs)))
+            renamed = True
+        return renamed
+
+
     def download(url, date, ep, page_url=None):
-        """Return "skip", "renamed" or "done", or None after reporting a failure."""
-        dated = os.path.join(SERIES_DIR, "%s - %s.mp4" % (SERIES_TITLE, date))
-        out = dated
+        """Return "skip" or "done", or None after reporting a failure."""
+        out = os.path.join(SERIES_DIR, "%s - %s.mp4" % (SERIES_TITLE, date))
         if ep:
             if any(s.get("file_id") for s in ep.get("slots") or []):
                 print("skip  %s (HolyArrs has a file)" % date)
                 return "skip"
             out = os.path.join(SERIES_DIR, "%s - S%02dE%02d.mp4"
                                % (SERIES_TITLE, ep["season"], ep["episode"]))
-            if os.path.exists(dated) and not os.path.exists(out):
-                os.rename(dated, out)
-                print("renamed %s -> %s" % (date, os.path.basename(out)))
-                return "renamed"
         if os.path.exists(out):
             print("skip  %s (on disk)" % date)
             return "skip"
@@ -312,7 +355,7 @@ data:
             return 1
 
         eps = episodes_by_date(episodes())
-        failed, changed, seen = 0, False, {}
+        failed, changed, seen = 0, number_dated_files(eps), {}
         for link in links:
             html = fetch(link)
             url, date = stream_url(html), air_date(html)
