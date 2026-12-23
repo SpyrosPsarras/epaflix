@@ -659,7 +659,7 @@ spec:
           serviceAccountName: helm-manager-drift
           containers:
             - name: drift-sweep
-              image: python:3.13-alpine
+              image: python:3.15-alpine
               imagePullPolicy: IfNotPresent
               command: ["python3", "/script/drift.py"]
               env:

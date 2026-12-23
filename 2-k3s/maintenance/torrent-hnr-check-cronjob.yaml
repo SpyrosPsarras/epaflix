@@ -24,7 +24,7 @@ spec:
           restartPolicy: Never
           containers:
             - name: torrent-hnr-check
-              image: python:3.13-alpine
+              image: python:3.15-alpine
               imagePullPolicy: IfNotPresent
               command: ["python3", "/script/torrent-hnr-check.py", "--mode", "early-stop"]
               env:
@@ -89,7 +89,7 @@ spec:
           restartPolicy: Never
           containers:
             - name: torrent-tracker-check
-              image: python:3.13-alpine
+              image: python:3.15-alpine
               imagePullPolicy: IfNotPresent
               command: ["python3", "/script/torrent-hnr-check.py", "--mode", "tracker"]
               env:

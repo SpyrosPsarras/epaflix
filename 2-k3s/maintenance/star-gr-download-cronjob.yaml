@@ -650,7 +650,7 @@ spec:
                   memory: "192Mi"
           containers:
             - name: camping-megatv-download
-              image: python:3.13-alpine
+              image: python:3.15-alpine
               imagePullPolicy: IfNotPresent
               command:
                 - sh
@@ -727,7 +727,7 @@ spec:
           restartPolicy: Never
           containers:
             - name: gntm-star-download
-              image: python:3.13-alpine
+              image: python:3.15-alpine
               imagePullPolicy: IfNotPresent
               command:
                 - sh
@@ -805,7 +805,7 @@ spec:
           restartPolicy: Never
           containers:
             - name: first-dates-star-download
-              image: python:3.13-alpine
+              image: python:3.15-alpine
               imagePullPolicy: IfNotPresent
               command:
                 - sh
