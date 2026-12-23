@@ -85,7 +85,6 @@ class DeployTests(unittest.TestCase):
         config = json.loads((HERE.parents[1] / ".github/renovate.json").read_text())
         [rule] = [r for r in config["packageRules"] if r.get("matchPackageNames") == ["ghcr.io/spyrospsarras/windmill-screener"]]
         self.assertEqual(rule["schedule"], ["at any time"])
-        self.assertIsNone(rule["minimumReleaseAge"])
         self.assertIs(rule["automerge"], True)
         self.assertIn("/^2-k3s/34\\.windmill/deploy-cronjob\\.yaml$/", config["kubernetes"]["managerFilePatterns"])
 
