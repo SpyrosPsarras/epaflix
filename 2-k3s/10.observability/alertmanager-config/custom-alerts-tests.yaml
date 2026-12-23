@@ -4194,11 +4194,11 @@ tests:
   - name: Volume backup older than 30 hours is overdue
     interval: 2m
     input_series:
-      - series: 'kube_cronjob_status_last_successful_time{namespace="servarr",cronjob="backup-lidarr-config-pithari"}'
+      - series: 'kube_cronjob_status_last_successful_time{namespace="servarr",cronjob="backup-prowlarr-config-pithari"}'
         values: '1000x1000'
-      - series: 'kube_cronjob_created{namespace="servarr",cronjob="backup-lidarr-config-pithari"}'
+      - series: 'kube_cronjob_created{namespace="servarr",cronjob="backup-prowlarr-config-pithari"}'
         values: '0x1000'
-      - series: 'kube_cronjob_spec_suspend{namespace="servarr",cronjob="backup-lidarr-config-pithari"}'
+      - series: 'kube_cronjob_spec_suspend{namespace="servarr",cronjob="backup-prowlarr-config-pithari"}'
         values: '0x1000'
     alert_rule_test:
       - eval_time: 29h
@@ -4207,10 +4207,10 @@ tests:
       - eval_time: 31h
         alertname: VolumeBackupOverdue
         exp_alerts:
-          - exp_labels: {severity: warning, component: volume-backup, namespace: servarr, cronjob: backup-lidarr-config-pithari}
+          - exp_labels: {severity: warning, component: volume-backup, namespace: servarr, cronjob: backup-prowlarr-config-pithari}
             exp_annotations:
-              summary: "Volume backup backup-lidarr-config-pithari is overdue"
-              description: "CronJob servarr/backup-lidarr-config-pithari has had no successful run in 30 hours (8 days for backup-maintenance) or never succeeded. Read its latest Job's log. Runbook: 2-k3s/_volume-backup/README.md."
+              summary: "Volume backup backup-prowlarr-config-pithari is overdue"
+              description: "CronJob servarr/backup-prowlarr-config-pithari has had no successful run in 30 hours (8 days for backup-maintenance) or never succeeded. Read its latest Job's log. Runbook: 2-k3s/_volume-backup/README.md."
   - name: Volume backup that never succeeded is overdue only once old enough and unsuspended
     interval: 2m
     input_series:
@@ -4291,9 +4291,9 @@ tests:
     input_series:
       - series: 'kube_persistentvolumeclaim_info{namespace="newapp",persistentvolumeclaim="data",storageclass="truenas-iscsi"}'
         values: '1x100'
-      - series: 'kube_persistentvolumeclaim_info{namespace="servarr",persistentvolumeclaim="lidarr-config-pithari",storageclass="truenas-iscsi"}'
+      - series: 'kube_persistentvolumeclaim_info{namespace="servarr",persistentvolumeclaim="prowlarr-config-pithari",storageclass="truenas-iscsi"}'
         values: '1x100'
-      - series: 'kube_cronjob_info{namespace="servarr",cronjob="backup-lidarr-config-pithari"}'
+      - series: 'kube_cronjob_info{namespace="servarr",cronjob="backup-prowlarr-config-pithari"}'
         values: '1x100'
       - series: 'kube_persistentvolumeclaim_info{namespace="immich",persistentvolumeclaim="immich-ml-cache",storageclass="truenas-iscsi"}'
         values: '1x100'
@@ -4317,9 +4317,9 @@ tests:
   - name: Backup CronJob suspended for 72 hours alerts, even across a scrape gap
     interval: 2m
     input_series:
-      - series: 'kube_cronjob_spec_suspend{namespace="servarr",cronjob="backup-lidarr-config-pithari"}'
+      - series: 'kube_cronjob_spec_suspend{namespace="servarr",cronjob="backup-prowlarr-config-pithari"}'
         values: '1x1000 _x5 1x1400'
-      - series: 'kube_cronjob_created{namespace="servarr",cronjob="backup-lidarr-config-pithari"}'
+      - series: 'kube_cronjob_created{namespace="servarr",cronjob="backup-prowlarr-config-pithari"}'
         values: '0x2400'
     alert_rule_test:
       - eval_time: 71h
@@ -4328,10 +4328,10 @@ tests:
       - eval_time: 73h
         alertname: VolumeBackupSuspended
         exp_alerts:
-          - exp_labels: {severity: warning, component: volume-backup, namespace: servarr, cronjob: backup-lidarr-config-pithari}
+          - exp_labels: {severity: warning, component: volume-backup, namespace: servarr, cronjob: backup-prowlarr-config-pithari}
             exp_annotations:
-              summary: "Volume backup backup-lidarr-config-pithari has been suspended for 72 hours"
-              description: "CronJob servarr/backup-lidarr-config-pithari has been suspended for 72 hours, so its volume gets no new backup. Unsuspend it, or restore Argo automation, which returns it to the value in git. Runbook: 2-k3s/_volume-backup/README.md."
+              summary: "Volume backup backup-prowlarr-config-pithari has been suspended for 72 hours"
+              description: "CronJob servarr/backup-prowlarr-config-pithari has been suspended for 72 hours, so its volume gets no new backup. Unsuspend it, or restore Argo automation, which returns it to the value in git. Runbook: 2-k3s/_volume-backup/README.md."
   - name: Streamystats unavailable fires after 15 minutes and stays quiet while available
     interval: 1m
     input_series:

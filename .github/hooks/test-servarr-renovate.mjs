@@ -50,9 +50,9 @@ for (const dep of deps) {
 }
 
 for (const [name, current, next, expected] of [
-  ['ghcr.io/linuxserver/lidarr', '3.1.6', '4.0.0', 'major'],
-  ['ghcr.io/linuxserver/lidarr', '3.1.6', '3.2.0', 'minor'],
-  ['ghcr.io/linuxserver/lidarr', '3.1.6', '3.1.7', 'patch'],
+  ['ghcr.io/linuxserver/prowlarr', '3.1.0', '4.0.0', 'major'],
+  ['ghcr.io/linuxserver/prowlarr', '3.1.0', '3.2.0', 'minor'],
+  ['ghcr.io/linuxserver/prowlarr', '3.1.0', '3.1.1', 'patch'],
   ['qbittorrentofficial/qbittorrent-nox', '5.2.3-1', '5.2.3-2', 'patch'],
   ['qbittorrentofficial/qbittorrent-nox', '5.2.3-1', '6.0.0-2', 'major'],
 ]) {

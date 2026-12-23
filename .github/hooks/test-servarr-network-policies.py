@@ -33,7 +33,7 @@ PROMETHEUS = {
 # vpn-picker's only port is its LoadBalancer port, which arrives from a node address.
 OPEN = {"vpn-picker"}
 # These policies name each caller instead of admitting the whole namespace.
-NAMED_CALLERS = {"lidarr", "navidrome", "digarr", "tdarr", "mt-translate", "whisper-asr"}
+NAMED_CALLERS = {"navidrome", "tdarr", "mt-translate", "whisper-asr"}
 # qBittorrent's peers arrive inside the VPN tunnel in the pod, not over the pod network.
 CLOSED = {("qbittorrent", "bt-tcp"), ("qbittorrent", "bt-udp")}
 

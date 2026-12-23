@@ -17,9 +17,7 @@ outputs:
   t3code-homelab: 13.t3code-homelab-backup
 
 volumes:
-  - {namespace: servarr, pvc: lidarr-config-pithari, mode: live, deploymentName: lidarr, deployment: 08.servarr/lidarr/lidarr.yaml, selector: {app: lidarr}, start: "02:03"}
   - {namespace: servarr, pvc: prowlarr-config-pithari, mode: live, deploymentName: prowlarr, deployment: 08.servarr/prowlarr/prowlarr.yaml, selector: {app: prowlarr}, start: "02:10"}
-  - {namespace: servarr, pvc: soularr-data-pithari, mode: live, deploymentName: soularr, deployment: 08.servarr/soularr/soularr.yaml, selector: {app: soularr}, start: "03:37"}
   - namespace: servarr
     pvc: jellyfin-config
     mode: stop

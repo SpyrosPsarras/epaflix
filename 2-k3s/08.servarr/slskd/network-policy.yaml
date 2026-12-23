@@ -19,9 +19,6 @@ spec:
               app.kubernetes.io/name: traefik
         - podSelector:
             matchLabels:
-              app: soularr
-        - podSelector:
-            matchLabels:
               app: holyarrs
         - namespaceSelector:
             matchLabels:

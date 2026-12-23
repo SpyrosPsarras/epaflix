@@ -8,4 +8,3 @@ metadata:
         path: ksops
 files:
   - minio-backup-credentials.enc.yaml
-  - music-db-roles.enc.yaml
