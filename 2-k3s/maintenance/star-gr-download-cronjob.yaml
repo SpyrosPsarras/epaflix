@@ -184,7 +184,8 @@ data:
                     return {"season": 5, "episode": number, "air_day": day, "slots": list(slots)}
                 add("2026-01-01.mp4", "2026-01-01.en.srt", "2026-01-01.no.hi.srt", "2026-01-01.mp4.part",
                     "2026-01-02.mp4", "2026-01-03.mp4", "2026-01-04.mp4", "2026-01-05.mp4", "S05E05.mp4",
-                    "2026-01-06.mp4", "S05E06.en.srt", "2026-01-07.en.srt")
+                    "2026-01-06.mp4", "2026-01-06.en.srt", "2026-01-06.no.srt", "S05E06.en.srt",
+                    "2026-01-07.en.srt")
                 before = set(os.listdir(SERIES_DIR))
                 eps = episodes_by_date([
                     listed("2026-01-01", 1, [{"state": "wanted"}]), listed("2026-01-02", 2, [{"file_id": 7}]),
@@ -193,7 +194,10 @@ data:
                 with contextlib.redirect_stdout(io.StringIO()):
                     assert number_dated_files(eps) is True
                     assert number_dated_files(eps) is False
-                moved = {"2026-01-01.mp4": "S05E01.mp4", "2026-01-01.en.srt": "S05E01.en.srt",
+                    for day in ("2026-01-01", "2026-01-02", "2026-01-05", "2026-01-06"):  # no second download
+                        assert download(None, day, eps[day][0]) == "skip", day
+                moved = {"2026-01-06.mp4": "S05E06.mp4", "2026-01-06.no.srt": "S05E06.no.srt",
+                         "2026-01-01.mp4": "S05E01.mp4", "2026-01-01.en.srt": "S05E01.en.srt",
                          "2026-01-01.no.hi.srt": "S05E01.no.hi.srt"}
                 t = SERIES_TITLE + " - "
                 assert set(os.listdir(SERIES_DIR)) == before - {t + a for a in moved} | {t + b for b in moved.values()}
@@ -201,6 +205,28 @@ data:
                     with open(os.path.join(SERIES_DIR, n)) as f:
                         first = f.read()
                         assert moved.get(first, first) == n[len(t):], (first, n)
+                # A run cut off after any number of renames is finished by the next one.
+                rename = os.rename
+                for number, done in ((8, 0), (9, 1), (10, 2)):
+                    day = "2026-02-%02d" % number
+                    add(day + ".mp4", day + ".en.srt", day + ".no.srt")
+                    eps = {day: [listed(day, number)]}
+                    def cut_off(a, b):
+                        if cut.call_count > done:
+                            raise OSError("cut off")
+                        rename(a, b)
+                    with (contextlib.redirect_stdout(io.StringIO()),
+                          patch("os.rename", side_effect=cut_off) as cut):
+                        try:
+                            number_dated_files(eps)
+                            raise AssertionError("not cut off")
+                        except OSError:
+                            pass
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        assert number_dated_files(eps) is True
+                    names = {n[len(t):] for n in os.listdir(SERIES_DIR)}
+                    assert {"S05E%02d%s" % (number, e) for e in (".mp4", ".en.srt", ".no.srt")} <= names
+                    assert not any(n.startswith(day) for n in names)
         finally:
             SERIES_DIR = series_dir
         assert jellyfin_path("/media/tvshows/Show (2009)") == "/tvshows/Show (2009)"
@@ -245,14 +271,18 @@ data:
                 continue
             old = name[:-len(".mp4")]
             new = "%s - S%02dE%02d" % (SERIES_TITLE, found[0]["season"], found[0]["episode"])
-            if any(n.startswith(new + ".") for n in names):
-                print("keep  %s (%s is on disk)" % (name, new))
+            if new + ".mp4" in names:
+                print("keep  %s (%s.mp4 is on disk)" % (name, new))
                 continue
             subs = [n for n in names if n.startswith(old + ".") and n.endswith((".srt", ".ass", ".vtt"))]
-            # Video first: without it a cut-off rename would download the episode again.
-            for n in [name] + subs:
-                os.rename(os.path.join(SERIES_DIR, n), os.path.join(SERIES_DIR, new + n[len(old):]))
-            print("renamed %s -> %s.mp4 (%d subtitles)" % (name, new, len(subs)))
+            # Video last: if the run is cut off, the next one finds it and finishes.
+            for n in subs + [name]:
+                to = new + n[len(old):]
+                if to in names:
+                    print("keep  %s (%s is on disk)" % (n, to))
+                    continue
+                os.rename(os.path.join(SERIES_DIR, n), os.path.join(SERIES_DIR, to))
+                print("renamed %s -> %s" % (n, to))
             renamed = True
         return renamed
 
