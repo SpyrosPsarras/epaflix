@@ -783,10 +783,8 @@ metadata:
   labels:
     app: first-dates-star-download
 spec:
-  # Suspended when HolyArrs took this show from TMDB, which lists no episode
-  # after S05E09. It follows TVMaze since 2026-12-22 and S05E10-S05E17 are
-  # linked, so that reason is gone. Resuming it is not decided yet.
-  suspend: true
+  # Episodes TVMaze does not list yet are saved under their date.
+  suspend: false
   schedule: "53 */3 * * *"
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 300
@@ -842,7 +840,8 @@ spec:
                   memory: "128Mi"
                 limits:
                   cpu: "500m"
-                  memory: "256Mi"
+                  # Same limit as gntm-star-download, which OOMed at 256Mi.
+                  memory: "512Mi"
           volumes:
             - name: script
               configMap:
