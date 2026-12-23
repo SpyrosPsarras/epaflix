@@ -209,6 +209,16 @@ alloy:
           }
         }
 
+        // The Postgres image prints an example command, not a password, when
+        // the Windmill release drill starts it without one.
+        stage.match {
+          selector = `{namespace="windmill-drill"}`
+          stage.replace {
+            expression = `"-e (POSTGRES_PASSWORD=password)" instead`
+            replace    = "<self-masked>"
+          }
+        }
+
         // Exposed as loki_process_custom_credential_lines_redacted_total,
         // read by the CredentialRedactedFromLogs alert.
         stage.match {

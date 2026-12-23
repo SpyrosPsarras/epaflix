@@ -206,9 +206,13 @@ func main() {
 		{"Strata help placeholder", "ai", `  Watch it:    STRATA_API_KEY=$(strata launch --show-key) strata monitor --url http://127.0.0.1:8080 --credential-env STRATA_API_KEY`, `  Watch it:    <self-masked> strata monitor --url http://127.0.0.1:8080 --credential-env STRATA_API_KEY`, false},
 		{"Strata real key", "ai", `STRATA_API_KEY=SYNTHETICKEY123 strata monitor`, `STRATA_<REDACTED> strata monitor`, true},
 		{"Strata placeholder in other namespace", "elsewhere", `STRATA_API_KEY=$(strata launch --show-key) strata monitor`, `STRATA_<REDACTED>$(strata launch --show-key) strata monitor`, true},
+		{"Postgres trust warning example", "windmill-drill", `         it with "-e POSTGRES_PASSWORD=password" instead to set a password in`, `         it with "-e <self-masked>" instead to set a password in`, false},
+		{"Postgres real password in the same place", "windmill-drill", `         it with "-e POSTGRES_PASSWORD=synthetic-real-1" instead to set a password in`, `         it with "-e POSTGRES_<REDACTED>" instead to set a password in`, true},
+		{"Postgres example outside the warning", "windmill-drill", `env POSTGRES_PASSWORD=password`, `env POSTGRES_<REDACTED>`, true},
+		{"Postgres example in other namespace", "elsewhere", `it with "-e POSTGRES_PASSWORD=password" instead`, `it with "-e POSTGRES_<REDACTED>" instead`, true},
 	} {
 		out, counted := pipeline(c.in, c.namespace)
-		check("strata: "+c.name, counted == c.counted && out == c.want,
+		check("placeholder: "+c.name, counted == c.counted && out == c.want,
 			fmt.Sprintf("counted=%v out=%s", counted, out))
 	}
 
