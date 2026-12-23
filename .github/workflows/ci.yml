@@ -756,3 +756,31 @@ jobs:
           print(results)
           sys.exit(not all(result == 'success' for result in results.values()))
           PY
+
+  # Moves branch `deployed` to a commit of main once every job above passed on it.
+  deploy:
+    needs: validate
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Move the deployed branch to this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          # Runs on main finish in any order, so a newer commit can be deployed first, even between the two calls.
+          for attempt in 1 2 3; do
+            status=$(gh api "repos/$REPO/compare/deployed...$SHA" --jq .status)
+            case "$status" in
+              identical|behind) echo "deployed already contains $SHA."; exit 0 ;;
+              ahead) gh api -X PATCH "repos/$REPO/git/refs/heads/deployed" -f sha="$SHA" -F force=false --jq '"deployed is now " + .object.sha' && exit 0 ;;
+              *) echo "::error::deployed has commits that $SHA lacks ($status)."; exit 1 ;;
+            esac
+            sleep $((attempt * 5))
+          done
+          echo "::error::could not move deployed to $SHA."
+          exit 1
