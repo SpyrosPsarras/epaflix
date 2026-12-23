@@ -90,6 +90,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 # an exception raised by a signal handler there with int()'s own ValueError, which urllib ignores.
 OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
 stop_requested = False
+serving = False
 
 
 def checked_uuid(value):
@@ -793,6 +794,7 @@ def refresh_keys(agent):
 
 
 def serve():
+    global serving
     SCOPE_FILE.unlink(missing_ok=True)
     selected = agent_scope()
     data = Path.home() / 'client'
@@ -827,12 +829,15 @@ def serve():
                 raise Refused
             ssh = os.environ.get('T3_VAULT_SSH_AGENT') == '1'
             with ssh_agent(selected, server) if ssh else contextlib.nullcontext() as agent:
+                # From here cancel() only sets stop_requested. Its exception can land right after subprocess takes its
+                # internal lock; the lock then stays held and stop() waits for it forever.
+                serving = True
                 publish_scope(selected)
                 print('vault: local client ready', flush=True)
                 failures = 0
                 due = time.monotonic() + SSH_KEY_REFRESH_SECONDS
                 while server.poll() is None:
-                    if stop_requested:  # the Cancelled that cancel() raised was swallowed on its way here
+                    if stop_requested:
                         raise Cancelled
                     failures = 0 if client_ready(server) else failures + 1
                     if failures >= 3 or (agent is not None and agent.poll() is not None):
@@ -848,7 +853,8 @@ def main(argv):
     def cancel(*_):
         global stop_requested
         stop_requested = True
-        raise Cancelled
+        if not serving:
+            raise Cancelled
 
     signal.signal(signal.SIGTERM, cancel)
     signal.signal(signal.SIGINT, cancel)

@@ -306,21 +306,22 @@ class StartupTests(unittest.TestCase):
             self.assertFalse(self.scope.exists())
             self.assertFalse(Path('/proc/' + (self.home / 'server-pid').read_text()).exists())
 
-    def test_a_stop_signal_swallowed_by_a_library_call_still_stops_the_client(self):
+    def test_a_stop_signal_while_serving_raises_nothing_and_stops_the_client(self):
+        # An exception raised where the signal lands can be swallowed by a library call or leave a lock held.
         self.fixture(cached=True)
         prefix = self.prefix.copy()
         prefix[2] = prefix[2].replace('sys.exit(', """
 ready = m.client_ready
-def lossy(server):
+def checking(server):
     if not m.SCOPE_FILE.exists():
         return ready(server)
     (m.SCOPE_FILE.parent / "checking").touch()
     try:
-        m.time.sleep(5)
+        m.time.sleep(1)
     except m.Cancelled:
-        pass
+        m.os._exit(3)
     return True
-m.client_ready = lossy
+m.client_ready = checking
 sys.exit(""")
         with self.client(prefix) as process:
             self.wait_ready(process)

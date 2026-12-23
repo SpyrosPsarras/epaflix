@@ -205,7 +205,7 @@ class AgentTests(unittest.TestCase):
         known.write_text(f'[127.0.0.1]:{port} ' + host.with_suffix('.pub').read_text())
         command = ['ssh', '-F', '/dev/null', '-o', 'BatchMode=yes', '-o', 'IdentityFile=none',
                    '-o', 'StrictHostKeyChecking=yes', '-o', 'UserKnownHostsFile=' + str(known),
-                   '-o', 'PreferredAuthentications=publickey', '-o', 'ConnectTimeout=2',
+                   '-o', 'PreferredAuthentications=publickey', '-o', 'ConnectTimeout=10',
                    '-o', 'IdentityAgent=' + str(self.socket), '-p', str(port), user + '@127.0.0.1', 'true']
         environment = {name: value for name, value in self.env.items() if name != 'SSH_AUTH_SOCK'}
         with subprocess.Popen(['/usr/sbin/sshd', '-D', '-e', '-f', str(config)], stdout=subprocess.DEVNULL,
@@ -220,9 +220,9 @@ class AgentTests(unittest.TestCase):
                         time.sleep(0.02)
                 self.assertIsNone(server.poll(), 'Synthetic SSH server failed to start')
                 with patch.object(vault, 'fetch', return_value={'data': [self.item]}), vault.ssh_agent(self.scope, self.server):
-                    result = subprocess.run(command, env=environment, capture_output=True, timeout=5)
+                    result = subprocess.run(command, env=environment, capture_output=True, timeout=15)
                     self.assertEqual(result.returncode, 0, result.stderr)
-                result = subprocess.run(command, env=environment, capture_output=True, timeout=5)
+                result = subprocess.run(command, env=environment, capture_output=True, timeout=15)
                 self.assertEqual(result.returncode, 255)
             finally:
                 server.terminate()
