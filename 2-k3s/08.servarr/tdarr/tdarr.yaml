@@ -47,8 +47,8 @@ spec:
               cd "$(mktemp -d)"
               mkdir -p checkHDRType/1.0.0 checkDoViProfile/1.0.0
               curl --fail-early -fsSL --proto '=https' --proto-redir '=https' --retry 3 --max-time 30 \
-                -o checkHDRType/1.0.0/index.js https://raw.githubusercontent.com/nichols89ben/Tdarr_DoVi_Processing/5be0b5a341140b36fd6d32d33401b7f3a329965e/FlowPlugins/LocalFlowPlugins/DoVI/checkHDRType/1.0.0/index.js \
-                -o checkDoViProfile/1.0.0/index.js https://raw.githubusercontent.com/nichols89ben/Tdarr_DoVi_Processing/5be0b5a341140b36fd6d32d33401b7f3a329965e/FlowPlugins/LocalFlowPlugins/DoVI/checkDoViProfile/1.0.0/index.js
+                -o checkHDRType/1.0.0/index.js https://raw.githubusercontent.com/nichols89ben/Tdarr_DoVi_Processing/35291898212c1bcd066c9ef59c478a8857c49cd8/FlowPlugins/LocalFlowPlugins/DoVI/checkHDRType/1.0.0/index.js \
+                -o checkDoViProfile/1.0.0/index.js https://raw.githubusercontent.com/nichols89ben/Tdarr_DoVi_Processing/35291898212c1bcd066c9ef59c478a8857c49cd8/FlowPlugins/LocalFlowPlugins/DoVI/checkDoViProfile/1.0.0/index.js
               sha256sum -c /checksums/plugins.sha256
               umask 002
               mkdir -p /storage/configs
