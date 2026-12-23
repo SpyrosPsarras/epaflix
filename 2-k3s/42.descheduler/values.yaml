@@ -23,6 +23,9 @@ deschedulerPolicy:
               matchExpressions:
                 - {key: rebalance.epaflix.com/movable, operator: In, values: ["true"]}
                 - {key: app.kubernetes.io/component, operator: NotIn, values: [volume-backup]}
+                # An eviction would cut off a Renovate run or a HolyArrs import (README.md).
+                - {key: app.kubernetes.io/name, operator: NotIn, values: [mend-renovate-ce]}
+                - {key: app, operator: NotIn, values: [holyarrs]}
             podProtections:
               defaultDisabled: [PodsWithLocalStorage]
               extraEnabled: [PodsWithPVC]
@@ -34,9 +37,9 @@ deschedulerPolicy:
         - name: LowNodeUtilization
           args:
             useDeviationThresholds: true
-            thresholds: {cpu: 7, memory: 7}
+            thresholds: {cpu: 3, memory: 3}
             targetThresholds: {cpu: 7, memory: 7}
-            evictionLimits: {node: 5}
+            evictionLimits: {node: 12}
             evictableNamespaces:
               exclude:
                 - kube-system
