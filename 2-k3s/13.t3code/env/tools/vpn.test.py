@@ -71,6 +71,10 @@ class VpnTests(unittest.TestCase):
     def vpn(self, *args):
         return subprocess.run(['bash', str(SCRIPT), *args], env=self.env, capture_output=True, text=True, timeout=90)
 
+    def wait_for_down(self):
+        # `up` reports a failure when the request is gone, just before the sidecar publishes the new status.
+        self.wait_for(lambda: self.vpn('status').stdout == 'beta: down\n', 'beta never published down')
+
     def test_up_status_down(self):
         self.start({'alpha.conf': '[Interface]\n', 'beta.conf': '[Interface]\nDNS = 10.0.0.1\nAddress = x\n',
                     'Bad_Name.conf': '', 'gamma.ovpn': 'client\n'})
@@ -113,14 +117,14 @@ class VpnTests(unittest.TestCase):
         self.assertIn('beta: failed', result.stderr)
         self.assertEqual((self.root / 'wg.down').read_text(), 'vpn-beta\n')
         self.assertEqual(list((self.root / 'sys/class/net').iterdir()), [])
-        self.assertEqual(self.vpn('status').stdout, 'beta: down\n')
+        self.wait_for_down()
 
     def test_a_tunnel_that_fails_is_reported_and_dropped(self):
         self.start({'beta.conf': 'FAIL\n'})
         result = self.vpn('up', 'beta')
         self.assertEqual((result.returncode, result.stdout), (1, ''))
         self.assertIn('beta: failed', result.stderr)
-        self.assertEqual(self.vpn('status').stdout, 'beta: down\n')
+        self.wait_for_down()
 
     def test_down_during_a_slow_wireguard_start_waits_for_teardown(self):
         self.start({'beta.conf': 'SLOW\n'})
