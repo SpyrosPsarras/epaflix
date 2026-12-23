@@ -33,7 +33,7 @@
   "schedule": ["after 2am and before 6am"],
   "prHourlyLimit": 4,
   "prConcurrentLimit": 15,
-  "rebaseWhen": "behind-base-branch",
+  "rebaseWhen": "conflicted",
   "labels": ["renovate"],
   "commitMessagePrefix": "[renovate]",
   "automerge": true,

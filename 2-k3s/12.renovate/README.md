@@ -24,7 +24,9 @@ If webhooks seem lost, open the App's settings, Advanced, Recent deliveries. A d
 
 ## Automerge
 
-Renovate turns on GitHub auto-merge (`platformAutomerge`), so GitHub merges a Renovate PR as soon as the required checks pass. Renovate CE 15.13.0 does not act on check webhooks, so without this a green PR would wait for the hourly job. Renovate CE starts a job on a push to `main` only when the push changes a Renovate config file, so `.github/workflows/renovate-kick.yml` runs on every push to `main` on the in-cluster runner and asks the Jobs API (`/api/v1/repos/SpyrosPsarras%2Fepaflix/-/jobs/run`, cluster-internal, Actions secret `RENOVATE_CE_API_SECRET`) for a job. That job rebases the next PRs. While a job runs, the API only marks that job, which misses the push, so the workflow retries every 30 s until a new job is queued. The required check `renovate-breaking-change/hold` stays pending on PRs whose release notes flag a breaking change; add label `renovate:breaking-reviewed` to release one.
+Renovate turns on GitHub auto-merge (`platformAutomerge`), so GitHub merges a Renovate PR as soon as the required checks pass. Renovate CE 15.13.0 does not act on check webhooks, so without this a green PR would wait for the hourly job. Renovate CE starts a job on a push to `main` only when the push changes a Renovate config file, so `.github/workflows/renovate-kick.yml` runs on every push to `main` on the in-cluster runner and asks the Jobs API (`/api/v1/repos/SpyrosPsarras%2Fepaflix/-/jobs/run`, cluster-internal, Actions secret `RENOVATE_CE_API_SECRET`) for a job. That job rebases the PRs that now conflict with `main`. While a job runs, the API only marks that job, which misses the push, so the workflow retries every 30 s until a new job is queued. The required check `renovate-breaking-change/hold` stays pending on PRs whose release notes flag a breaking change; add label `renovate:breaking-reviewed` to release one.
+
+A PR that is only behind `main` is not rebased (`rebaseWhen: conflicted`) and `main` does not require it to be up to date, so green PRs merge without waiting for each other. CI on `main` tests the combination after the merge. A PR you merge by hand can therefore carry old test results: tick its rebase box and wait for green first.
 
 ## Alerts
 
@@ -38,7 +40,7 @@ Argo CD checks Git every 30 s with up to 10 s jitter (`2-k3s/11.argocd/helm-valu
 
 ## Measured
 
-On 2026-12-04, PR #2626 (nvidia_gpu_exporter 1.18.0 to 1.19.0), times in UTC:
+On 2026-12-04, when every merge still made Renovate rebase the other PRs, PR #2626 (nvidia_gpu_exporter 1.18.0 to 1.19.0), times in UTC:
 
 | Step | Time | After the previous step |
 |---|---|---|
@@ -49,7 +51,7 @@ On 2026-12-04, PR #2626 (nvidia_gpu_exporter 1.18.0 to 1.19.0), times in UTC:
 | Argo CD started the sync | 14:58:07 | 57 s after the merge |
 | New pod running | 14:58:30 | 80 s after the merge |
 
-A Renovate job takes 11 to 15 minutes, mostly ghcr.io tag lookups at 1 request per second, so each auto-merge PR takes about 17 minutes from one merge to the next. Before Renovate CE it was about an hour.
+A Renovate job takes 11 to 15 minutes, mostly ghcr.io tag lookups at 1 request per second, so each auto-merge PR took about 17 minutes from one merge to the next. Before Renovate CE it was about an hour.
 
 ## Forgejo
 
