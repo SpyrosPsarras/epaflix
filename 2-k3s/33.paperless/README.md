@@ -211,7 +211,7 @@ From the repository root, create a private output directory and a venv with the 
 umask 077
 export D="$(mktemp -d)"
 python3 -m venv "$D/venv"
-"$D/venv/bin/pip" install mcp==2.2.0 -r .github/hooks/requirements.txt
+"$D/venv/bin/pip" install mcp==2.4.1 -r .github/hooks/requirements.txt
 kubectl -n paperless port-forward svc/paperless 18000:8000
 ```
 
