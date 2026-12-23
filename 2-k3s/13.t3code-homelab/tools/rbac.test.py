@@ -31,7 +31,7 @@ class RbacTest(unittest.TestCase):
         self.assertIn('app-t3code-homelab-access.yaml', yaml.safe_load((apps / 'kustomization.yaml').read_text())['resources'])
         app = yaml.safe_load((apps / 'app-t3code-homelab-access.yaml').read_text())
         self.assertEqual(app['spec']['source']['path'], '2-k3s/13.t3code-homelab/rbac')
-        self.assertEqual(app['spec']['source']['targetRevision'], 'main')
+        self.assertEqual(app['spec']['source']['targetRevision'], 'deployed')
         self.assertNotIn('automated', app['spec']['syncPolicy'])
 
 

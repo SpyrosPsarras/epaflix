@@ -9,7 +9,7 @@ spec:
   project: default
   source:
     repoURL: https://github.com/SpyrosPsarras/epaflix.git
-    targetRevision: main
+    targetRevision: deployed
     path: 2-k3s/02.cert-manager
   destination:
     server: https://kubernetes.default.svc

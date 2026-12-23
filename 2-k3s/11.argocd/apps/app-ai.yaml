@@ -7,7 +7,7 @@ spec:
   project: default
   source:
     repoURL: https://github.com/SpyrosPsarras/epaflix.git
-    targetRevision: main
+    targetRevision: deployed
     path: 2-k3s/32.ai
   destination:
     server: https://kubernetes.default.svc

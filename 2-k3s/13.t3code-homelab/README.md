@@ -234,7 +234,7 @@ Cluster-admin can access work resources too. The work boundary is now a written
 rule, not RBAC enforcement. The independently projected
 [`/scripts/homelab-ssh.md`](files/homelab-ssh.md) prohibits work access, Azure/Entra
 logins and work credentials, and documents resource-scoped Argo sync with a
-dry run at the merged SHA. It also requires owner confirmation before deleting
+dry run at the SHA of branch `deployed`. It also requires owner confirmation before deleting
 data. Updating this ConfigMap does not require private-bundle rotation, but
 its hash-suffixed name changes. The existing pod keeps the old ConfigMap.
 

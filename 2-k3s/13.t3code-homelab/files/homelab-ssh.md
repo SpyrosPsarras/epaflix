@@ -8,20 +8,23 @@ work credential. Confirm with the owner before deleting data.
 
 The owner or an admin performs the first access-app sync, only after confirming
 this guide is mounted in the replacement pod. The homelab agent cannot patch
-Applications before receiving the grant. Once granted, request post-merge Argo
-sync at the merged SHA through the Kubernetes API.
+Applications before receiving the grant. Argo CD follows branch `deployed`, which
+CI moves to a merge commit once every check on `main` passed. Once granted, wait
+until `deployed` contains the merge, then request the Argo sync at the SHA of
+`deployed` through the Kubernetes API.
 Select only the reviewed resources in `resources`, including obsolete resources
 that need pruning. Dry-run first by adding `"dryRun":true` inside `sync`, inspect
 the result, then submit the same operation without `dryRun`:
 
 ```sh
-kubectl -n argocd patch application <app> --type merge -p '{"operation":{"initiatedBy":{"username":"homelab-agent"},"sync":{"revision":"<merged sha>","prune":true,"dryRun":true,"resources":[...]}}}'
-kubectl -n argocd patch application <app> --type merge -p '{"operation":{"initiatedBy":{"username":"homelab-agent"},"sync":{"revision":"<merged sha>","prune":true,"resources":[...]}}}'
+kubectl -n argocd patch application <app> --type merge -p '{"operation":{"initiatedBy":{"username":"homelab-agent"},"sync":{"revision":"<deployed sha>","prune":true,"dryRun":true,"resources":[...]}}}'
+kubectl -n argocd patch application <app> --type merge -p '{"operation":{"initiatedBy":{"username":"homelab-agent"},"sync":{"revision":"<deployed sha>","prune":true,"resources":[...]}}}'
 ```
 
 Wait for the dry-run operation to finish and inspect its resource results before
 submitting the real sync. Replace the placeholders with the reviewed Application,
-merged SHA and Argo resource selectors. Never sync an unmerged working tree.
+`deployed` SHA and Argo resource selectors. Never sync a commit that `deployed`
+does not contain.
 
 ## SSH
 
