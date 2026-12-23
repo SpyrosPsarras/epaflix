@@ -32,7 +32,7 @@ spec:
           initContainers:
             # The screener bundle from SpyrosPsarras/windmill-screener, pinned by digest (Renovate moves it).
             - name: copy-screener
-              image: ghcr.io/spyrospsarras/windmill-screener:latest@sha256:79ec5fe416058fb5ed6049331beb56170ffb1abe470f601741cbf0313df4e73c
+              image: ghcr.io/spyrospsarras/windmill-screener:latest@sha256:f2cf8b313ad39bf0468b483277fd2afb05a96eb959f5b96dd346bc9abeca22aa
               args: [/bundle/., /screener/]
               securityContext:
                 allowPrivilegeEscalation: false
