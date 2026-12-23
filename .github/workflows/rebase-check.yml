@@ -1,9 +1,5 @@
-# A PR branch must be rebased on its base, not have the base merged in.
-#
-# Half of the rule. The other half is the branch protection setting "Require
-# branches to be up to date before merging" on main, which GitHub checks at
-# merge time. "Up to date" also accepts a branch that merged main in; this job
-# rejects that, so rebasing is the only way through.
+# A PR branch that needs newer commits from its base must be rebased on it, not
+# have the base merged in. main does not require a PR to be up to date.
 #
 # Fork PRs run this too (unlike ci.yml). It is a required check, so skipping
 # forks would leave it pending forever. It only reads git history.

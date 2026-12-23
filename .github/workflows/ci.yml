@@ -9,6 +9,11 @@ on:
 permissions:
   contents: read
 
+# A new push to a PR cancels its older run. Runs on main have their own group, so they always finish.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 env:
   KUSTOMIZE_VERSION: 5.8.3  # renovate: datasource=github-releases depName=kubernetes-sigs/kustomize
   HELM_VERSION: 4.3.3  # renovate: datasource=github-releases depName=helm/helm
@@ -100,22 +105,6 @@ jobs:
           ./.github/hooks/test-run-parallel.sh
           ./.github/hooks/test-unittest-shard.sh
           EOF
-
-      # One shell: each line of the parallel list above runs in its own.
-      - name: Drive restores of one volume and of the database cluster
-        run: |
-          set -euo pipefail
-          vb_bin="$(mktemp -d)"
-          silo_image="$(python3 -c 'import json; print(json.load(open("inputs/infra/release.json"))["silo_image"])')"
-          restic_image="restic/restic:$(python3 -c 'import yaml; k = yaml.safe_load(open("2-k3s/40.homelable/kustomization.yaml")); print(next(i["newTag"] for i in k["images"] if i["name"] == "restic/restic"))')"
-          for pair in "silo|$silo_image|/usr/bin/silo" "restic|$restic_image|/usr/bin/restic"; do
-            IFS='|' read -r tool image path <<<"$pair"
-            docker create --name "vb-$tool" "$image" >/dev/null
-            docker cp "vb-$tool:$path" "$vb_bin/$tool"
-            docker rm "vb-$tool" >/dev/null
-          done
-          SILO="$vb_bin/silo" RESTIC="$vb_bin/restic" bash 2-k3s/_volume-backup/tools/restore-one.test.sh
-          SILO="$vb_bin/silo" bash 2-k3s/_volume-backup/tools/restore-database.test.sh
 
       - name: Cache CI tools
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -388,17 +377,39 @@ jobs:
           print(f"{len(docs)} CNPG CRDs and namespaces carry Prune=false,Delete=false.")
           PY
 
+  restores:
+    if: >-
+      github.event_name == 'push' ||
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install test dependencies
+        run: |
+          python3 -m pip install --disable-pip-version-check \
+            -r .github/hooks/requirements.txt
+
+      - name: Drive restores of one volume and of the database cluster
+        run: |
+          set -euo pipefail
+          vb_bin="$(mktemp -d)"
+          silo_image="$(python3 -c 'import json; print(json.load(open("inputs/infra/release.json"))["silo_image"])')"
+          restic_image="restic/restic:$(python3 -c 'import yaml; k = yaml.safe_load(open("2-k3s/40.homelable/kustomization.yaml")); print(next(i["newTag"] for i in k["images"] if i["name"] == "restic/restic"))')"
+          for pair in "silo|$silo_image|/usr/bin/silo" "restic|$restic_image|/usr/bin/restic"; do
+            IFS='|' read -r tool image path <<<"$pair"
+            docker create --name "vb-$tool" "$image" >/dev/null
+            docker cp "vb-$tool:$path" "$vb_bin/$tool"
+            docker rm "vb-$tool" >/dev/null
+          done
+          SILO="$vb_bin/silo" RESTIC="$vb_bin/restic" bash 2-k3s/_volume-backup/tools/restore-one.test.sh
+          SILO="$vb_bin/silo" bash 2-k3s/_volume-backup/tools/restore-database.test.sh
+
   alerts:
     if: >-
       github.event_name == 'push' ||
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [0, 1]
-    env:
-      SHARD: ${{ matrix.shard }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -421,19 +432,28 @@ jobs:
           tmp=$(mktemp -d)
           cd 2-k3s/10.observability/alertmanager-config
           # promtool cannot read the PrometheusRule CR, so test its bare spec. One file per test group lets the groups run in parallel.
+          # promtool evaluates every loaded rule at every step, so a group loads only the alerts it names. A group that reads ALERTS without a name loads all.
           python3 - "$tmp" <<'PY'
-          import pathlib, sys, yaml
+          import pathlib, re, sys, yaml
           tmp = pathlib.Path(sys.argv[1])
           for name in ("custom-alerts", "tls-alerts"):
               spec = yaml.safe_load(pathlib.Path(f"{name}.yaml").read_text())["spec"]
               (tmp / f"{name}-rules.yaml").write_text(yaml.safe_dump(spec))
               tests = yaml.safe_load(pathlib.Path(f"{name}-tests.yaml").read_text())
               for i, group in enumerate(tests.pop("tests")):
-                  (tmp / f"{name}-tests-{i:03}.yaml").write_text(yaml.safe_dump({**tests, "tests": [group]}))
+                  named = [re.findall(r'alertname="([^"]+)"', t["expr"]) for t in group.get("promql_expr_test", [])]
+                  names = {t["alertname"] for t in group.get("alert_rule_test", [])}.union(*named)
+                  groups = spec["groups"]
+                  if names and all(named):
+                      # Recording rules and alerts built on other alerts stay, because a named alert can depend on them.
+                      keep = lambda r: r.get("alert") in names or "record" in r or "ALERTS" in str(r["expr"])
+                      groups = [{**g, "rules": [r for r in g["rules"] if keep(r)]} for g in groups]
+                  (tmp / f"{name}-only-{i:03}.yaml").write_text(yaml.safe_dump({"groups": groups}))
+                  (tmp / f"{name}-tests-{i:03}.yaml").write_text(yaml.safe_dump({**tests, "rule_files": [f"{name}-only-{i:03}.yaml"], "tests": [group]}))
           PY
           promtool check rules "$tmp"/*-rules.yaml
           cd "$tmp"
-          ls *-tests-*.yaml | awk -v shard="$SHARD" 'NR % 2 == shard' | xargs -P "$(nproc)" -n 1 promtool test rules
+          ls *-tests-*.yaml | xargs -P "$(nproc)" -n 1 promtool test rules
 
   hub-and-windmill:
     if: >-
@@ -717,7 +737,7 @@ jobs:
           echo "All changed paths are inside 2-k3s/34.windmill/workspace/."
 
   validate:
-    needs: [checks, alerts, hub-and-windmill, t3-tests, smoke, t3-runner, kube-vip, bot-paths]
+    needs: [checks, restores, alerts, hub-and-windmill, t3-tests, smoke, t3-runner, kube-vip, bot-paths]
     if: >-
       always() &&
       (github.event_name == 'push' ||

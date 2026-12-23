@@ -1,7 +1,15 @@
 #!/bin/sh
 # Behaviour tests for backup.sh and maintenance.sh with fake kubectl and restic.
 # Run under busybox sh (CI: the pinned restic image). jq, timeout, stat, find and sha256sum must be on PATH.
+# Most of the time is waiting, so without arguments it runs itself as 4 parallel shards: backup.test.sh [INDEX COUNT]
 set -u
+if [ $# = 0 ]; then
+  pids='' bad=0
+  for i in 0 1 2 3; do sh "$0" "$i" 4 & pids="$pids $!"; done
+  for p in $pids; do wait "$p" || bad=1; done
+  exit $bad
+fi
+INDEX=$1 COUNT=$2 n=0 rc=0
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 ROOT=$(mktemp -d)
 trap 'chmod -R u+rwx "$ROOT" 2>/dev/null; rm -rf "$ROOT"' EXIT
@@ -64,7 +72,7 @@ EOF
 }
 
 setup() {
-  T="$ROOT/t$((pass + fail))"
+  n=$((n + 1)); T="$ROOT/t$n"
   mkdir -p "$T/state" "$T/work" "$T/data/sub" "$T/data/lost+found"
   echo hello >"$T/data/a.txt"; ln -s a.txt "$T/data/link"; mkfifo "$T/data/fifo"
   echo 1 >"$T/state/replicas"; echo 5 >"$T/state/generation"; echo Running >"$T/state/pods"; : >"$T/state/calls"
@@ -73,12 +81,13 @@ setup() {
   export KUBERNETES_SERVICE_HOST=10.0.0.1 KUBERNETES_SERVICE_PORT=443 PATH="$ROOT/bin:$BASE_PATH"
 }
 
-run() { rc=0; timeout 120 sh "$HERE/backup.sh" >"$T/out" 2>&1 || rc=$?; }
-run_term_after() { sh "$HERE/backup.sh" >"$T/out" 2>&1 & pid=$!; sleep "$1"; kill -TERM "$pid"; rc=0; wait "$pid" || rc=$?; }
+mine() { [ $((n % COUNT)) = "$INDEX" ]; }
+run() { mine || return 0; rc=0; timeout 120 sh "$HERE/backup.sh" >"$T/out" 2>&1 || rc=$?; }
+run_term_after() { mine || return 0; sh "$HERE/backup.sh" >"$T/out" 2>&1 & pid=$!; sleep "$1"; kill -TERM "$pid"; rc=0; wait "$pid" || rc=$?; }
 calls() { cat "$FAKE_STATE/calls"; }
 ok() { pass=$((pass + 1)); echo "PASS $1"; }
 no() { fail=$((fail + 1)); echo "FAIL $1"; sed 's/^/    /' "$T/out" "$FAKE_STATE/calls" 2>/dev/null | tail -n 15; }
-check() { name=$1; shift; if "$@"; then ok "$name"; else no "$name"; fi; }
+check() { mine || return 0; name=$1; shift; if "$@"; then ok "$name"; else no "$name"; fi; }
 has() { calls | grep -q -- "$1"; }
 order() { calls | grep -n -- "$1" | head -n 1 | cut -d: -f1; }
 
@@ -244,4 +253,4 @@ setup; export MODE=stop; echo 3 >"$FAKE_STATE/scale_timeout"; echo 4 >"$FAKE_STA
 check test_term_during_unclear_stop_reconciles_then_fails sh -c '[ '$rc' != 0 ] && ! grep -q " backup " "'"$T"'/state/calls" && [ "$(cat "'"$T"'/state/replicas")" = 1 ]'
 
 echo "passed $pass, failed $fail"
-[ "$fail" = 0 ]
+[ "$fail" = 0 ] && [ "$pass" -gt 0 ]

@@ -1,8 +1,8 @@
 # Renovate CE starts a job on a push to main only when the push changes a
-# Renovate config file, so after a merge the other Renovate PRs stay behind
-# main until the hourly job. This asks Renovate CE's Jobs API, reachable only
+# Renovate config file, so after a merge the Renovate PRs that now conflict with
+# main wait for the hourly job. This asks Renovate CE's Jobs API, reachable only
 # inside the cluster, to run a job now; that job rebases them, and GitHub
-# auto-merge merges the next one when its checks pass. While a job is running
+# auto-merge merges each one when its checks pass. While a job is running
 # the API only marks that job, which then misses this push or aborts on it, so
 # this retries until it queues a new job. A newer push cancels the wait.
 # Renovate CE runs one pod with the Recreate strategy, so a push that changes
