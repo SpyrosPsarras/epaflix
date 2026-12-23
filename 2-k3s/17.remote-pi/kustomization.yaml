@@ -34,7 +34,7 @@ images:
   - name: alpine/kubectl
     newTag: 1.38.0@sha256:e76e68c8b9f3423f08ac5b601bccf1b15c7e1cc9e02bab147ac3fb064d7f4569
   - name: docker.io/library/alpine
-    newTag: "3.21"
+    newTag: "3.25"
   - name: docker.io/library/python
     newTag: 3.13-alpine
   - name: docker.io/eceasy/cli-proxy-api
