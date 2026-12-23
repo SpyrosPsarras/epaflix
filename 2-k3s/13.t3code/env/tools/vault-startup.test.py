@@ -12,7 +12,9 @@ import time
 import unittest
 from unittest.mock import call, patch
 
-SOURCE = Path(__file__).resolve().parents[2] / 'env/files/vault-client.py'
+FILES = Path(__file__).resolve().parents[1] / 'files'
+# CI's smoke job also runs this suite against the client in the pinned homelab image.
+SOURCE = Path(os.environ.get('T3_IMAGE_FILES') or FILES) / 'vault-client.py'
 FAKE = '''#!/usr/bin/env python3
 import json,os,pathlib,sys,time
 from http.server import BaseHTTPRequestHandler,HTTPServer
@@ -636,7 +638,7 @@ class StartupTests(unittest.TestCase):
     def work_ssh_inputs(self):
         inputs = self.home / 'work-inputs'
         inputs.mkdir(exist_ok=True)
-        (inputs / 'work-ssh.py').write_bytes((SOURCE.parents[3] / '13.t3code-work/files/work-ssh.py').read_bytes())
+        (inputs / 'work-ssh.py').write_bytes((FILES.parents[2] / '13.t3code-work/files/work-ssh.py').read_bytes())
         self.env.update(T3_RUNTIME_VARIANT='work', T3_VAULT_SSH_AGENT='1')
         return inputs / 'hosts.json'
 

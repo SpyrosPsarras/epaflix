@@ -673,6 +673,14 @@ jobs:
             echo "skip=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
+          # A pod pinned by digest runs a release from SpyrosPsarras/t3-runtime: test exactly that image.
+          pin=$(sed -n 's|^ *image: \(ghcr.io/spyrospsarras/t3-runtime:.*@sha256:[0-9a-f]*\)$|\1|p' "2-k3s/13.t3code-$VARIANT/statefulset.yaml")
+          if [[ -n $pin ]]; then
+            docker pull -q "$pin"
+            echo "ref=$pin" >> "$GITHUB_OUTPUT"
+            echo "released=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           image=ghcr.io/spyrospsarras/t3-runtime:$VARIANT-inputs-$(bash 2-k3s/13.t3code/env/tools/runtime-tag.sh "$VARIANT")
           # The tag hashes every image input, so a published image with it was built from these files.
           if docker pull -q "$image"; then
@@ -709,7 +717,31 @@ jobs:
         env:
           T3_RUNTIME_VARIANT: ${{ matrix.variant }}
           T3_RUNTIME_IMAGE: ${{ steps.image.outputs.ref }}
+          T3_RUNTIME_RELEASED: ${{ steps.image.outputs.released }}
         run: bash 2-k3s/13.t3code/env/tools/smoke.sh
+
+      - name: Install test dependencies
+        if: steps.image.outputs.released == 'true'
+        run: |
+          python3 -m pip install -q --disable-pip-version-check -r .github/hooks/requirements.txt
+          bash .github/scripts/install-ci-tools.sh helm kustomize
+
+      - name: Vault and SSH suites against the released image's vault client
+        if: steps.image.outputs.released == 'true'
+        timeout-minutes: 15
+        env:
+          IMAGE_REF: ${{ steps.image.outputs.ref }}
+        run: |
+          set -euo pipefail
+          export T3_IMAGE_FILES=$RUNNER_TEMP/image-files
+          mkdir "$T3_IMAGE_FILES"
+          id=$(docker create "$IMAGE_REF")
+          docker cp "$id:/usr/local/bin/vault" "$T3_IMAGE_FILES/vault-client.py"
+          docker rm "$id" >/dev/null
+          python3 2-k3s/13.t3code/env/tools/vault-startup.test.py
+          python3 2-k3s/13.t3code/env/tools/homelab-ssh.test.py
+          sudo -n env "T3_IMAGE_FILES=$T3_IMAGE_FILES" "$(command -v python3)" 2-k3s/13.t3code/env/tools/homelab-ssh.test.py \
+            AgentTests.test_uid_1000_signs_through_uid_1001_proxy_but_not_direct_agent -v
 
   t3-runner:
     needs: plan

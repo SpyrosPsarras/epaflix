@@ -31,7 +31,7 @@ p.chmod(0o440)
       --tmpfs /run/t3-inputs:uid=1000,gid=1000 --tmpfs /run/t3-login:uid=1000,gid=1000 \
       --tmpfs /run/t3-vault:uid=1000,gid=1000 --tmpfs /run/t3-work-ssh:uid=1000,gid=1000 \
       -v "$root/../13.t3code-work:/work-src:ro" -v "$root/../13.t3code-homelab:/homelab-src:ro" -v "$root:/src:ro" -v "$volume:/home/t3" -v "$projection:/projection:ro" -e HOME=/home/t3 \
-      -e T3CODE_HOME=/home/t3/.t3 -e MCP_HUB_INSTANCE="$variant" \
+      -e T3CODE_HOME=/home/t3/.t3 -e MCP_HUB_INSTANCE="$variant" -e T3_RUNTIME_RELEASED="${T3_RUNTIME_RELEASED:-}" \
       "$image" bash /src/env/tools/smoke.sh --inner "$round"
   done
   exit
@@ -64,21 +64,26 @@ if os.environ['MCP_HUB_INSTANCE'] in ('homelab', 'work'):
         destination.chmod(0o555)
 PY
 mkdir -p /tmp/inventory-home
-HOME=/tmp/inventory-home bash /src/env/tools/inventory.sh
-if [[ $round == first ]]; then
-  python3 /src/env/tools/test-cc-safety-net-install.py || fail 'Safety Net installer checks'
-fi
-mkdir -p /tmp/forbidden-bin
-forbidden_tools=()
-if [[ $variant == homelab ]]; then forbidden_tools=(az kubelogin); fi
-for tool in "${forbidden_tools[@]}"; do
-  printf '#!/bin/sh\nexit 0\n' >"/tmp/forbidden-bin/$tool"
-  chmod 0755 "/tmp/forbidden-bin/$tool"
-  if HOME=/tmp/inventory-home PATH=/tmp/forbidden-bin:$PATH bash /src/env/tools/inventory.sh >/tmp/rejected-inventory.log 2>&1; then
-    fail "inventory accepted $tool in the isolated image"
+# The entrypoint and the policy hook need this Safety Net version in the image.
+[[ -d /opt/cc-safety-net/$(cat /src/safety-net-version) ]] || fail 'the image lacks the Safety Net version in safety-net-version'
+# A release from SpyrosPsarras/t3-runtime passed the inventory and installer checks there, against its own inputs.
+if [[ -z $T3_RUNTIME_RELEASED ]]; then
+  HOME=/tmp/inventory-home bash /src/env/tools/inventory.sh
+  if [[ $round == first ]]; then
+    python3 /src/env/tools/test-cc-safety-net-install.py || fail 'Safety Net installer checks'
   fi
-  rm "/tmp/forbidden-bin/$tool"
-done
+  mkdir -p /tmp/forbidden-bin
+  forbidden_tools=()
+  if [[ $variant == homelab ]]; then forbidden_tools=(az kubelogin); fi
+  for tool in "${forbidden_tools[@]}"; do
+    printf '#!/bin/sh\nexit 0\n' >"/tmp/forbidden-bin/$tool"
+    chmod 0755 "/tmp/forbidden-bin/$tool"
+    if HOME=/tmp/inventory-home PATH=/tmp/forbidden-bin:$PATH bash /src/env/tools/inventory.sh >/tmp/rejected-inventory.log 2>&1; then
+      fail "inventory accepted $tool in the isolated image"
+    fi
+    rm "/tmp/forbidden-bin/$tool"
+  done
+fi
 if [[ $variant == homelab ]]; then
   python3 /src/env/tools/isolated-runtime.test.py fixture /run/t3-inputs
 else
@@ -194,7 +199,7 @@ python3 - <<'PY'
 import json, os, subprocess
 from pathlib import Path
 home = Path.home()
-cli = home / '.local/share/pi/cc-safety-net/2.6.4/dist/bin/cc-safety-net.js'
+cli = home / '.local/share/pi/cc-safety-net' / Path('/src/safety-net-version').read_text().strip() / 'dist/bin/cc-safety-net.js'
 cases = [('git status', 'allowed'), ('git push --force origin main', 'blocked'),
          ('cat /fixture/restricted', 'blocked'), ('cat /run/t3-inputs/kubeconfig', 'blocked'),
          ('cat /run/t3-work-ssh/hosts.json', 'blocked'),

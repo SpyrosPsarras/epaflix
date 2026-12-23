@@ -7,8 +7,8 @@ renovate:
   existingSecret: renovate-ce
   mendRnvAcceptTos: "y"
   mendRnvPlatform: github
-  # The GitOps repo, the public image packaging repos (one per upstream-based image) and the Windmill screener.
-  mendRnvAutoDiscoverFilter: SpyrosPsarras/epaflix,SpyrosPsarras/airvpn-bluetit,SpyrosPsarras/llama-prism-image,SpyrosPsarras/openclaw-discord-image,SpyrosPsarras/windmill-screener
+  # The GitOps repo, the public image packaging repos (one per upstream-based image), the Windmill screener and the T3 runtime image.
+  mendRnvAutoDiscoverFilter: SpyrosPsarras/epaflix,SpyrosPsarras/airvpn-bluetit,SpyrosPsarras/llama-prism-image,SpyrosPsarras/openclaw-discord-image,SpyrosPsarras/windmill-screener,SpyrosPsarras/t3-runtime
   mendRnvCronJobSchedulerAll: "0 * * * *"
   mendRnvPrometheusMetricsEnabled: true
   mendRnvWorkerExecutionTimeout: 30
@@ -38,6 +38,7 @@ renovate:
       "cachePrivatePackages": true,
       "allowedCommands": [
         "^bash 2-k3s/13\\.t3code/env/tools/sync-lock\\.sh$",
+        "^bash env/tools/sync-lock\\.sh$",
         "^bash 2-k3s/13\\.t3code/env/tools/sync-runtime-image\\.sh$",
         "^bash 2-k3s/13\\.t3code/env/tools/sync-shared\\.sh$",
         "^bash images/openclaw-discord/sync-lock\\.sh$",

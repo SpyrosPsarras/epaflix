@@ -24,7 +24,6 @@ for input in env/Dockerfile env/Dockerfile.dockerignore env/tools/os-packages.tx
   [[ $next_homelab != "$homelab" && $next_work != "$work" ]]
   homelab=$next_homelab; work=$next_work
   bash "$tools/sync-runtime-image.sh"
-  grep -q "t3-runtime:homelab-inputs-$homelab" "$tmp/2-k3s/13.t3code-homelab/statefulset.yaml"
   grep -q "t3-runtime:work-inputs-$work" "$tmp/2-k3s/13.t3code-work/statefulset.yaml"
 done
 runner=$(bash "$tools/runtime-tag.sh" runner)
@@ -40,4 +39,5 @@ done
 printf '\n' >>"$tmp/2-k3s/13.t3code/runner/t3-offload"
 [[ $(bash "$tools/runtime-tag.sh" runner) == "$runner" ]]
 bash "$tools/sync-runtime-image.sh"
+cmp "$root/../13.t3code-homelab/statefulset.yaml" "$tmp/2-k3s/13.t3code-homelab/statefulset.yaml"
 echo 'ok: two variant tags and a runner tag, no default, all public image inputs and generated references'

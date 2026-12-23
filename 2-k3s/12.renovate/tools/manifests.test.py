@@ -9,6 +9,7 @@ RENOVATE = Path(__file__).resolve().parents[1]
 
 ALLOWED_COMMANDS = [
     r"^bash 2-k3s/13\.t3code/env/tools/sync-lock\.sh$",
+    r"^bash env/tools/sync-lock\.sh$",
     r"^bash 2-k3s/13\.t3code/env/tools/sync-runtime-image\.sh$",
     r"^bash 2-k3s/13\.t3code/env/tools/sync-shared\.sh$",
     r"^bash images/openclaw-discord/sync-lock\.sh$",
@@ -55,7 +56,8 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(renovate["mendRnvAcceptTos"], "y")
         self.assertEqual(renovate["mendRnvPlatform"], "github")
         self.assertEqual(renovate["mendRnvAutoDiscoverFilter"].split(","), ["SpyrosPsarras/epaflix", "SpyrosPsarras/airvpn-bluetit",
-            "SpyrosPsarras/llama-prism-image", "SpyrosPsarras/openclaw-discord-image", "SpyrosPsarras/windmill-screener"])
+            "SpyrosPsarras/llama-prism-image", "SpyrosPsarras/openclaw-discord-image", "SpyrosPsarras/windmill-screener",
+            "SpyrosPsarras/t3-runtime"])
         self.assertEqual(renovate["mendRnvCronJobSchedulerAll"], "0 * * * *")
         self.assertIs(renovate["mendRnvPrometheusMetricsEnabled"], True)
         self.assertEqual(renovate["mendRnvWorkerExecutionTimeout"], 30)
