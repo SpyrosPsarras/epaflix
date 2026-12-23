@@ -1,8 +1,0 @@
-{
-  "name": "openclaw-plugins",
-  "private": true,
-  "dependencies": {
-    "@openclaw/discord": "2026.12.18",
-    "@openclaw/searxng-plugin": "2026.12.18"
-  }
-}

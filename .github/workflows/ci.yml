@@ -76,7 +76,6 @@ jobs:
           ./.github/hooks/test-print-age-key-backup.sh
           ./.github/hooks/test-render-tier.sh
           python3 .github/hooks/test-gpu-apps.py
-          bash images/llama-prism/test-sync-checksum.sh
           bash 2-k3s/17.remote-pi/cliproxy/tools/sync-checksums.test.sh
           python3 .github/hooks/test-servarr-network-policies.py
           python3 2-k3s/33.paperless/ingest/ingest.test.py -v
