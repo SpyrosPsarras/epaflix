@@ -59,7 +59,8 @@ jobs:
           image=ghcr.io/spyrospsarras/t3-runtime
           variant=${{ matrix.variant }}
           tag=$(bash 2-k3s/13.t3code/env/tools/runtime-tag.sh "$variant")
-          for target in "$variant-inputs-$tag" "$variant-${{ github.sha }}" "$variant-latest"; do
+          # SpyrosPsarras/t3-runtime owns the <variant>-latest tags.
+          for target in "$variant-inputs-$tag" "$variant-${{ github.sha }}"; do
             docker tag "$LOCAL_IMAGE" "$image:$target"
             for attempt in 1 2 3; do docker push "$image:$target" && break; [[ $attempt == 3 ]] && exit 1; sleep $((attempt * 15)); done
           done
