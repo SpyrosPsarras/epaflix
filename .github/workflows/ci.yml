@@ -756,3 +756,30 @@ jobs:
           print(results)
           sys.exit(not all(result == 'success' for result in results.values()))
           PY
+
+  # Moves branch `deployed` to a commit of main once every job above passed on it.
+  # Its ruleset admits only the owner and deploy keys: a personal repo cannot admit GITHUB_TOKEN.
+  # Environment `deployed` gives the key only to runs on main.
+  deploy:
+    needs: validate
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    environment: deployed
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          ssh-key: ${{ secrets.DEPLOYED_BRANCH_KEY }}
+
+      - name: Move the deployed branch to this commit
+        run: |
+          set -euo pipefail
+          # Runs on main finish in any order, so a newer commit can be deployed first, even between fetch and push.
+          for attempt in 1 2 3; do
+            git fetch -q origin deployed
+            if git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD; then echo "deployed already contains $GITHUB_SHA."; exit 0; fi
+            git push origin "$GITHUB_SHA:refs/heads/deployed" && exit 0
+            sleep $((attempt * 5))
+          done
+          echo "::error::could not move deployed to $GITHUB_SHA."
+          exit 1
