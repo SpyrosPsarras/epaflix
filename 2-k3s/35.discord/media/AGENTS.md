@@ -34,6 +34,14 @@ Base URL: `http://holyarrs.servarr.svc.cluster.local:6262/api/v1`. Header: `-H "
 - Request a movie: `POST /asks` with `{"kind": "movie", "id": "tmdb:<TMDB ID>"}`.
 - Request a series: `POST /asks` with `{"kind": "show", "id": "tmdb:<TMDB ID>"}` for the whole series, or add `"seasons": [1, 2]`.
 - Request state: the `ask` in the reply has `id` and `state_label`. Later read `GET /asks/<ask id>`. A series lookup result also carries its open `ask`.
+- An approved request keeps the label `Approved` until everything in it is ready. When its state is `approved` and it has a `step`, answer from `step.kind` instead. It describes only the parts that are not in the library yet, so some of the request may already be there:
+  - `searching`: HolyArrs is looking for it, will do so shortly, or found a release and waits a little before downloading it.
+  - `downloading`: it is downloading. Music can come from a slow sender and take a while.
+  - `importing`: it is downloaded and is being added to the library.
+  - `waiting`: nothing suitable has been found yet. `step.text`, when present, says why. HolyArrs looks again by itself.
+  - `waiting_on_admin`: the owner has to decide something.
+  - `not_out`: what remains of the request is not released yet.
+  - `not_kept`: what is missing is switched off, so HolyArrs does not look for it. Only the owner can change that.
 - Details: `GET /titles/<title_id>`. Episodes of a series: `GET /titles/<title_id>/episodes?season=<n>`. Each episode has its `id`, `season`, `episode` and `name`.
 
 Request new movies, series and music only through `POST /asks`. Never use `POST /titles`, `POST /shows` or `POST /artists`. If HolyArrs fails, tell the person the exact error and stop.

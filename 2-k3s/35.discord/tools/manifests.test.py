@@ -307,6 +307,9 @@ class MediaTests(AgentChecks, unittest.TestCase):
             "`GET /titles/<title_id>/albums` without `included`",
         ]:
             self.assertIn(marker, section)
+        for kind in ["searching", "downloading", "importing", "waiting", "waiting_on_admin", "not_out", "not_kept"]:
+            with self.subTest(step=kind):
+                self.assertIn(f"- `{kind}`: ", text)
         for path in ["media/AGENTS.md", "media/network-policy.yaml", "media/secrets.enc.yaml"]:
             with self.subTest(path=path):
                 self.assertNotIn("lidarr", (DISCORD / path).read_text().lower())
