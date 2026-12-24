@@ -108,7 +108,7 @@ images:
   - name: qbittorrentofficial/qbittorrent-nox
     newTag: 5.3.1-1@sha256:e1f616788e97894585e831da5a104aa09c6d91526fd00d5d931fff047dc3d8bf
   - name: ghcr.io/spyrospsarras/mt-translate
-    digest: sha256:c9341952e4bea5df3d5f7b7edd9a109eea615dc6ecac812a874105577229f5eb
+    digest: sha256:89785017a76b12855857136b56745c242cd7f16a79e319440f503069c244e04c
   - name: ghcr.io/spyrospsarras/gpu-arbiter
     digest: sha256:d9ae711a5eb848ea81149a7ead8b54cd93a963a43937d8fed3d0ef288c954ba6
   - name: ghcr.io/spyrospsarras/airvpn-bluetit
