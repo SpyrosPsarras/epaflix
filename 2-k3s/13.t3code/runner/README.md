@@ -21,7 +21,7 @@ skipped for its 4 cores. Test temp files in RAM made packages 0.62x the time.
 4. Runs the command over SSH in the same directory with the caller's `PATH`. The remote stdin stays open while the
    client lives; when it closes, the runner stops the command's process group.
 
-The runner image is the T3 image's Node base plus the same Debian packages (`env/tools/os-packages.txt`), so tools
+The runner image is the T3 image's Node base plus the same Debian packages, so tools
 behave the same. Language toolchains come from the T3 pod's `~/.local/sdk`, so a runner always has the version the
 agent installed. [SpyrosPsarras/t3-runtime](https://github.com/SpyrosPsarras/t3-runtime) builds it (`runner/` there) and
 publishes `runner-latest`; Renovate moves the digest in `runner.yaml`. The image changes rarely, so

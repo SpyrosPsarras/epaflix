@@ -112,9 +112,9 @@ and everything shared with the owner, now or later. Only typed records are
 served: legacy (v2) and Secrets Manager application (v5) records never are,
 and file records only as attachments of a typed record. The owner keeps no production credentials in it.
 
-- Image: Commander `KEEPERCOMMANDER_VERSION` (`../13.t3code/versions.env`) in
-  `/opt/keeper`, plus `../13.t3code/env/files/keeper-client.py` installed as
-  `/usr/local/bin/keeper`. Work variant only.
+- Image: Commander `KEEPERCOMMANDER_VERSION` in `/opt/keeper`, plus
+  `keeper-client.py` installed as `/usr/local/bin/keeper`. Work variant only,
+  built in [SpyrosPsarras/t3-runtime](https://github.com/SpyrosPsarras/t3-runtime).
 - Sidecar: UID 1002, with Commander's `config.json` on its own retained 1 GiB
   PVC `t3code-keeper` (`KEEPER_CONFIG_STORAGE=file`, never an OS keyring). No
   other container mounts that PVC. The sidecar has no Secret, probes or
@@ -207,7 +207,7 @@ keeper trash --uid UID
   Exit code `2` means a write was sent but not confirmed: check the record in
   the web vault before you retry.
 
-Offline checks: `python3 2-k3s/13.t3code/env/tools/keeper-client.test.py -v`.
+Offline checks: `python3 env/tools/keeper-client.test.py -v` in `t3-runtime`.
 They run against fake Commander objects. Nothing here has been run against a
 live Keeper tenant yet.
 
@@ -260,7 +260,7 @@ reports no sites. Edits reach the sidecar within about a minute, without a
 restart. When `vpn up` reports a failure, the reason is in
 `kubectl --context epaflix -n t3code-work logs work-0 -c vpn`.
 
-Offline checks: `python3 2-k3s/13.t3code/env/tools/vpn.test.py -v`, with stub
+Offline checks: `python3 env/tools/vpn.test.py -v` in `t3-runtime`, with stub
 `wg-quick` and `ip`. On 2026-12-17 both office sites came up from the pod with
 only their `AllowedIPs` routes and a fresh handshake, while cluster DNS and
 public HTTPS stayed on the pod's own route.
@@ -716,8 +716,8 @@ No real work target or vault key has been exercised by offline tests.
 ```sh
 python3 2-k3s/13.t3code-work/tools/provision.test.py -v
 python3 2-k3s/13.t3code/env/tools/work-ssh.test.py -v
-python3 2-k3s/13.t3code/env/tools/vault-client.test.py -v
-python3 2-k3s/13.t3code/env/tools/vault-startup.test.py -v
+image_files=$(mktemp -d)  # the pinned image's /usr/local/bin/vault, copied to vault-client.py
+T3_IMAGE_FILES=$image_files python3 2-k3s/13.t3code/env/tools/vault-startup.test.py -v
 python3 2-k3s/13.t3code/env/tools/startup.test.py -v
 python3 2-k3s/13.t3code/env/tools/image-commands.test.py -v
 python3 2-k3s/17.remote-pi/cliproxy/tools/client-backend.test.py -v
@@ -727,7 +727,8 @@ python3 2-k3s/13.t3code/env/tools/isolated-runtime.test.py -v
 python3 2-k3s/13.t3code/env/tools/work-runtime.test.py -v
 bash 2-k3s/13.t3code/env/tools/sync-shared.sh --check
 kustomize build 2-k3s/13.t3code-work >/dev/null
-DOCKER_HOST=unix:///var/run/docker.sock T3_RUNTIME_VARIANT=work \
+image=$(sed -n 's|^ *image: \(ghcr.io/spyrospsarras/t3-runtime:.*@sha256:.*\)$|\1|p' 2-k3s/13.t3code-work/statefulset.yaml)
+DOCKER_HOST=unix:///var/run/docker.sock T3_RUNTIME_VARIANT=work T3_RUNTIME_IMAGE=$image \
   bash 2-k3s/13.t3code/env/tools/smoke.sh
 ```
 

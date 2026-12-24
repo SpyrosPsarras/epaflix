@@ -9,7 +9,6 @@ check() {
 }
 breaking=$'Release notes\n### ⚠ BREAKING CHANGES\n- removed flag'
 check success t3/some-fix '' "$breaking"
-check success renovate/t3code-runtime-inputs '' "$breaking"
 check pending renovate/foo-1.x '' "$breaking"
 check pending renovate/foo-1.x renovate,other 'BREAKING CHANGE: api'
 check pending renovate/foo-1.x breaking-reviewed "$breaking"

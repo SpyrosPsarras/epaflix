@@ -14,8 +14,8 @@ import unittest
 from unittest.mock import call, patch
 
 FILES = Path(__file__).resolve().parents[1] / 'files'
-# CI's smoke job also runs this suite against the client in the pinned homelab image.
-SOURCE = Path(os.environ.get('T3_IMAGE_FILES') or FILES) / 'vault-client.py'
+# /usr/local/bin/vault of the pinned image, copied there as vault-client.py by CI's smoke job.
+SOURCE = Path(os.environ['T3_IMAGE_FILES']) / 'vault-client.py'
 FAKE = '''#!/usr/bin/env python3
 import json,os,pathlib,sys,time
 from http.server import BaseHTTPRequestHandler,HTTPServer

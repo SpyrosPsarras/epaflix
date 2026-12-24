@@ -535,9 +535,9 @@ Run these offline checks from the repository root:
 
 ```sh
 python3 2-k3s/13.t3code-homelab/tools/inputs.test.py -v
-python3 2-k3s/13.t3code/env/tools/vault-client.test.py -v
-python3 2-k3s/13.t3code/env/tools/vault-startup.test.py -v
-python3 2-k3s/13.t3code/env/tools/homelab-ssh.test.py -v
+image_files=$(mktemp -d)  # the pinned image's /usr/local/bin/vault, copied to vault-client.py
+T3_IMAGE_FILES=$image_files python3 2-k3s/13.t3code/env/tools/vault-startup.test.py -v
+T3_IMAGE_FILES=$image_files python3 2-k3s/13.t3code/env/tools/homelab-ssh.test.py -v
 python3 2-k3s/13.t3code/env/tools/startup.test.py -v
 python3 2-k3s/13.t3code/env/tools/image-commands.test.py -v
 python3 2-k3s/13.t3code-homelab/tools/rbac.test.py -v
@@ -553,6 +553,7 @@ kustomize build 2-k3s/11.argocd/apps >/dev/null
 When Docker is available, also run the homelab smoke:
 
 ```sh
-DOCKER_HOST=unix:///var/run/docker.sock T3_RUNTIME_VARIANT=homelab \
+image=$(sed -n 's|^ *image: \(ghcr.io/spyrospsarras/t3-runtime:.*@sha256:.*\)$|\1|p' 2-k3s/13.t3code-homelab/statefulset.yaml)
+DOCKER_HOST=unix:///var/run/docker.sock T3_RUNTIME_VARIANT=homelab T3_RUNTIME_IMAGE=$image \
   bash 2-k3s/13.t3code/env/tools/smoke.sh
 ```

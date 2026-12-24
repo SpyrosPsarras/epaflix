@@ -4,10 +4,7 @@ root=$(cd "$(dirname "$0")/../.." && pwd)
 variant=${T3_RUNTIME_VARIANT:-homelab}
 [[ $variant == homelab || $variant == work ]]
 if [[ ${1:-} != --inner ]]; then
-  image=${T3_RUNTIME_IMAGE:-t3-runtime:$variant-dev}
-  if [[ -z ${T3_RUNTIME_IMAGE:-} ]]; then
-    docker build --build-arg T3_RUNTIME_VARIANT="$variant" -f "$root/env/Dockerfile" -t "$image" "$root"
-  fi
+  image=${T3_RUNTIME_IMAGE:?the image pinned in the StatefulSet}
   name=t3-$variant-smoke-$$
   volume=$name-home
   projection=$name-projection
@@ -63,7 +60,9 @@ if os.environ['MCP_HUB_INSTANCE'] in ('homelab', 'work'):
         destination.write_bytes(source.read_bytes())
         destination.chmod(0o555)
 PY
-# The entrypoint and the policy hook need this Safety Net version in the image.
+# The vault sidecar runs `vault serve`, which needs bw.
+command -v vault bw >/dev/null || fail 'the image lacks vault or bw'
+# The policy hook path needs this Safety Net version in the image.
 [[ -d /opt/cc-safety-net/$(cat /src/safety-net-version) ]] || fail 'the image lacks the Safety Net version in safety-net-version'
 if [[ $variant == homelab ]]; then
   python3 /src/env/tools/isolated-runtime.test.py fixture /run/t3-inputs

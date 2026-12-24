@@ -41,10 +41,10 @@ jobs:
               PR 4 (skills in the system prompt, /mcp-skill commands).
               If upstream shipped both, nothing is needed: this probe checked the release's source and published
               it in pi-mcp-ext-skill-prs.json on branch bots/release-watch. Then
-              Renovate's pi-mcp-ext-skill-prs custom manager moves the pin to it in the t3code runtime inputs
-              group PR and auto-merges it, desktops follow main through follow-pi-mcp-ext.py, and this probe
+              Renovate's pi-mcp-ext-skill-prs custom manager in SpyrosPsarras/t3-runtime moves the pin to it in the
+              runtime inputs group PR and auto-merges it, desktops follow that repo's main through follow-pi-mcp-ext.py, and this probe
               goes quiet. If the source lacks the features, nothing switches and you decide by hand.
-              Optional cleanup afterwards: delete the "Temporary (#2507)" entries in .github/renovate.json, the fork
+              Optional cleanup afterwards: delete the "Temporary (#2507)" entries in renovate.json of t3-runtime, the fork
               sentences in 2-k3s/13.t3code/env/README.md and 2-k3s/23.mcp-hub/README.md, this row and the probe,
               and the fork's t3-runtime-pin branch, then close #2507.
               If upstream declined a PR or the deadline passed, the fork stays: make one PR that rewords the
@@ -228,9 +228,9 @@ jobs:
 
           if [ "$PROBE" = "pi-mcp-ext-skill-prs" ]; then
             PACKAGE="@jangmanj/pi-mcp-ext"
-            if ! PIN=$(gh api "repos/$GH_REPO/contents/2-k3s/13.t3code/env/tools/package.json" --jq .content | base64 -d | jq -r --arg p "$PACKAGE" '.dependencies[$p] // ""'); then
+            if ! PIN=$(gh api "repos/SpyrosPsarras/t3-runtime/contents/env/tools/package.json" --jq .content | base64 -d | jq -r --arg p "$PACKAGE" '.dependencies[$p] // ""'); then
               echo "signal=error" >> "$GITHUB_OUTPUT"
-              echo "detail=could not read the $PACKAGE pin from $GH_REPO" >> "$GITHUB_OUTPUT"
+              echo "detail=could not read the $PACKAGE pin from SpyrosPsarras/t3-runtime" >> "$GITHUB_OUTPUT"
               exit 0
             fi
             if [[ "$PIN" != github:* ]]; then

@@ -205,7 +205,7 @@ pod. It requires homelab kubectl and the Bitwarden CLI installed as
 Desktop Pi uses the same `@jangmanj/pi-mcp-ext` pin as the T3 runtimes, the
 fork commit or, once Renovate switches back
 ([#2507](https://github.com/SpyrosPsarras/epaflix/issues/2507)), the npm
-release. `tools/follow-pi-mcp-ext.py` reads the pin from `main` and installs it
+release. `tools/follow-pi-mcp-ext.py` reads the pin from `main` of SpyrosPsarras/t3-runtime and installs it
 when Pi has another one. Run it daily on one desktop only, because `~/.pi`
 syncs the result to the other. In `~/.config/environment.d/pi-mcp-ext.conf`
 on every desktop:

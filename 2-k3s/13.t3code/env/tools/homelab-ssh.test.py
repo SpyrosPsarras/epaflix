@@ -17,8 +17,8 @@ from contextlib import redirect_stderr, redirect_stdout
 from unittest.mock import patch
 
 FILES = Path(__file__).resolve().parents[1] / 'files'
-# CI's smoke job also runs this suite against the client in the pinned homelab image.
-SOURCE = Path(os.environ.get('T3_IMAGE_FILES') or FILES) / 'vault-client.py'
+# /usr/local/bin/vault of the pinned image, copied there as vault-client.py by CI's smoke job.
+SOURCE = Path(os.environ['T3_IMAGE_FILES']) / 'vault-client.py'
 spec = importlib.util.spec_from_file_location('vault', SOURCE)
 vault = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(vault)

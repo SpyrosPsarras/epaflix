@@ -20,7 +20,7 @@ import sys
 import urllib.request
 
 PACKAGE = "@jangmanj/pi-mcp-ext"
-PIN_URL = "https://raw.githubusercontent.com/SpyrosPsarras/epaflix/main/2-k3s/13.t3code/env/tools/package.json"
+PIN_URL = "https://raw.githubusercontent.com/SpyrosPsarras/t3-runtime/main/env/tools/package.json"
 FORK = "SpyrosPsarras/pi-mcp-ext"
 OURS = re.compile(r"^(npm:@jangmanj/pi-mcp-ext|git:github\.com/SpyrosPsarras/pi-mcp-ext)(@.+)?$")
 
