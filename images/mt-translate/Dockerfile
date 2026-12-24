@@ -1,6 +1,6 @@
 # mt-translate: local English -> Greek/Russian subtitle MT for HolyArrs (see README.md).
 # Build stage: torch and the pinned Hugging Face checkpoints, converted to CTranslate2 int8.
-FROM python:3.15-slim@sha256:614f36057c9e5cc2d5e0f537d9e6986170e27bc010d05aefe969ab3e11da9f5f AS build
+FROM python:3.15-slim@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a AS build
 WORKDIR /build
 COPY requirements.txt requirements-build.txt ./
 RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch==2.16.0 \
@@ -9,7 +9,7 @@ COPY build_models.py ./
 RUN python build_models.py
 
 # Runtime: no torch, no network, no credentials; only the converted models.
-FROM python:3.15-slim@sha256:614f36057c9e5cc2d5e0f537d9e6986170e27bc010d05aefe969ab3e11da9f5f
+FROM python:3.15-slim@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a
 WORKDIR /app
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
