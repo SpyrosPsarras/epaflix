@@ -26,7 +26,7 @@ ALIASES = {
 ACCOUNT_CLAUDE_ID = re.compile(r'([a-z0-9][a-z0-9-]*)/(claude-([a-z]+)-(\d+(?:-\d+)*))')
 HAIKU_CONTEXT_WINDOW = 100000
 # Matches CONTEXT of llama-server in 2-k3s/32.ai/llama-server.yaml, so Pi compacts before it overflows.
-LOCAL_MODEL_CONTEXT_WINDOW = 94208
+LOCAL_MODEL_CONTEXT_WINDOW = 204800
 # A cold 90K-token prompt on llama-server reads for about 311 s before the first byte; Pi's default is 300 s.
 HTTP_IDLE_TIMEOUT_MS = 600000
 PROXY_ERRORS = (HTTPException, OSError, ValueError, RecursionError)

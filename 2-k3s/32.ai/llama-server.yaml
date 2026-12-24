@@ -54,7 +54,7 @@ spec:
             - {name: FAMILY, value: qwen4-35b-a3b}
             - {name: MODEL, value: GSQ-RCO-IQ3_S}
             - {name: MODEL_PATH, value: /models}
-            - {name: CONTEXT, value: "94208"}
+            - {name: CONTEXT, value: "204800"}
             # The picture reader (mmproj-BF16.gguf in /models) runs on the CPU: about 1.1 GiB more RAM, a few seconds per photo.
             - {name: VISION, value: cpu}
             - {name: PRESET, value: llama-server}
