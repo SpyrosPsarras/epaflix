@@ -227,8 +227,6 @@ the unauthenticated local API, not only through `vault`. Lock when not needed.
 python3 2-k3s/13.t3code/env/tools/vault-client.test.py -v
 python3 2-k3s/13.t3code/env/tools/vault-org-denial.test.py -v
 python3 2-k3s/13.t3code/env/tools/vault-startup.test.py -v
-bash 2-k3s/13.t3code/env/tools/sync-runtime-image.sh
-bash 2-k3s/13.t3code/env/tools/runtime-variants.test.sh
 bash 2-k3s/13.t3code/env/tools/sync-shared.sh --check
 ```
 

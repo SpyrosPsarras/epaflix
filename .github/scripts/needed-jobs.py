@@ -16,8 +16,7 @@ JOBS = {
     "hub-and-windmill": ("2-k3s/23.mcp-hub/", "2-k3s/34.windmill/", "2-k3s/13.t3code/env/", "2-k3s/11.argocd/apps/",
                          "2-k3s/26.vaultwarden/", "2-k3s/38.forgejo/", "inputs/infra/", ".github/renovate.json"),
     "t3-tests": ("2-k3s/13.t3code", "2-k3s/29.t3-build/", "2-k3s/25.fytorium/", "2-k3s/17.remote-pi/cliproxy/files/",
-                 "2-k3s/17.remote-pi/cliproxy/tools/", "2-k3s/17.remote-pi/search-guard/", "2-k3s/11.argocd/apps/",
-                 ".github/workflows/build-t3-runtime.yml"),
+                 "2-k3s/17.remote-pi/cliproxy/tools/", "2-k3s/17.remote-pi/search-guard/", "2-k3s/11.argocd/apps/"),
     "t3-runner": ("2-k3s/13.t3code/",),
     "kube-vip": ("2-k3s/01.kube-vip/",),
 }

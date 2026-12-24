@@ -544,7 +544,6 @@ python3 2-k3s/13.t3code-homelab/tools/rbac.test.py -v
 python3 2-k3s/13.t3code-homelab/tools/github-scope.test.py -v
 python3 2-k3s/17.remote-pi/cliproxy/tools/client-backend.test.py -v
 python3 2-k3s/13.t3code/env/tools/isolated-runtime.test.py -v
-bash 2-k3s/13.t3code/env/tools/runtime-variants.test.sh
 bash 2-k3s/13.t3code/env/tools/sync-shared.sh --check
 kustomize build 2-k3s/13.t3code-homelab >/dev/null
 kustomize build 2-k3s/13.t3code-homelab/rbac >/dev/null

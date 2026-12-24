@@ -405,24 +405,6 @@ class WorkRuntimeTests(common.RuntimeChecks, unittest.TestCase):
 
     def test_ci_covers_work_paths_variants_and_only_public_image_inputs(self):
         import yaml
-        workflow = yaml.load((ROOT.parents[1] / '.github/workflows/build-t3-runtime.yml').read_text(), Loader=yaml.BaseLoader)
-        self.assertNotIn('pull_request', workflow['on'])
-        paths = workflow['on']['push']['paths']
-        for name in ('13.t3code', '13.t3code-homelab', '13.t3code-work'):
-            self.assertIn(f'2-k3s/{name}/**', paths)
-        build = workflow['jobs']['build']
-        self.assertEqual(build['strategy']['matrix']['variant'], ['homelab', 'work'])
-        steps = {step.get('name'): step for step in build['steps'] if 'name' in step}
-        verification = steps['Image references and shared files match their inputs']['run']
-        self.assertEqual(steps['Build and save the layer cache PR builds read']['with']['build-args'],
-                         'T3_RUNTIME_VARIANT=${{ matrix.variant }}')
-        self.assertIn('smoke.sh', steps['Boot without production credentials']['run'])
-        for name in ('13.t3code-homelab', '13.t3code-work'):
-            self.assertIn(f'2-k3s/{name}/statefulset.yaml', verification)
-        publish = steps['Publish the tested image']['run']
-        self.assertIn('ghcr.io/spyrospsarras/t3-runtime', publish)
-        self.assertIn('"$LOCAL_IMAGE"', publish)
-        self.assertEqual(build['env']['LOCAL_IMAGE'], 't3-runtime:${{ matrix.variant }}-dev')
         ci = yaml.load((ROOT.parents[1] / '.github/workflows/ci.yml').read_text(), Loader=yaml.BaseLoader)
         ci_steps = {step.get('name'): step for job in ci['jobs'].values()
                     for step in job['steps'] if 'name' in step}
@@ -433,9 +415,6 @@ class WorkRuntimeTests(common.RuntimeChecks, unittest.TestCase):
         self.assertEqual(smoke['env']['T3_RUNTIME_VARIANT'], '${{ matrix.variant }}')
         self.assertIn('smoke.sh', smoke['run'])
         self.assertIn('2-k3s/13.t3code 2-k3s/13.t3code-homelab 2-k3s/13.t3code-work', ci_steps['Pick the runtime image']['run'])
-        pins = ci_steps['Runtime image pins match their inputs']['run']
-        for name in ('13.t3code-homelab', '13.t3code-work'):
-            self.assertIn(f'2-k3s/{name}/statefulset.yaml', pins)
         allowed = {line[1:] for line in (ROOT / 'env/Dockerfile.dockerignore').read_text().splitlines() if line.startswith('!')}
         self.assertEqual(allowed, {'versions.env', 'env/', 'env/Dockerfile', 'env/tools/',
             'env/tools/os-packages.txt', 'env/tools/install-cluster-tools.sh',
@@ -459,6 +438,8 @@ class WorkRuntimeTests(common.RuntimeChecks, unittest.TestCase):
             sts = next(doc for doc in docs if doc['kind'] == 'StatefulSet')
             pod = sts['spec']['template']['spec']
             self.assertEqual(sts['metadata']['name'], 'work')
+            runner = next(doc for doc in docs if doc['kind'] == 'DaemonSet')['spec']['template']['spec']['containers'][0]['image']
+            self.assertRegex(runner, r'^ghcr\.io/spyrospsarras/t3-runtime:runner-[a-z0-9-]+@sha256:[0-9a-f]{64}$')
             rollout = next(doc for doc in docs if doc['kind'] == 'CronJob')
             self.assertEqual(rollout['spec']['jobTemplate']['spec']['template']['spec']['containers'][0]['env'],
                              [{'name': 'STATEFULSET_NAME', 'value': 'work'}])
@@ -476,7 +457,7 @@ class WorkRuntimeTests(common.RuntimeChecks, unittest.TestCase):
             inputs = next(v for v in pod['volumes'] if v['name'] == 'inputs')
             self.assertEqual({item['key'] for item in inputs['secret']['items']}, runtime.WORK_INPUTS | {'runtime.json'})
             image = pod['containers'][0]['image']
-            self.assertIn(':work-inputs-', image)
+            self.assertRegex(image, r'^ghcr\.io/spyrospsarras/t3-runtime:work-[a-z0-9-]+@sha256:[0-9a-f]{64}$')
             self.assertTrue(all(c['image'] == image for c in pod['containers'] + pod['initContainers'] if c['name'] != 'tailscale'))
             self.assertEqual(next(e['value'] for e in pod['containers'][0]['env'] if e['name'] == 'MCP_HUB_INSTANCE'), 'work')
             for doc in docs:

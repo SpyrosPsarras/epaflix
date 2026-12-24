@@ -578,13 +578,6 @@ jobs:
             -r .github/hooks/requirements.txt
           bash .github/scripts/install-ci-tools.sh helm kustomize
 
-      - name: Runtime image pins match their inputs
-        if: matrix.shard == 0
-        run: |
-          set -euo pipefail
-          bash 2-k3s/13.t3code/env/tools/sync-runtime-image.sh
-          git diff --exit-code -- 2-k3s/13.t3code-homelab/statefulset.yaml 2-k3s/13.t3code-work/statefulset.yaml 2-k3s/13.t3code/runner/runner.yaml
-
       - name: T3 config and placement tests
         timeout-minutes: 10
         env:
@@ -609,7 +602,6 @@ jobs:
           python3 2-k3s/13.t3code/env/tools/instructions-sync.test.py -v
           python3 2-k3s/13.t3code/env/tools/homelab-ssh.test.py -v
           python3 2-k3s/13.t3code/env/tools/t3-build.test.py -v
-          bash 2-k3s/13.t3code/env/tools/runtime-variants.test.sh
           python3 2-k3s/13.t3code/env/files/idle-rollout.test.py
           python3 2-k3s/13.t3code/env/files/pi-setup.test.py
           python3 2-k3s/13.t3code-homelab/tools/inputs.test.py -v
@@ -668,48 +660,15 @@ jobs:
           set -euo pipefail
           # A pull_request checkout is the merge commit, so HEAD^1 is the base branch.
           if [[ $EVENT == pull_request ]] && git diff --quiet HEAD^1 HEAD -- \
-            2-k3s/13.t3code 2-k3s/13.t3code-homelab 2-k3s/13.t3code-work .github/workflows/ci.yml .github/workflows/build-t3-runtime.yml; then
+            2-k3s/13.t3code 2-k3s/13.t3code-homelab 2-k3s/13.t3code-work .github/workflows/ci.yml; then
             echo "No T3 runtime input changed, so the smoke is skipped."
             echo "skip=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # A pod pinned by digest runs a release from SpyrosPsarras/t3-runtime: test exactly that image.
+          # The pods run releases from SpyrosPsarras/t3-runtime, pinned by digest: test exactly that image.
           pin=$(sed -n 's|^ *image: \(ghcr.io/spyrospsarras/t3-runtime:.*@sha256:[0-9a-f]*\)$|\1|p' "2-k3s/13.t3code-$VARIANT/statefulset.yaml")
-          if [[ -n $pin ]]; then
-            docker pull -q "$pin"
-            echo "ref=$pin" >> "$GITHUB_OUTPUT"
-            echo "released=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          image=ghcr.io/spyrospsarras/t3-runtime:$VARIANT-inputs-$(bash 2-k3s/13.t3code/env/tools/runtime-tag.sh "$VARIANT")
-          # The tag hashes every image input, so a published image with it was built from these files.
-          if docker pull -q "$image"; then
-            echo "ref=$image" >> "$GITHUB_OUTPUT"
-          else
-            echo "No published $image, so it is built here."
-            echo "ref=t3-runtime:ci-$VARIANT" >> "$GITHUB_OUTPUT"
-            echo "build=true" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Set up Buildx
-        if: steps.image.outputs.build == 'true'
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-        with:
-          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
-
-      - name: Build the runtime image from the main branch layer cache
-        if: steps.image.outputs.build == 'true'
-        timeout-minutes: 45
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: 2-k3s/13.t3code
-          file: 2-k3s/13.t3code/env/Dockerfile
-          build-args: T3_RUNTIME_VARIANT=${{ matrix.variant }}
-          tags: ${{ steps.image.outputs.ref }}
-          load: true
-          provenance: false
-          sbom: false
-          cache-from: type=gha,scope=t3-runtime-${{ matrix.variant }}
+          docker pull -q "$pin"
+          echo "ref=$pin" >> "$GITHUB_OUTPUT"
 
       - name: T3 install and runtime smoke
         if: steps.image.outputs.skip != 'true'
@@ -717,17 +676,16 @@ jobs:
         env:
           T3_RUNTIME_VARIANT: ${{ matrix.variant }}
           T3_RUNTIME_IMAGE: ${{ steps.image.outputs.ref }}
-          T3_RUNTIME_RELEASED: ${{ steps.image.outputs.released }}
         run: bash 2-k3s/13.t3code/env/tools/smoke.sh
 
       - name: Install test dependencies
-        if: steps.image.outputs.released == 'true'
+        if: steps.image.outputs.skip != 'true'
         run: |
           python3 -m pip install -q --disable-pip-version-check -r .github/hooks/requirements.txt
           bash .github/scripts/install-ci-tools.sh helm kustomize
 
       - name: Vault and SSH suites against the released image's vault client
-        if: steps.image.outputs.released == 'true'
+        if: steps.image.outputs.skip != 'true'
         timeout-minutes: 15
         env:
           IMAGE_REF: ${{ steps.image.outputs.ref }}
@@ -752,7 +710,11 @@ jobs:
 
       - name: Runner image, sshd and t3-offload end to end
         timeout-minutes: 20
-        run: bash 2-k3s/13.t3code/runner/smoke.sh
+        run: |
+          set -euo pipefail
+          T3_RUNNER_IMAGE=$(sed -n 's|^ *image: \(ghcr.io/spyrospsarras/t3-runtime:.*@sha256:[0-9a-f]*\)$|\1|p' 2-k3s/13.t3code/runner/runner.yaml)
+          docker pull -q "$T3_RUNNER_IMAGE"
+          T3_RUNNER_IMAGE=$T3_RUNNER_IMAGE bash 2-k3s/13.t3code/runner/smoke.sh
 
   kube-vip:
     needs: plan

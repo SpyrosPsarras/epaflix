@@ -431,9 +431,9 @@ matching hub inventory and runtime allowlist. The work hub's
 The namespace's PreSync image-prepull and idle-rollout jobs use the work image,
 not either other backend's image. Rollout RBAC names only its local StatefulSet
 and pod. `OnDelete` and retained PVCs preserve sessions and state; the shared
-idle check waits for 30 minutes without T3/terminal activity. Image builds,
-smokes and publication cover distinct homelab and work input-derived
-tags under the existing public `ghcr.io/spyrospsarras/t3-runtime` repository.
+idle check waits for 30 minutes without T3/terminal activity. Homelab and
+work pin different images of the public `ghcr.io/spyrospsarras/t3-runtime`
+package by digest, built in SpyrosPsarras/t3-runtime; CI here boots both.
 
 ## First deployment for #1837
 
@@ -725,7 +725,6 @@ bash -n 2-k3s/13.t3code-work/tools/owner-login.sh
 shellcheck 2-k3s/13.t3code-work/tools/owner-login.sh
 python3 2-k3s/13.t3code/env/tools/isolated-runtime.test.py -v
 python3 2-k3s/13.t3code/env/tools/work-runtime.test.py -v
-bash 2-k3s/13.t3code/env/tools/runtime-variants.test.sh
 bash 2-k3s/13.t3code/env/tools/sync-shared.sh --check
 kustomize build 2-k3s/13.t3code-work >/dev/null
 DOCKER_HOST=unix:///var/run/docker.sock T3_RUNTIME_VARIANT=work \

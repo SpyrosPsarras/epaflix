@@ -40,7 +40,7 @@
   "platformAutomerge": true,
   "packageRules": [
     {
-      "description": "New T3 runtime releases for the homelab pod: any time and auto-merge after CI, whose smoke job boots the release with the scripts in this repo. The pod switches after 30 idle minutes.",
+      "description": "New T3 runtime releases for the homelab and work pods and the runners, one PR per image: any time and auto-merge after CI, which boots the release with the scripts in this repo. A T3 pod switches after 30 idle minutes, the runners at once.",
       "matchPackageNames": ["ghcr.io/spyrospsarras/t3-runtime"],
       "schedule": ["at any time"],
       "automerge": true
@@ -110,8 +110,8 @@
       "constraints": {"node": "26"},
       "postUpgradeTasks": {
         "installTools": {"node": {}},
-        "commands": ["bash 2-k3s/13.t3code/env/tools/sync-lock.sh", "bash 2-k3s/13.t3code/env/tools/sync-runtime-image.sh"],
-        "fileFilters": ["2-k3s/13.t3code/env/tools/package-lock.json", "2-k3s/13.t3code-homelab/statefulset.yaml", "2-k3s/13.t3code-work/statefulset.yaml", "2-k3s/13.t3code/runner/runner.yaml"],
+        "commands": ["bash 2-k3s/13.t3code/env/tools/sync-lock.sh"],
+        "fileFilters": ["2-k3s/13.t3code/env/tools/package-lock.json"],
         "executionMode": "branch"
       }
     },
@@ -316,11 +316,11 @@
   ],
   "customManagers": [
     {
-      "description": "The homelab T3 pod's image, released by SpyrosPsarras/t3-runtime. A regex, not the kubernetes manager, because the StatefulSet's other containers carry placeholder images that Kustomize fills in. It matches only homelab-latest, so a hand-pinned older image (the way back from a bad release) stays until someone returns the line to homelab-latest.",
+      "description": "The images of the T3 pods and their runners, released by SpyrosPsarras/t3-runtime. A regex, not the kubernetes manager, because the StatefulSets' other containers carry placeholder images that Kustomize fills in. It matches only the -latest tags, so a hand-pinned older image (the way back from a bad release) stays until someone returns the line to that tag.",
       "customType": "regex",
-      "managerFilePatterns": ["/^2-k3s/13\\.t3code-homelab/statefulset\\.yaml$/"],
+      "managerFilePatterns": ["/^2-k3s/13\\.t3code-(?:homelab|work)/statefulset\\.yaml$/", "/^2-k3s/13\\.t3code/runner/runner\\.yaml$/"],
       "matchStrings": [
-        "image: (?<depName>ghcr\\.io/spyrospsarras/t3-runtime):(?<currentValue>homelab-latest)@(?<currentDigest>sha256:[0-9a-f]{64})"
+        "image: (?<depName>ghcr\\.io/spyrospsarras/t3-runtime):(?<currentValue>(?:homelab|work|runner)-latest)@(?<currentDigest>sha256:[0-9a-f]{64})"
       ],
       "datasourceTemplate": "docker"
     },

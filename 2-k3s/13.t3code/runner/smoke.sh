@@ -2,8 +2,7 @@
 # Two runners and a client on a Docker network, with keys laid out like the Kubernetes Secret mounts.
 set -euo pipefail
 dir=$(cd "$(dirname "$0")" && pwd)
-image=${T3_RUNNER_IMAGE:-t3-runner:smoke}
-[[ -n ${T3_RUNNER_IMAGE:-} ]] || docker build -q -t "$image" -f "$dir/Dockerfile" "$dir/.." >/dev/null
+image=${T3_RUNNER_IMAGE:?the image pinned in runner.yaml}
 tag=t3-runner-smoke-$$
 cleanup() { docker rm -f "$tag-a" "$tag-b" "$tag-client" >/dev/null 2>&1 || :; docker network rm "$tag" >/dev/null 2>&1 || :; docker volume rm "$tag" >/dev/null 2>&1 || :; }
 trap cleanup EXIT
