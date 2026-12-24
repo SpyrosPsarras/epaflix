@@ -23,9 +23,8 @@ skipped for its 4 cores. Test temp files in RAM made packages 0.62x the time.
 
 The runner image is the T3 image's Node base plus the same Debian packages (`env/tools/os-packages.txt`), so tools
 behave the same. Language toolchains come from the T3 pod's `~/.local/sdk`, so a runner always has the version the
-agent installed. The tag `runner-inputs-<hash>` of the public `t3-runtime` package hashes the Dockerfile, its ignore
-file, `entrypoint.sh` and `os-packages.txt`. `env/tools/sync-runtime-image.sh` updates `runner.yaml`, and the
-`runner` job in `build-t3-runtime.yml` builds, smoke-tests and publishes it on main. The image changes rarely, so
+agent installed. [SpyrosPsarras/t3-runtime](https://github.com/SpyrosPsarras/t3-runtime) builds it (`runner/` there) and
+publishes `runner-latest`; Renovate moves the digest in `runner.yaml`. The image changes rarely, so
 running jobs are not cut by the T3 image's frequent updates.
 
 Each runner's home (`/home/t3`, caches and synced checkouts) is a 60 GiB disk emptyDir. It survives container
@@ -46,6 +45,6 @@ public internet, not the LAN or cluster services. `t3code-runner-client` lets th
 
 ## Tests
 
-`smoke.sh` builds the image and runs two runners and a client in Docker. It checks the working directory, exit code
+`T3_RUNNER_IMAGE=<image> smoke.sh` runs two runners and a client from that image in Docker. It checks the working directory, exit code
 and streams, toolchain and delete sync, spreading two jobs, cancelling before and after the command starts, and
-refusing a changed host key, a missing key and directories outside `$HOME`. CI runs it in the `t3-runner` job.
+refusing a changed host key, a missing key and directories outside `$HOME`. CI runs it on the pinned image in the `t3-runner` job.
