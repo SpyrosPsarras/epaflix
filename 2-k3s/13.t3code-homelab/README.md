@@ -533,11 +533,10 @@ The normal job waits for 30 minutes of idle time before an `OnDelete` rollout.
 
 Run these offline checks from the repository root:
 
+The vault and SSH suites (`vault-startup`, `homelab-ssh`, `work-ssh`) test the client inside the pinned image. CI's `smoke` job runs them.
+
 ```sh
 python3 2-k3s/13.t3code-homelab/tools/inputs.test.py -v
-image_files=$(mktemp -d)  # the pinned image's /usr/local/bin/vault, copied to vault-client.py
-T3_IMAGE_FILES=$image_files python3 2-k3s/13.t3code/env/tools/vault-startup.test.py -v
-T3_IMAGE_FILES=$image_files python3 2-k3s/13.t3code/env/tools/homelab-ssh.test.py -v
 python3 2-k3s/13.t3code/env/tools/startup.test.py -v
 python3 2-k3s/13.t3code/env/tools/image-commands.test.py -v
 python3 2-k3s/13.t3code-homelab/tools/rbac.test.py -v

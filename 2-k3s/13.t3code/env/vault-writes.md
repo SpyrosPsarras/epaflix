@@ -224,10 +224,10 @@ the unauthenticated local API, not only through `vault`. Lock when not needed.
 
 ## Offline checks
 
+The vault and SSH suites (`vault-startup`, `homelab-ssh`, `work-ssh`) test the client inside the pinned image. CI's `smoke` job runs them.
+
 ```sh
 python3 2-k3s/13.t3code/env/tools/vault-org-denial.test.py -v
-image_files=$(mktemp -d)  # the pinned image's /usr/local/bin/vault, copied to vault-client.py
-T3_IMAGE_FILES=$image_files python3 2-k3s/13.t3code/env/tools/vault-startup.test.py -v
 bash 2-k3s/13.t3code/env/tools/sync-shared.sh --check
 ```
 
