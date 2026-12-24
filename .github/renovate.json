@@ -87,11 +87,6 @@
       "automerge": false
     },
     {
-      "description": "Windmill script requirement headers (2-k3s/34.windmill/workspace/f/**): a bump changes the script, so Windmill re-resolves its lock and the committed run_screen.script.lock/.script.yaml/wmill-lock.yaml go stale, which makes windmill-deploy push a new script version on every deploy. Merge by hand, then refresh those files with wmill generate-metadata (2-k3s/34.windmill/README.md, Deploy).",
-      "matchFileNames": ["2-k3s/34.windmill/workspace/**"],
-      "automerge": false
-    },
-    {
       "description": "windmill-cli for the deploy CronJob must equal the Windmill server tag in 2-k3s/34.windmill/values.yaml (deploy.test.py fails otherwise), so both move in one PR. A server bump runs database migrations: review by hand. Alone, the CLI bump failed every rebase of #2291.",
       "matchFileNames": ["2-k3s/34.windmill/deploy-cli/**", "2-k3s/34.windmill/values.yaml"],
       "matchPackageNames": ["windmill-cli", "ghcr.io/windmill-labs/windmill"],
@@ -366,13 +361,6 @@
       "matchStrings": ["\\nwindmill:\\n  tag: (?<currentValue>\\d+\\.\\d+\\.\\d+)@(?<currentDigest>sha256:[a-f0-9]{64})"],
       "depNameTemplate": "ghcr.io/windmill-labs/windmill",
       "datasourceTemplate": "docker"
-    },
-    {
-      "description": "Windmill script requirement headers (#pkg==version) must match workspace/requirements-test.txt (test_ci_pins_match_windmill_requirements_header). pip_requirements bumps only the txt file, which failed every rebase of renovate/wmill-1.x (#2247); this puts both bumps on the same branch.",
-      "customType": "regex",
-      "managerFilePatterns": ["/^2-k3s/34\\.windmill/workspace/f/.+\\.py$/"],
-      "matchStrings": ["\\n#(?<depName>[A-Za-z0-9_.-]+)==(?<currentValue>\\S+)"],
-      "datasourceTemplate": "pypi"
     },
     {
       "description": "Keep the pinned PROMTOOL_VERSION in ci.yml (the validate job's alert rule tests) fresh. Marker is an inline trailing comment '# renovate: datasource=... depName=...' on the PROMTOOL_VERSION= line. prometheus/prometheus github-releases tags are vX.Y.Z and the leading v is stripped automatically, as for helm.",
