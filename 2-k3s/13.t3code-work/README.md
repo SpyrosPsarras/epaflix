@@ -715,8 +715,8 @@ No real work target or vault key has been exercised by offline tests.
 
 ```sh
 python3 2-k3s/13.t3code-work/tools/provision.test.py -v
-python3 2-k3s/13.t3code/env/tools/work-ssh.test.py -v
 image_files=$(mktemp -d)  # the pinned image's /usr/local/bin/vault, copied to vault-client.py
+T3_IMAGE_FILES=$image_files python3 2-k3s/13.t3code/env/tools/work-ssh.test.py -v
 T3_IMAGE_FILES=$image_files python3 2-k3s/13.t3code/env/tools/vault-startup.test.py -v
 python3 2-k3s/13.t3code/env/tools/startup.test.py -v
 python3 2-k3s/13.t3code/env/tools/image-commands.test.py -v
