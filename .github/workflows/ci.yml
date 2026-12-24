@@ -585,19 +585,10 @@ jobs:
           # Slowest first, dealt alternately to the two shards.
           grep -vE '^\s*(#|$)' <<'EOF' | awk -v shard="$SHARD" 'NR % 2 == shard' | python3 .github/scripts/run-parallel.py
           python3 2-k3s/13.t3code/env/tools/isolated-runtime.test.py -v
-          python3 .github/scripts/unittest-shard.py 2-k3s/13.t3code/env/tools/vault-client.test.py 0 3
-          python3 .github/scripts/unittest-shard.py 2-k3s/13.t3code/env/tools/vault-client.test.py 1 3
-          python3 .github/scripts/unittest-shard.py 2-k3s/13.t3code/env/tools/vault-client.test.py 2 3
-          python3 .github/scripts/unittest-shard.py 2-k3s/13.t3code/env/tools/vault-startup.test.py 0 2
-          python3 .github/scripts/unittest-shard.py 2-k3s/13.t3code/env/tools/vault-startup.test.py 1 2
           python3 2-k3s/13.t3code/env/tools/work-runtime.test.py -v
-          python3 2-k3s/13.t3code/env/tools/keeper-client.test.py -v
-          python3 2-k3s/13.t3code/env/tools/vpn.test.py -v
-          python3 2-k3s/13.t3code/env/tools/work-ssh.test.py -v
           python3 2-k3s/25.fytorium/minio-credentials.test.py -v
           python3 2-k3s/13.t3code/env/tools/startup.test.py -v
           python3 2-k3s/13.t3code/env/tools/instructions-sync.test.py -v
-          python3 2-k3s/13.t3code/env/tools/homelab-ssh.test.py -v
           python3 2-k3s/13.t3code/env/tools/t3-build.test.py -v
           python3 2-k3s/13.t3code/env/files/idle-rollout.test.py
           python3 2-k3s/13.t3code/env/files/pi-setup.test.py
@@ -629,10 +620,6 @@ jobs:
           sudo -n env "PYTHONPATH=$(python3 -c 'import pathlib, yaml; print(pathlib.Path(yaml.__file__).resolve().parent.parent)')" \
             "$(command -v python3)" 2-k3s/13.t3code/env/tools/startup.test.py \
             StartupTest.test_uid_1000_cannot_read_uid_1001_environ_or_persistent_data -v
-          sudo -n "$(command -v python3)" 2-k3s/13.t3code/env/tools/work-ssh.test.py \
-            WorkAgentTests.test_uid_1000_signs_through_uid_1001_proxy_but_not_direct_agent -v
-          sudo -n "$(command -v python3)" 2-k3s/13.t3code/env/tools/homelab-ssh.test.py \
-            AgentTests.test_uid_1000_signs_through_uid_1001_proxy_but_not_direct_agent -v
 
   smoke:
     if: >-
@@ -695,8 +682,11 @@ jobs:
           docker rm "$id" >/dev/null
           python3 2-k3s/13.t3code/env/tools/vault-startup.test.py
           python3 2-k3s/13.t3code/env/tools/homelab-ssh.test.py
+          python3 2-k3s/13.t3code/env/tools/work-ssh.test.py
           sudo -n env "T3_IMAGE_FILES=$T3_IMAGE_FILES" "$(command -v python3)" 2-k3s/13.t3code/env/tools/homelab-ssh.test.py \
             AgentTests.test_uid_1000_signs_through_uid_1001_proxy_but_not_direct_agent -v
+          sudo -n env "T3_IMAGE_FILES=$T3_IMAGE_FILES" "$(command -v python3)" 2-k3s/13.t3code/env/tools/work-ssh.test.py \
+            WorkAgentTests.test_uid_1000_signs_through_uid_1001_proxy_but_not_direct_agent -v
 
   t3-runner:
     needs: plan

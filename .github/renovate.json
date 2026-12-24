@@ -100,37 +100,6 @@
       "automerge": true
     },
     {
-      "description": "Keep the lock, the shared runtime image reference and the runner image reference aligned with updated tool and base-image inputs. sync-lock.sh rebuilds the lock with the image's npm 10.9.4: Renovate's own lock update left PR #2187 with a stale lock after a git dependency (superpowers) bump, which failed npm ci and the image tag check on every rebase.",
-      "matchFileNames": ["2-k3s/13.t3code/env/tools/package.json", "2-k3s/13.t3code/versions.env", "2-k3s/13.t3code/env/Dockerfile", "2-k3s/13.t3code/runner/Dockerfile"],
-      "constraints": {"node": "26"},
-      "postUpgradeTasks": {
-        "installTools": {"node": {}},
-        "commands": ["bash 2-k3s/13.t3code/env/tools/sync-lock.sh"],
-        "fileFilters": ["2-k3s/13.t3code/env/tools/package-lock.json"],
-        "executionMode": "branch"
-      }
-    },
-    {
-      "description": "T3 pod CLI pins. Native npm updates the package and lock together; ArgoCD rolls merged updates.",
-      "matchManagers": ["npm"],
-      "matchFileNames": ["2-k3s/13.t3code/env/tools/package.json"],
-      "rangeStrategy": "pin"
-    },
-    {
-      "description": "Hold @bitwarden/cli at 2026.8.0 while Vaultwarden is 1.37.3. From 2026.9.0, `bw unlock` runs a user key id backfill that POSTs to an endpoint Vaultwarden does not have (404) and the CLI crashes (tested 2026-10-02 against vaultwarden.epaflix.com: 2026.8.0 unlocks, 2026.9.0 and 2026.9.1 fail). Raise the cap after a Vaultwarden upgrade that serves the endpoint, by running `bw unlock` with the new bw against the server.",
-      "matchManagers": ["npm"],
-      "matchFileNames": ["2-k3s/13.t3code/env/tools/package.json"],
-      "matchPackageNames": ["@bitwarden/cli"],
-      "allowedVersions": "<=2026.8.0"
-    },
-    {
-      "description": "Temporary (#2507): @jangmanj/pi-mcp-ext is pinned to a fork commit that merges our two upstream skills PRs, so the npm manager must not move it. It sees the github: spec as package SpyrosPsarras/pi-mcp-ext, so this rule stops matching once the pi-mcp-ext-skill-prs custom manager switches the pin back to an npm release, and ordinary updates resume.",
-      "matchManagers": ["npm"],
-      "matchFileNames": ["2-k3s/13.t3code/env/tools/package.json"],
-      "matchPackageNames": ["SpyrosPsarras/pi-mcp-ext"],
-      "enabled": false
-    },
-    {
       "description": "Authentik: chart version and container image move together upstream. Group them in one PR so ArgoCD never sees a chart/image schema mismatch.",
       "matchManagers": ["kustomize"],
       "matchPackageNames": [
@@ -221,25 +190,6 @@
       "allowedVersions": "<6"
     },
     {
-      "description": "t3 follows the npm nightly dist-tag. The desktop app on the laptop runs nightly and shows every server on an older version as behind. Its updates join the group below.",
-      "matchManagers": ["npm"],
-      "matchFileNames": ["2-k3s/13.t3code/env/tools/package.json"],
-      "matchPackageNames": ["t3"],
-      "followTag": "nightly"
-    },
-    {
-      "description": "Group non-major runtime input updates so the npm CLI and Pi extension pins, versions.env and Node base-image changes rewrite one inputs-<hash> image tag together. Helm and Kustomize remain separate to match the CI renderer; majors require review under the next rule. Runs at any time; the pod switches after 30 idle minutes.",
-      "matchFileNames": ["2-k3s/13.t3code/env/tools/package.json", "2-k3s/13.t3code/versions.env", "2-k3s/13.t3code/env/Dockerfile"],
-      "matchPackageNames": ["!helm/helm", "!kubernetes-sigs/kustomize", "!forgejo-contrib/forgejo-cli"],
-      "schedule": ["at any time"],
-      "groupName": "t3code runtime inputs"
-    },
-    {
-      "description": "fj (Forgejo CLI) in the t3code runtime image. Codeberg publishes no checksums, so FJ_SHA256 in 2-k3s/13.t3code/versions.env pins the archive and Renovate cannot update it. Merge by hand after replacing FJ_SHA256 with the sha256sum of the new forgejo-cli-x86_64-linux.tar.gz; a stale pin fails build-t3-runtime on main. Kept out of the runtime inputs group so the other pins still auto-merge.",
-      "matchPackageNames": ["forgejo-contrib/forgejo-cli"],
-      "automerge": false
-    },
-    {
       "description": "Tdarr nodes refuse a server of another version, and the pinned DoVi flow plugins target one Tdarr release, so all three move together in one PR. Auto-merges by owner decision.",
       "matchPackageNames": ["ghcr.io/haveagitgat/tdarr", "ghcr.io/haveagitgat/tdarr_node", "https://github.com/nichols89ben/Tdarr_DoVi_Processing"],
       "groupName": "tdarr"
@@ -292,21 +242,6 @@
       "description": "Strata serves llama-server (2-k3s/32.ai). Review by hand: Strata releases every few days, and its launcher re-checks and re-prepares the model files on start. Docker versioning keeps the -cuda13 suffix. The startup probe fails a release that cannot answer a test prompt, and LlamaServerDown reports it.",
       "matchPackageNames": ["ghcr.io/niko1221/strata"],
       "automerge": false
-    },
-    {
-      "description": "Temporary (#2507): the switch from the pi-mcp-ext fork pin back to npm joins the minor runtime inputs branch and auto-merges even as a major, because the pi-mcp-ext-skill-prs verdict offers a release only after checking its source. Afterwards the custom manager sees the npm form and stays off; the npm manager handles later updates under the usual rules.",
-      "matchManagers": ["custom.regex"],
-      "matchDepNames": ["@jangmanj/pi-mcp-ext"],
-      "matchDepTypes": ["pi-mcp-ext-fork"],
-      "separateMajorMinor": false,
-      "automerge": true
-    },
-    {
-      "description": "Temporary (#2507): the pi-mcp-ext-skill-prs custom manager also matches the npm form so Renovate can confirm its own switch, but only the npm manager may update that.",
-      "matchManagers": ["custom.regex"],
-      "matchDepNames": ["@jangmanj/pi-mcp-ext"],
-      "matchDepTypes": ["pi-mcp-ext-npm"],
-      "enabled": false
     }
   ],
   "customManagers": [
@@ -372,44 +307,23 @@
       "versioningTemplate": "semver"
     },
     {
-      "description": "Keep every pinned HELM_VERSION fresh: ci.yml (workflow-level env), upstream-release-watch.yml (the renderer used by shape-probe rows, #290) and 2-k3s/13.t3code/versions.env (the t3code runtime image's cluster tooling, kept at the gate's version). Marker is an inline trailing comment '# renovate: datasource=... depName=...' on the HELM_VERSION= line. Split from kustomize because one regex manager carries only one extractVersionTemplate; helm/helm github-releases auto-strips the leading v. #222/#220.",
+      "description": "Keep every pinned HELM_VERSION fresh: ci.yml (workflow-level env), upstream-release-watch.yml (the renderer used by shape-probe rows, #290). Marker is an inline trailing comment '# renovate: datasource=... depName=...' on the HELM_VERSION= line. Split from kustomize because one regex manager carries only one extractVersionTemplate; helm/helm github-releases auto-strips the leading v. #222/#220.",
       "customType": "regex",
-      "managerFilePatterns": ["/^\\.github/workflows/ci\\.yml$/", "/^\\.github/workflows/upstream-release-watch\\.yml$/", "/^2-k3s/13\\.t3code/versions\\.env$/"],
+      "managerFilePatterns": ["/^\\.github/workflows/ci\\.yml$/", "/^\\.github/workflows/upstream-release-watch\\.yml$/"],
       "matchStrings": [
         "HELM_VERSION[=:]\\s*(?<currentValue>[^\\s#]+)\\s*#\\s*renovate:\\s*datasource=(?<datasource>\\S+)\\s+depName=(?<depName>\\S+)"
       ],
       "versioningTemplate": "semver"
     },
     {
-      "description": "Keep the pinned KUSTOMIZE_VERSION in ci.yml (workflow-level env) and 2-k3s/13.t3code/versions.env (the t3code runtime image, env/Dockerfile) fresh. Marker is an inline trailing comment '# renovate: datasource=... depName=...' on the KUSTOMIZE_VERSION= line. kustomize github-releases tags are 'kustomize/vX.Y.Z', so extractVersion strips that prefix; one regex manager carries only one extractVersionTemplate, hence the split from helm (#222/#220).",
+      "description": "Keep the pinned KUSTOMIZE_VERSION in ci.yml (workflow-level env) fresh. Marker is an inline trailing comment '# renovate: datasource=... depName=...' on the KUSTOMIZE_VERSION= line. kustomize github-releases tags are 'kustomize/vX.Y.Z', so extractVersion strips that prefix; one regex manager carries only one extractVersionTemplate, hence the split from helm (#222/#220).",
       "customType": "regex",
-      "managerFilePatterns": ["/^\\.github/workflows/ci\\.yml$/", "/^2-k3s/13\\.t3code/versions\\.env$/"],
+      "managerFilePatterns": ["/^\\.github/workflows/ci\\.yml$/"],
       "matchStrings": [
         "KUSTOMIZE_VERSION[=:]\\s*(?<currentValue>[^\\s#]+)\\s*#\\s*renovate:\\s*datasource=(?<datasource>\\S+)\\s+depName=(?<depName>\\S+)"
       ],
       "versioningTemplate": "semver",
       "extractVersionTemplate": "^kustomize/v(?<version>.+)$"
-    },
-    {
-      "description": "Runtime image argo-cd, sops, gh, kubelogin (work only) and keepercommander (work-only Keeper sidecar) pins. gh comes from its GitHub release, not Debian apt: bookworm froze it at 2.23.0 (2023-02), which lacks commands agents use, such as gh pr update-branch --rebase. npm CLI pins live in env/tools/package.json under the native npm manager.",
-      "customType": "regex",
-      "managerFilePatterns": ["/^2-k3s/13\\.t3code/versions\\.env$/"],
-      "matchStrings": [
-        "(?:ARGOCD|SOPS|GH|TEA|KUBELOGIN|KEEPERCOMMANDER)_VERSION=(?<currentValue>\\S+)\\s*#\\s*renovate:\\s*datasource=(?<datasource>\\S+)\\s+depName=(?<depName>\\S+)"
-      ],
-      "versioningTemplate": "semver",
-      "extractVersionTemplate": "^v?(?<version>.+)$"
-    },
-    {
-      "description": "Runtime image fj (Forgejo CLI) pin, released on Codeberg. Split from the pins above because it needs Codeberg as its registry.",
-      "customType": "regex",
-      "managerFilePatterns": ["/^2-k3s/13\\.t3code/versions\\.env$/"],
-      "matchStrings": [
-        "FJ_VERSION=(?<currentValue>\\S+)\\s*#\\s*renovate:\\s*datasource=(?<datasource>\\S+)\\s+depName=(?<depName>\\S+)"
-      ],
-      "registryUrlTemplate": "https://codeberg.org",
-      "versioningTemplate": "semver",
-      "extractVersionTemplate": "^v?(?<version>.+)$"
     },
     {
       "description": "Keep the CLIProxyAPI plugin versions in 2-k3s/17.remote-pi/cliproxy/deployment.yaml fresh (#997). The plugins are fetched by cliproxy/files/fetch-plugin.sh from initContainer args, which Renovate's kustomize/docker managers cannot see: a plugin is a GitHub release zip, not an image. Marker is a '# renovate: datasource=... depName=...' comment on the line ABOVE the quoted version arg, the same shape as the HELM_VERSION managers above but leading rather than trailing, because a YAML sequence item carrying a trailing comment reads badly next to a sha256 on the next line. The version appears exactly ONCE per plugin on purpose: fetch-plugin.sh composes the release URL from <owner/repo>, the version and the plugin id, because a regex manager rewrites one captured span and a version repeated in a tag, a filename and an arg would come out inconsistent. Renovate CANNOT update the sha256 on the following line - see the matching packageRule, which blocks auto-merge, and the ci.yml step that fails the gate when the pinned checksum does not match the release's own checksums.txt.",
@@ -455,17 +369,6 @@
       "depNameTemplate": "cloudnative-pg/plugin-barman-cloud",
       "datasourceTemplate": "github-releases",
       "extractVersionTemplate": "^v(?<version>\\d+\\.\\d+\\.\\d+)$"
-    },
-    {
-      "description": "Temporary (#2507): switch @jangmanj/pi-mcp-ext from the fork pin back to npm once upstream ships both skills PRs. The pi-mcp-ext-skill-prs datasource offers a release only after upstream-release-watch.yml checked it, and the file's other rules rebuild the lock and image tags and group the change with the runtime inputs. The pattern also matches the npm form, because Renovate re-extracts the file to confirm a replacement.",
-      "customType": "regex",
-      "managerFilePatterns": ["/^2-k3s/13\\.t3code/env/tools/package\\.json$/"],
-      "matchStrings": ["\"(?<depName>@jangmanj/pi-mcp-ext)\": \"(?:github:SpyrosPsarras/pi-mcp-ext#[0-9a-f]{40}|(?<currentValue>\\d+\\.\\d+\\.\\d+))\""],
-      "currentValueTemplate": "{{#if currentValue}}{{{currentValue}}}{{else}}0.2.2{{/if}}",
-      "depTypeTemplate": "{{#if currentValue}}pi-mcp-ext-npm{{else}}pi-mcp-ext-fork{{/if}}",
-      "datasourceTemplate": "custom.pi-mcp-ext-skill-prs",
-      "versioningTemplate": "npm",
-      "autoReplaceStringTemplate": "\"{{{depName}}}\": \"{{{newValue}}}\""
     }
   ],
   "customDatasources": {
@@ -474,11 +377,6 @@
       "defaultRegistryUrlTemplate": "https://update.k3s.io/v1-release/channels",
       "format": "json",
       "transformTemplates": ["{\"releases\": [data[id=\"stable\"].{\"version\": latest}]}"]
-    },
-    "pi-mcp-ext-skill-prs": {
-      "description": "Temporary (#2507): the verdict upstream-release-watch.yml publishes on branch bots/release-watch. It lists only the fork's 0.2.2 base until the npm latest release was built from both merged skills PRs and its own source has both features; then it adds that release, so the pin moves only to it.",
-      "defaultRegistryUrlTemplate": "https://raw.githubusercontent.com/SpyrosPsarras/epaflix/bots/release-watch/pi-mcp-ext-skill-prs.json",
-      "format": "json"
     }
   }
 }

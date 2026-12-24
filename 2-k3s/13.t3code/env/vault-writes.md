@@ -130,9 +130,10 @@ Secret data, CLI diagnostics, HTTP bodies, tokens or account IDs.
    ```sh
    set -euo pipefail
    set +x
+   t3_runtime=../t3-runtime  # a checkout of SpyrosPsarras/t3-runtime
    for variant in homelab work; do
      kubectl --context epaflix -n "t3code-$variant" exec -i "$variant-0" -c t3 -- \
-       python3 - "$variant" < 2-k3s/13.t3code/env/tools/vault-write-canary.py
+       python3 - "$variant" < "$t3_runtime/env/tools/vault-write-canary.py"
    done
    ```
 
@@ -196,10 +197,10 @@ from `vault list`.
 
 The user service `vault-serve` runs `bw serve` on `127.0.0.1:8087` with its
 own app-data directory, apart from the DMS Bitwarden plugin's `bw` data.
-One-time setup, from the repo root:
+One-time setup, from a checkout of [SpyrosPsarras/t3-runtime](https://github.com/SpyrosPsarras/t3-runtime):
 
 ```sh
-install -Dm0755 2-k3s/13.t3code/env/files/vault-client.py ~/.local/bin/vault
+install -Dm0755 env/files/vault-client.py ~/.local/bin/vault
 install -d -m0700 ~/.config/t3-runtime ~/.local/share/vault-serve
 (umask 077; printf 'owner\n' > ~/.config/t3-runtime/environment)
 printf '%s\n' '[Unit]' 'Description=Bitwarden CLI API for the vault command' '[Service]' \
@@ -223,10 +224,10 @@ the unauthenticated local API, not only through `vault`. Lock when not needed.
 
 ## Offline checks
 
+The vault and SSH suites (`vault-startup`, `homelab-ssh`, `work-ssh`) test the client inside the pinned image. CI's `smoke` job runs them.
+
 ```sh
-python3 2-k3s/13.t3code/env/tools/vault-client.test.py -v
 python3 2-k3s/13.t3code/env/tools/vault-org-denial.test.py -v
-python3 2-k3s/13.t3code/env/tools/vault-startup.test.py -v
 bash 2-k3s/13.t3code/env/tools/sync-shared.sh --check
 ```
 

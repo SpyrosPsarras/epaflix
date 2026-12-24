@@ -58,7 +58,8 @@ repository owned by the bot.
 
 ## Image-shipped runtime facts
 
-Both isolated images ship `env/files/isolated-guidance.md` at
+Both isolated images ship `env/files/isolated-guidance.md` of
+[SpyrosPsarras/t3-runtime](https://github.com/SpyrosPsarras/t3-runtime) at
 `/opt/t3/isolated-guidance.md`. Startup appends it to the installed private
 instructions shared by `~/.claude/AGENTS.md` and `~/.codex/AGENTS.md`.
 Pi copies those instructions to `~/.pi/agent/AGENTS.md` and adds its SSH guide.
@@ -138,7 +139,7 @@ boundaries and inventory-only SSH agent. Work instructions retain all
 organizational rules and must not add outbound SSH access. Exclude remote-thread
 handoff skills and replace legacy vault integrations with this environment's
 scoped `vault run` client. Read exact-name and environment-variable rules in
-`env/files/vault-client.py`, and write rules in [vault-writes.md](vault-writes.md).
+`env/files/vault-client.py` of SpyrosPsarras/t3-runtime, and write rules in [vault-writes.md](vault-writes.md).
 
 For an existing backend, use [skills-only rotation](#skills-only-rotation)
 when only bundle skills change. Agent instructions change in Forgejo, see

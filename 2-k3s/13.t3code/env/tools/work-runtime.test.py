@@ -65,7 +65,10 @@ class WorkRuntimeTests(common.RuntimeChecks, unittest.TestCase):
         self.requirements = self.root / 'etc/codex/requirements.toml'
         self.requirements_patch = patch.object(runtime, 'CODEX_REQUIREMENTS', self.requirements)
         self.requirements_patch.start()
-        self.guidance_patch = patch.object(runtime, 'GUIDANCE', ROOT / 'env/files/isolated-guidance.md')
+        # The image ships the real one; smoke.sh checks that startup installs it.
+        guidance = self.root / 'isolated-guidance.md'
+        guidance.write_text('# Fixture runtime facts\n')
+        self.guidance_patch = patch.object(runtime, 'GUIDANCE', guidance)
         self.guidance_patch.start()
 
     skills_skipped = 'work skills: runtime.json has no skillsUrl; ai-skills clone and update skipped\n'
@@ -403,7 +406,7 @@ class WorkRuntimeTests(common.RuntimeChecks, unittest.TestCase):
                 self.assertIn(f'127.0.0.1:{port}:127.0.0.1:3773', args)
                 self.assertIn(f't3-{environment}', args)
 
-    def test_ci_covers_work_paths_variants_and_only_public_image_inputs(self):
+    def test_ci_covers_work_paths_and_variants(self):
         import yaml
         ci = yaml.load((ROOT.parents[1] / '.github/workflows/ci.yml').read_text(), Loader=yaml.BaseLoader)
         ci_steps = {step.get('name'): step for job in ci['jobs'].values()
@@ -415,12 +418,6 @@ class WorkRuntimeTests(common.RuntimeChecks, unittest.TestCase):
         self.assertEqual(smoke['env']['T3_RUNTIME_VARIANT'], '${{ matrix.variant }}')
         self.assertIn('smoke.sh', smoke['run'])
         self.assertIn('2-k3s/13.t3code 2-k3s/13.t3code-homelab 2-k3s/13.t3code-work', ci_steps['Pick the runtime image']['run'])
-        allowed = {line[1:] for line in (ROOT / 'env/Dockerfile.dockerignore').read_text().splitlines() if line.startswith('!')}
-        self.assertEqual(allowed, {'versions.env', 'env/', 'env/Dockerfile', 'env/tools/',
-            'env/tools/os-packages.txt', 'env/tools/install-cluster-tools.sh',
-            'env/tools/package.json', 'env/tools/package-lock.json',
-            'env/files/', 'env/files/vault-client.py', 'env/files/keeper-client.py', 'env/files/vpn.sh', 'env/files/isolated-guidance.md',
-            'env/files/cc-safety-net-install.py', 'env/files/cc-safety-net.patch', 'env/files/cc-safety-net-hashes.json'})
 
     def test_gitops_work_overlay_and_jobs_are_independent_and_revision_tracked(self):
         import yaml

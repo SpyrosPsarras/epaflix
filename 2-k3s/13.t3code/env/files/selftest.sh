@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Self-check without starting T3: credential helper filtering and npm lock pins.
+# Self-check without starting T3: credential helper filtering.
 set -euo pipefail
 DIR=$(cd "$(dirname "$0")" && pwd)
 HELPER=$DIR/git-credential-github.sh
@@ -16,20 +16,3 @@ for operation in store erase; do
 done
 [[ -z $(GITHUB_TOKEN='' ask get https github.com) ]] || fail 'empty token'
 echo 'ok: credential helper filters host/protocol/operation'
-python3 - "$DIR/../tools/package.json" "$DIR/../tools/package-lock.json" <<'PY'
-import json, sys
-want = json.load(open(sys.argv[1]))['dependencies']
-lock = json.load(open(sys.argv[2]))['packages']
-assert lock['']['dependencies'] == want
-for name, version in want.items():
-    if version.startswith('github:'):
-        package = lock[f'node_modules/{name}']
-        if name == 'superpowers':
-            assert package['version'] == version.split('#v')[1]
-            assert package['resolved'].startswith('git+ssh://git@github.com/obra/superpowers.git#')
-        else:
-            assert package['resolved'].endswith(version.split('#')[1])
-    else:
-        assert lock[f'node_modules/{name}']['version'] == version
-PY
-echo 'ok: package-lock.json matches package.json'

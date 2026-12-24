@@ -1,14 +1,14 @@
-# T3 runtime image inputs
+# T3 pod runtime
 
-Both T3 pods (`../../13.t3code-homelab/`, `../../13.t3code-work/`) and their runners (`../runner/`) run releases of [SpyrosPsarras/t3-runtime](https://github.com/SpyrosPsarras/t3-runtime). Change the image there. The image inputs still in this directory (`Dockerfile`, `../versions.env`, `tools/package.json` and the others listed below) build nothing any more and will be removed.
+Both T3 pods (`../../13.t3code-homelab/`, `../../13.t3code-work/`) and their runners (`../runner/`) run releases of [SpyrosPsarras/t3-runtime](https://github.com/SpyrosPsarras/t3-runtime). Change the image there. This directory holds what runs on top of it: the startup scripts mounted at `/scripts`, the shared manifests and their tests.
 
-Each manifest pins `<variant>-latest@sha256:<digest>`. Renovate moves the digests and auto-merges after CI, which boots exactly those images with the scripts from this directory. `../safety-net-version` names the Safety Net version that the policy hook path uses; the smoke test fails when an image has another one. To go back to an older image, put its tag and digest in that line, for example `work-inputs-<hash>@sha256:<digest>`. Renovate leaves such a pin alone.
+Each manifest pins `<variant>-latest@sha256:<digest>`. Renovate moves the digests and auto-merges after CI, which boots exactly those images with the scripts from this directory. `../safety-net-version` names the Safety Net version that the policy hook path uses; the smoke test fails when an image has another one. To go back to an older image, put its tag and digest in that line, for example `work-inputs-<hash>@sha256:<digest>`. Renovate leaves such a pin alone. Images from before 2026-12-23 no longer start, because the entrypoint needs `/opt/cc-safety-net/install.py`.
 
 What the image contains, in `t3-runtime`:
 
-- Debian packages live in `tools/os-packages.txt`.
-- Pi, Claude Code, Codex, T3 and Pi extension pins live in `tools/package.json` and its npm lockfile.
-- Helm, Kustomize, Argo CD, SOPS, GitHub CLI, Gitea CLI (`tea`, for Forgejo Git credentials), Forgejo CLI (`fj`, for T3 Code's Forgejo provider) and kubelogin versions live in `../versions.env`.
+- Debian packages: `env/tools/os-packages.txt`.
+- Pi, Claude Code, Codex, T3 and Pi extension pins: `env/tools/package.json` and its npm lockfile.
+- Helm, Kustomize, Argo CD, SOPS, GitHub CLI, Gitea CLI (`tea`, for Forgejo Git credentials), Forgejo CLI (`fj`, for T3 Code's Forgejo provider) and kubelogin versions: `versions.env`.
 
 Homelab omits Azure CLI. Work includes Azure CLI and kubelogin. Both keep the pinned T3, Pi, Claude Code, Codex and cluster tools and provide `/etc/codex` for enforced requirements. See the [homelab backend](../../13.t3code-homelab/README.md) and [work backend](../../13.t3code-work/README.md) for required private inputs and remaining live acceptance.
 

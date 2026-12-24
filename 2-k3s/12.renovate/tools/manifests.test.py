@@ -8,7 +8,6 @@ import yaml
 RENOVATE = Path(__file__).resolve().parents[1]
 
 ALLOWED_COMMANDS = [
-    r"^bash 2-k3s/13\.t3code/env/tools/sync-lock\.sh$",
     r"^bash env/tools/sync-lock\.sh$",
     r"^bash 2-k3s/13\.t3code/env/tools/sync-shared\.sh$",
     r"^bash images/openclaw-discord/sync-lock\.sh$",

@@ -1,6 +1,0 @@
-**
-!env/
-!env/tools/
-!env/tools/os-packages.txt
-!runner/
-!runner/entrypoint.sh

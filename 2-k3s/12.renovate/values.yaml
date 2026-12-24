@@ -37,7 +37,6 @@ renovate:
       "persistRepoData": true,
       "cachePrivatePackages": true,
       "allowedCommands": [
-        "^bash 2-k3s/13\\.t3code/env/tools/sync-lock\\.sh$",
         "^bash env/tools/sync-lock\\.sh$",
         "^bash 2-k3s/13\\.t3code/env/tools/sync-shared\\.sh$",
         "^bash images/openclaw-discord/sync-lock\\.sh$",

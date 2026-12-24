@@ -107,7 +107,7 @@ class RuntimeChecks:
 
     def test_isolated_instructions_keep_their_ssh_guides(self):
         payload = (self.inputs / 'bundle.json').read_bytes()
-        guidance = (ROOT / 'env/files/isolated-guidance.md').read_text()
+        guidance = runtime.GUIDANCE.read_text()
         source = base64.b64decode(json.loads(payload)['files']['instructions.md']['data']).decode()
         expected = source.replace('/fixture/', str(self.home) + '/') + guidance
         setup = importlib.import_module('pi-setup')
@@ -220,7 +220,10 @@ class RuntimeTests(RuntimeChecks, unittest.TestCase):
         self.requirements = self.root / 'etc/codex/requirements.toml'
         self.requirements_patch = patch.object(runtime, 'CODEX_REQUIREMENTS', self.requirements, create=True)
         self.requirements_patch.start()
-        self.guidance_patch = patch.object(runtime, 'GUIDANCE', ROOT / 'env/files/isolated-guidance.md')
+        # The image ships the real one; smoke.sh checks that startup installs it.
+        guidance = self.root / 'isolated-guidance.md'
+        guidance.write_text('# Fixture runtime facts\n')
+        self.guidance_patch = patch.object(runtime, 'GUIDANCE', guidance)
         self.guidance_patch.start()
 
     def test_google_inventory_digest_mismatch_stops_startup(self):
