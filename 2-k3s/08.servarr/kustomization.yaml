@@ -96,7 +96,7 @@ images:
   - name: qmcgaw/gluetun
     newTag: v3.41.3@sha256:fa19cc76b2af13d57a8d3dc3066f2ada061b1c761b8aecf989b3877c0486e027
   - name: ghcr.io/linuxserver/prowlarr
-    newTag: 3.1.0@sha256:1aa1afd6c10534389d0659d61108d9a5a983dff0e7e03e39c93b53a64c2df0e0
+    newTag: 3.2.1@sha256:e89b1e7cabe90c1764742170febaaf01bb8feb2e59c1bbcdb76a3db20fd33c3f
   - name: onerahmet/openai-whisper-asr-webservice
     newTag: v2.0.1-gpu@sha256:6b9c9a0977b9558a17935cbc25a37606dc6035b1e9172b99be06e57b0125a616
   - name: holyarrs/holyarrs
