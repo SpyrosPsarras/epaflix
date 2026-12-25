@@ -28,7 +28,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: raw
-          image: ghcr.io/taylorwilsdon/google_workspace_mcp:2.0.1
+          image: ghcr.io/taylorwilsdon/google_workspace_mcp:2.11.0
           workingDir: /app
           command:
             - sh
