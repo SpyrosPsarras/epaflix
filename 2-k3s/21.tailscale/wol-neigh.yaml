@@ -23,7 +23,7 @@ spec:
       containers:
         - name: neigh
           # Same image as the router: already cached on the nodes, ships iproute2.
-          image: tailscale/tailscale:v1.102.3
+          image: tailscale/tailscale:v1.106.6
           env:
             # homePC must keep this IP: reserve it for the MAC in the Archer's DHCP.
             - name: WOL_IP
