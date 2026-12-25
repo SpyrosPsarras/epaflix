@@ -57,7 +57,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: raw
-          image: ghcr.io/softeria/ms-365-mcp-server:0.191.1
+          image: ghcr.io/softeria/ms-365-mcp-server:0.208.0
           args: ["--http", "127.0.0.1:3000", "--org-mode", "--preset", "mail"]
           env:
             - name: HOME
