@@ -38,14 +38,11 @@ In best-effort mode this cuts extra usage but does not stop all of it. Requests
 sent at the same moment, or before the next quota reading (every 5 minutes), can
 still be billed. Codex has no paid-reply block, only the quota reading.
 
-Panel settings, with kpatdev-quota-router switched off because both plugins pick
-accounts:
+Panel settings:
 
 ```yaml
 plugins:
   configs:
-    kpatdev-quota-router:
-      enabled: false
     team-routing:
       enabled: true
       state_dir: /CLIProxyAPI/plugins/team-routing-data
@@ -81,8 +78,7 @@ only at startup (upstream issues #2054 and #7803), so they never run together.
   lease unchanged for 20 seconds, then removes the active label from the old pod.
 - Service `cliproxy` selects `cliproxy-role=active`. The lease holder adds that
   label once port 8317 answers.
-- Plugin state in `plugins/kpatdev-quota-router-data`, `plugins/pi-bridge-data`
-  and `plugins/team-routing-data` is copied to table `cliproxy_plugin_state` in
+- Plugin state in `plugins/pi-bridge-data` and `plugins/team-routing-data` is copied to table `cliproxy_plugin_state` in
   the `cliproxy` database every 5 seconds and on shutdown. The new holder restores it before CLIProxyAPI starts.
 - Measured in a scratch namespace on 2026-12-04: deleting the active pod left the
   Service without a backend for about 7 seconds. Cutting the active pod off the
