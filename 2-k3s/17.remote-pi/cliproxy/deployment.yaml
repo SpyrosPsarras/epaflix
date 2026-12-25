@@ -411,6 +411,9 @@ spec:
               value: /var/lib/cliproxy/static
             - name: WRITABLE_PATH
               value: /var/lib/cliproxy
+            # Go collects garbage harder near this, before the 2Gi limit kills the container.
+            - name: GOMEMLIMIT
+              value: 1500MiB
           ports:
             - name: http
               containerPort: 8317
@@ -432,7 +435,7 @@ spec:
               cpu: "25m"
               memory: "128Mi"
             limits:
-              memory: "1Gi"
+              memory: "2Gi"
               ephemeral-storage: "1Gi"
       terminationGracePeriodSeconds: 30
       volumes:
