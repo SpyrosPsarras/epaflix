@@ -46,7 +46,7 @@ spec:
           command: [bash, /bootstrap/bootstrap.sh]
           env:
             # A reviewed commit of this repository. Move it after any change to the sandbox manifests.
-            - {name: EPAFLIX_COMMIT, value: fc21d59329275f40cd40e8e467daefa82a8b0763}
+            - {name: EPAFLIX_COMMIT, value: 4f116740ee1998f878c26ed675bafb4197341890}
             # The reviewed release tools in the private repository.
             - {name: TOOLS_COMMIT, value: fbd8b546a8c6fe7ba943aa5746b6cf725d99789e}
           securityContext: *restricted
