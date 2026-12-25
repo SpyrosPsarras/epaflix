@@ -170,37 +170,6 @@ spec:
               memory: "32Mi"
             limits:
               memory: "128Mi"
-        - name: fetch-quota-router
-          image: docker.io/library/alpine:3.21
-          command:
-            - sh
-            - /scripts/fetch-plugin.sh
-          args:
-            - kpatdev-quota-router
-            # renovate: datasource=github-releases depName=kpatdev/quota-router
-            - "1.1.1"
-            - 3fba9af2afcebd41c5a04df163eeedcb4f0f778b99032b8e424e2138b60a04d4
-            - kpatdev/quota-router
-          securityContext:
-            allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: true
-            capabilities:
-              drop:
-                - ALL
-          volumeMounts:
-            - name: scripts
-              mountPath: /scripts
-              readOnly: true
-            - name: plugins
-              mountPath: /plugins
-            - name: tmp
-              mountPath: /tmp
-          resources:
-            requests:
-              cpu: "10m"
-              memory: "32Mi"
-            limits:
-              memory: "128Mi"
         - name: fetch-team-routing
           image: docker.io/library/alpine:3.21
           command:
@@ -337,7 +306,7 @@ spec:
             - name: LEASE_NAME
               value: cliproxy-leader
             - name: STATE_DIRS
-              value: kpatdev-quota-router-data,pi-bridge-data,team-routing-data
+              value: pi-bridge-data,team-routing-data
             - name: PG_HOST
               value: postgres-rw.postgres-system.svc.cluster.local
             - name: PG_DATABASE
