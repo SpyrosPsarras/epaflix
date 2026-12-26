@@ -18,12 +18,6 @@ resources:
 generators:
   - ksops-generator.yaml
 
-configMapGenerator:
-  - name: paperless-thread-sync
-    namespace: paperless
-    files:
-      - ingest/thread_sync.py
-
 images:
   - name: git.epaflix.com/homelab/paperless-ingest
     digest: sha256:cb2bb569c32dd163da35b5cead131c5280397cc496bf980e4cc1b6c40726f2de

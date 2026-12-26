@@ -22,7 +22,7 @@ spec:
       imagePullSecrets:
         - name: bread-registry-pull
       # The page comes from the bread code image (homelab/bread on Forgejo), copied into an emptyDir
-      # that nginx serves read-only. The bread-html ConfigMap stays generated for rollback until P5.
+      # that nginx serves read-only.
       initContainers:
         - name: copy-html
           image: git.epaflix.com/homelab/bread

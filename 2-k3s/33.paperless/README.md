@@ -23,7 +23,7 @@ With the owner's approval, the agent ran a `manage.py shell` script with `get_or
 |---|---|---|---|
 | Group | `receipts` | 1 | view, add, change and delete on Document, Note, SavedView and UISettings; view, add and change on Tag, Correspondent, DocumentType and CustomField, 28 permissions in total |
 | Custom field | `Total` | 1 | type monetary, `extra_data` empty, so no default currency |
-| Custom field | `Gmail thread` | | type string, created by `ingest/configure.py`; thread-sync stores the Gmail thread ID in it |
+| Custom field | `Gmail thread` | | type string, created by `configure.py`; thread-sync stores the Gmail thread ID in it |
 | Tag | `paperless-gpt-auto` | 1 | matching algorithm None, so Paperless never assigns it on its own |
 | Workflow | `Tag new receipts for AI` | 1 | trigger 1 Document Added excluding `source:gmail` and `source:drive`, action 1 assigns tag `paperless-gpt-auto` |
 | User | `paperless-gpt` | 3 | superuser, unusable password, API token in `paperless-gpt-secrets` |
@@ -142,7 +142,7 @@ The old body-wide keyword filter was deleted and its label removed from all mail
 
 ### Gmail threads
 
-Container `thread-sync` in the Paperless pod imports Gmail receipts every 10 minutes with `ingest/thread_sync.py`; design: [Gmail threads](../../docs/superpowers/specs/2026-11-28-paperless-gmail-threads-design.md). One receipt conversation becomes one document:
+Container `thread-sync` in the Paperless pod imports Gmail receipts every 10 minutes with `thread_sync.py`; design: [Gmail threads](../../docs/superpowers/specs/2026-11-28-paperless-gmail-threads-design.md). One receipt conversation becomes one document:
 
 - The first mail labelled `paperless-receipt` or `paperless-receipt-body` creates the document from its first PDF or Office file, attached or inline. Its other files become versions on the next run. A labelled mail without such a file creates the document from the email page.
 - Later replies in the same Gmail thread, including the owner's, add their text as a note and their files as versions. A mail counts as a reply only with an `In-Reply-To` or `References` header, so monthly bills that Gmail groups by subject stay separate documents. Replies go to the newest document of the thread.
@@ -165,15 +165,17 @@ kubectl -n paperless logs deploy/paperless -c thread-sync --tail 20
 
 To retry a failed message, fix the cause, wait until the failed task in the Paperless task list is 24 hours old, then remove `paperless-failed`. Removing it earlier puts the label back on the next run. To import a message again, permanently delete its document or version, then remove `paperless-done`. A file whose checksum exists in Paperless, trash included, is never imported twice.
 
-While mail rules named `gmail-receipt-bodies` or `gmail-attachments` exist, or their imports from the last 24 hours are queued or running, thread-sync logs `waiting until thread_migrate.py has run` and imports nothing. The migration turns those rules off and, as its last step, renames them to `… (retired)`, so Mail > Processed Mails keeps their history. `ingest/configure.py` no longer creates mail rules.
+While mail rules named `gmail-receipt-bodies` or `gmail-attachments` exist, or their imports from the last 24 hours are queued or running, thread-sync logs `waiting until thread_migrate.py has run` and imports nothing. The migration turns those rules off and, as its last step, renames them to `… (retired)`, so Mail > Processed Mails keeps their history. `configure.py` no longer creates mail rules.
+
+The ingest scripts live in the private Forgejo repository `homelab/paperless-ingest`, in `image/`, with their tests. Its release builds the image that container `thread-sync` copies them from. The commands below need a checkout of it in `$INGEST`.
 
 ### Migrate existing Gmail documents
 
-`ingest/thread_migrate.py` applies the same rules to documents the old mail rules imported. It matches each message labelled `paperless-done-att` or `paperless-done-eml` to its documents by SHA-256, sets `Gmail thread`, turns replies' email pages into notes and moves those pages to the trash, and makes replies' files versions. Without `THREAD_MIGRATE_APPLY` it only prints the plan as document IDs and a `fingerprint=` of its `version` and `delete` lines. With `THREAD_MIGRATE_APPLY=<fingerprint>` it turns the old mail rules off, waits for a running mail fetch and their queued imports, plans again and applies only if the fingerprint still matches. Otherwise it prints the new plan and stops; review it and run again with the new fingerprint. No Gmail import happens between that first attempt and the final apply. Run `ingest/configure.py` first so the `Gmail thread` field exists, run the dry run, have the owner approve the printed lines, then apply:
+`thread_migrate.py` applies the same rules to documents the old mail rules imported. It matches each message labelled `paperless-done-att` or `paperless-done-eml` to its documents by SHA-256, sets `Gmail thread`, turns replies' email pages into notes and moves those pages to the trash, and makes replies' files versions. Without `THREAD_MIGRATE_APPLY` it only prints the plan as document IDs and a `fingerprint=` of its `version` and `delete` lines. With `THREAD_MIGRATE_APPLY=<fingerprint>` it turns the old mail rules off, waits for a running mail fetch and their queued imports, plans again and applies only if the fingerprint still matches. Otherwise it prints the new plan and stops; review it and run again with the new fingerprint. No Gmail import happens between that first attempt and the final apply. Run `configure.py` first so the `Gmail thread` field exists, run the dry run, have the owner approve the printed lines, then apply:
 
 ```sh
-kubectl -n paperless exec -i deploy/paperless -c thread-sync -- python3 manage.py shell -v 0 < 2-k3s/33.paperless/ingest/thread_migrate.py
-kubectl -n paperless exec -i deploy/paperless -c thread-sync -- env THREAD_MIGRATE_APPLY='<fingerprint>' python3 manage.py shell -v 0 < 2-k3s/33.paperless/ingest/thread_migrate.py
+kubectl -n paperless exec -i deploy/paperless -c thread-sync -- python3 manage.py shell -v 0 < "$INGEST"/image/thread_migrate.py
+kubectl -n paperless exec -i deploy/paperless -c thread-sync -- env THREAD_MIGRATE_APPLY='<fingerprint>' python3 manage.py shell -v 0 < "$INGEST"/image/thread_migrate.py
 ```
 
 Trashed documents can be restored from Paperless's trash for 30 days. The next thread-sync run builds the joined files.
@@ -186,7 +188,7 @@ Run from the repository root after the reviewed manifests sync and the owner app
 umask 077
 export D="$(mktemp -d)"
 export POD='<paperless-pod>' OWNER='<paperless-username>' EMAIL='<gmail-address>'
-kubectl -n paperless cp 2-k3s/33.paperless/ingest/configure.py "$POD":/tmp/configure.py -c paperless
+kubectl -n paperless cp "$INGEST"/image/configure.py "$POD":/tmp/configure.py -c paperless
 vault run --name '<gmail-imap-item>' --password-env VAULT_IMAP_PW -- sh -c '
   python3 -c "import json, os; print(json.dumps(dict(owner=os.environ[\"OWNER\"], email=os.environ[\"EMAIL\"], password=os.environ[\"VAULT_IMAP_PW\"])))" |
     kubectl -n paperless exec -i "$POD" -c paperless -- sh -c "cd /usr/src/paperless/src && python3 manage.py shell -c \"exec(open(\\\"/tmp/configure.py\\\").read())\"" > "$D/configure.out" 2>&1
@@ -199,7 +201,7 @@ Read the private `$D/configure.out`. Run the vault command again to check that s
 kubectl -n paperless exec "$POD" -c paperless -- rm /tmp/configure.py
 ```
 
-`ingest/configure.py` creates custom field `Gmail thread`. After the migration, check the `thread-sync` log and the Paperless task list. To rotate the app password, the owner updates the vault item, then rerun this setup with the same owner and email. Mail account credentials live in the Paperless database, not a Kubernetes Secret.
+`configure.py` creates custom field `Gmail thread`. After the migration, check the `thread-sync` log and the Paperless task list. To rotate the app password, the owner updates the vault item, then rerun this setup with the same owner and email. Mail account credentials live in the Paperless database, not a Kubernetes Secret.
 
 ### Import Drive
 
@@ -220,14 +222,14 @@ Leave the port-forward running. In another shell, set `D` to that same private d
 ```sh
 export D='<private-output-directory>'
 vault run --name '<paperless-token-item>' --password-env VAULT_PL_TOKEN -- \
-  "$D/venv/bin/python" 2-k3s/33.paperless/ingest/drive_import.py --out "$D" --plan-only
+  "$D/venv/bin/python" "$INGEST"/image/drive_import.py --out "$D" --plan-only
 ```
 
 `--plan-only` lists owned files and writes `report.json` without downloading or uploading documents. Review that private report with the owner. After approval, run:
 
 ```sh
 vault run --name '<paperless-token-item>' --password-env VAULT_PL_TOKEN -- \
-  "$D/venv/bin/python" 2-k3s/33.paperless/ingest/drive_import.py --out "$D"
+  "$D/venv/bin/python" "$INGEST"/image/drive_import.py --out "$D"
 ```
 
 The script defaults to Paperless at `http://127.0.0.1:18000` and the homelab hub's `/drive` endpoint. It tags uploads `source:drive`, uses the Drive name as title and exports Google Docs, Sheets and Slides as PDFs. Unsupported types appear as skipped in the manifest. It downloads one file at a time, removes the local copy after each attempt and limits downloads to 1 GiB per rolling hour.

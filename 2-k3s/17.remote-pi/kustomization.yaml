@@ -41,22 +41,3 @@ images:
     newTag: v8.1.38@sha256:0d70c7f81244a8a90e9a3925325f9cf26a3b420b76cecf3a65a9d52e80405057
   - name: docker.io/seakee/cpa-manager-plus
     newTag: v1.14.14@sha256:75084cb59fbff0382c39f09926093de177d87ede20782437840c052132e1c773
-
-configMapGenerator:
-  - name: cliproxy-scripts
-    namespace: remote-pi
-    files:
-      - cliproxy/files/fetch-plugin.sh
-      - cliproxy/files/emit-transcripts.py
-      - cliproxy/files/payload_lib.py
-      - cliproxy/files/ha.py
-      - cliproxy/files/ha-requirements.txt
-      - cliproxy/files/cliproxy-run.sh
-  - name: search-guard-scripts
-    namespace: remote-pi
-    files:
-      - search-guard/search-guard.py
-  - name: cliproxy-heartbeat-scripts
-    namespace: remote-pi
-    files:
-      - cliproxy/files/heartbeat.py

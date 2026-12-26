@@ -24,8 +24,7 @@ upstream and the harness config lives outside this repo.
 `deployment.yaml` + `service.yaml` run the guard as `search-guard.remote-pi`
 behind a pinned LoadBalancer IP. The script comes from the `proxy-runtime` code
 image (private `homelab/proxy-runtime` on Forgejo, `image/search-guard/`): an init
-container copies it into `/scripts`. The `search-guard-scripts` ConfigMap stays
-generated only for rollback until the old copies are removed. Change the script in
+container copies it into `/scripts`. Change the script in
 `proxy-runtime`; its release is pinned here by digest.
 
 ```
@@ -45,7 +44,7 @@ SSRF guard blocks private endpoints unless explicitly allowed.
 
 ## Alternative: localhost install on the harness machine
 
-`setup-search-guard.sh` (run as the pi user, re-runnable) installs the same
+`tools/setup-search-guard.sh` in `proxy-runtime` (run as the pi user, re-runnable) installs the same
 guard as a `systemd --user` unit on `127.0.0.1:8893`, repoints
 `searxngBaseUrl` in every `web-search.json` it finds (`~/.pi/`, `~/.pi/agent/`,
 `~/.pi/profiles/*/`) preserving other keys, adds `127.0.0.1/32` to
@@ -73,9 +72,4 @@ Rollback: set `searxngBaseUrl` back to `https://searxng.epaflix.com` in
 
 ## Tests
 
-`search-guard.test.py` runs offline (patched upstream, ephemeral port) and is
-wired into CI:
-
-```bash
-python3 search-guard.test.py
-```
+The offline test is in `proxy-runtime` and runs before each release.

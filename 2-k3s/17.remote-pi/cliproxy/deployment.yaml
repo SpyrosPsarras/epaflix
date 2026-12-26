@@ -54,7 +54,7 @@ spec:
         - name: proxy-runtime-registry-pull
       initContainers:
         # Scripts come from the proxy-runtime code image (homelab/proxy-runtime on Forgejo), copied into an emptyDir
-        # every container mounts read-only. The cliproxy-scripts ConfigMap stays generated for rollback until P5.
+        # every container mounts read-only.
         - name: copy-scripts
           image: git.epaflix.com/homelab/proxy-runtime
           args: [/code/cliproxy/., /scripts/]

@@ -26,8 +26,7 @@ spec:
         - name: paperless-registry-pull
       initContainers:
         # thread-sync's scripts come from the paperless-ingest code image (homelab/paperless-ingest on Forgejo),
-        # copied into an emptyDir the sidecar mounts read-only. The paperless-thread-sync ConfigMap stays
-        # generated for rollback until P5.
+        # copied into an emptyDir the sidecar mounts read-only.
         - name: copy-ingest
           image: git.epaflix.com/homelab/paperless-ingest
           args: [/code/., /ingest/]
