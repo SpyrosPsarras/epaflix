@@ -86,7 +86,25 @@ HolyArrs only spares a requested title until it is available. It has no equivale
 
 ## Pick rules
 
-The pick rules `WEB-2160p`, `Remux-1080p - Anime` and `UHD Bluray + WEB` were imported on 2026-12-06 from the Configarr-built Sonarr and Radarr profiles, and nothing re-syncs them from TRaSH Guides. HolyArrs's TRaSH sync (`POST /api/v1/pick-rules/{id}/trash`) replaces a rule's whole trait list with plain TRaSH scores. Tested on copies on 2026-12-20, it would drop the owner's overrides: DTS ranked last at -1 for movies (Jellyfin direct-streams, and DTS needs Tdarr), and the custom WEB-2160p and anime scores; TRaSH gives DTS X 4500 and TrueHD Atmos 5000. A future sync must first add those overrides back and be tested on a copy of each rule.
+Movies, shows and anime each use one rule, filled by HolyArrs's own TRaSH Guides import on 2026-12-26. They replaced the rules that came from Configarr. The owner's three changes to them are listed below.
+
+| Folder | Pick rule | App | TRaSH profile ID | Stops at |
+| --- | --- | --- | --- | --- |
+| Movies | `Remux 2160p (Alternative)` | `radarr` | `dd3cd75deb9645bae838d1c5da6388d5` | 2160p remux |
+| TV | `Remux 2160p (Alternative) - Shows` | `sonarr` | `361717d531db5a6002e0f547ace46551` | 2160p remux |
+| Anime | `[Anime] Remux-1080p` | `sonarr` | `20e0fc959f1f1704bed501f23bdae76f` | 1080p Bluray or remux |
+
+The import sets only the scores and the point thresholds. The allowed qualities, their order and the quality to stop at were copied once from the TRaSH profile, and the size limits from the old rules.
+
+The owner's changes:
+
+- Movies refuse DTS, because Tdarr has to convert it for the LG C1. The trait `No DTS (ours)` gives -10000 points to any release with DTS in its name. A movie that exists only with DTS stays missing until someone picks a release by hand.
+- Shows rank remux, then Bluray, then WEB within 2160p and within 1080p. TRaSH ranks WEB above Bluray encodes.
+- Anime accepts releases from 0 points instead of TRaSH's 100, so rare anime can still be found.
+
+To update the scores, press Sync again in the rule, or send `POST /api/v1/pick-rules/{id}/trash` with `app` and `profile_id`. Nothing does this on a schedule. A sync keeps the qualities, the size limits and the DTS trait, but sets the anime minimum back to 100. **After every anime sync, set the fewest points to 0 again.**
+
+Almost every file shows as below good enough. TRaSH asks for 10000 points, which in practice means "keep looking for better". It says nothing about whether a file is bad.
 
 Music uses `Music: keep what's there`: it accepts anything from medium-bitrate lossy up, takes the best release found for a new album, and stops looking for upgrades once a file is medium-bitrate lossy or better.
 
