@@ -108,37 +108,6 @@ spec:
               memory: "32Mi"
             limits:
               memory: "128Mi"
-        - name: fetch-opencode-cloak
-          image: docker.io/library/alpine:3.21
-          command:
-            - sh
-            - /scripts/fetch-plugin.sh
-          args:
-            - opencode-cloak
-            # renovate: datasource=github-releases depName=conversun/cliproxy-plugin-opencode-cloak
-            - "0.2.3"
-            - 199537e3c216f4ffb5e7fa137e527e6315285c03cb74fcccd70cda3322905da4
-            - conversun/cliproxy-plugin-opencode-cloak
-          securityContext:
-            allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: true
-            capabilities:
-              drop:
-                - ALL
-          volumeMounts:
-            - name: scripts
-              mountPath: /scripts
-              readOnly: true
-            - name: plugins
-              mountPath: /plugins
-            - name: tmp
-              mountPath: /tmp
-          resources:
-            requests:
-              cpu: "10m"
-              memory: "32Mi"
-            limits:
-              memory: "128Mi"
         - name: fetch-team-routing
           image: docker.io/library/alpine:3.21
           command:

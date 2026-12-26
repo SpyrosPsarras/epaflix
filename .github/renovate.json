@@ -155,7 +155,6 @@
       "matchManagers": ["custom.regex"],
       "matchPackageNames": [
         "abix5/pi-cliproxyapi-bridge",
-        "conversun/cliproxy-plugin-opencode-cloak",
         "Yousha-dev/team-routing"
       ],
       "automerge": false,
