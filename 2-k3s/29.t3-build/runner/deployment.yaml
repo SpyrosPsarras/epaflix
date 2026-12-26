@@ -30,7 +30,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       initContainers:
         - name: runner-binary
-          image: data.forgejo.org/forgejo/runner:12.13.3@sha256:89b58bbed7d829a0a9f50044440c6d7139df656fdb0e47767c1d7b46e48da3ac
+          image: data.forgejo.org/forgejo/runner:13.3.0@sha256:99467ac759767c1e47088d766dc452d70a64cd737b077e9a374cf97927c2f015
           command: [cp, /bin/forgejo-runner, /opt/runner/forgejo-runner]
           securityContext: &restricted
             allowPrivilegeEscalation: false
