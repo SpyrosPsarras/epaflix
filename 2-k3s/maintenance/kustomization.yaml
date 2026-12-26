@@ -13,6 +13,7 @@ resources:
   - star-gr-download-cronjob.yaml
   - nebula-sync-cronjob.yaml
   - deployed-branch-check-cronjob.yaml
+  - holyarrs-keep-requests-cronjob.yaml
 
 configMapGenerator:
   - name: aaaa-tripwire-script
@@ -23,6 +24,10 @@ configMapGenerator:
     namespace: kube-system
     files:
       - files/deployed-branch-check.py
+  - name: holyarrs-keep-requests-script
+    namespace: servarr
+    files:
+      - files/holyarrs-keep-requests.py
   - name: torrent-hnr-check-script
     namespace: servarr
     files:

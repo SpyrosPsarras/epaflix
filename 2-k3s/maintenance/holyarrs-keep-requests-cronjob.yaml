@@ -1,0 +1,56 @@
+# Marks what one person requested in HolyArrs as Keep, because clean-up rules
+# cannot leave out a person. See 2-k3s/08.servarr/holyarrs/README.md, "Clean-up rules".
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: holyarrs-keep-requests
+  namespace: servarr
+  labels:
+    app: holyarrs-keep-requests
+spec:
+  # Daily is enough: a picked title waits 60 days under Leaving soon.
+  schedule: "25 5 * * *"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 600
+      template:
+        metadata:
+          labels:
+            app: holyarrs-keep-requests
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          containers:
+            - name: holyarrs-keep-requests
+              image: python:3.15-alpine
+              imagePullPolicy: IfNotPresent
+              command: ["python3", "/script/holyarrs-keep-requests.py"]
+              env:
+                - name: KEEP_USER_ID
+                  value: "10"
+                - name: HOLYARRS_API_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: holyarrs
+                      key: api-key
+              volumeMounts:
+                - name: script
+                  mountPath: /script
+                  readOnly: true
+              resources:
+                requests:
+                  cpu: "50m"
+                  memory: "64Mi"
+                limits:
+                  cpu: "250m"
+                  memory: "128Mi"
+          volumes:
+            - name: script
+              configMap:
+                name: holyarrs-keep-requests-script
+                defaultMode: 0555
