@@ -1,4 +1,4 @@
-# GPU priority by weight (images/gpu-arbiter): the Leases and the one config live here.
+# GPU priority by weight (private repository homelab/gpu-arbiter): the Leases and the one config live here.
 # A lower weight number goes first and never waits for a higher one.
 apiVersion: v1
 kind: Namespace
@@ -54,7 +54,7 @@ subjects:
   - {kind: ServiceAccount, name: immich-machine-learning, namespace: immich}
   - {kind: ServiceAccount, name: gpu-arbiter, namespace: servarr}
 ---
-# The hard kill (images/gpu-arbiter README): Immich ML and the Jellyfin watcher may delete Strata's pod when its
+# The hard kill (README of homelab/gpu-arbiter): Immich ML and the Jellyfin watcher may delete Strata's pod when its
 # unload isn't enough. Kubernetes can't narrow delete to one label, so this covers every pod in ai; the binary
 # only deletes pods whose labels match app=llama-server.
 apiVersion: rbac.authorization.k8s.io/v1

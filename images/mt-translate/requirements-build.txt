@@ -1,3 +1,0 @@
--r requirements.txt
-huggingface_hub==2.8.0
-safetensors==0.8.0

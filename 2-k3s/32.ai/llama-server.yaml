@@ -32,6 +32,8 @@ spec:
         - key: nvidia.com/gpu
           operator: Exists
           effect: NoSchedule
+      imagePullSecrets:
+        - name: gpu-arbiter-registry-pull
       enableServiceLinks: false
       serviceAccountName: gpu-arbiter
       automountServiceAccountToken: false
@@ -124,9 +126,9 @@ spec:
               readOnly: true
             - name: shm
               mountPath: /dev/shm
-        # GPU priority (images/gpu-arbiter): requests to the GPU paths wait here while a higher-weight app is busy.
+        # GPU priority (private repository homelab/gpu-arbiter): requests to the GPU paths wait here while a higher-weight app is busy.
         - name: gpu-arbiter
-          image: ghcr.io/spyrospsarras/gpu-arbiter
+          image: git.epaflix.com/homelab/gpu-arbiter
           args: [proxy]
           env:
             - {name: APP, value: strata}

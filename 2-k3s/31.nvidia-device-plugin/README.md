@@ -4,7 +4,7 @@ One RTX 2070 SUPER (8 GiB) on k3s-worker-64. The device plugin shares it by time
 
 ## GPU priority (gpu-arbiter)
 
-`images/gpu-arbiter` makes GPU work of a lower weight wait while work of a higher weight is active. The weights live in the ConfigMap `gpu-arbiter` in `gpu-arbiter.yaml`; a change applies within a minute, without restarts.
+`gpu-arbiter` (private Forgejo repository `homelab/gpu-arbiter`) makes GPU work of a lower weight wait while work of a higher weight is active. The weights live in the ConfigMap `gpu-arbiter` in `gpu-arbiter.yaml`; a change applies within a minute, without restarts.
 
 | App | Weight | How it is seen | Hold after last use | Max wait |
 |---|---:|---|---:|---:|

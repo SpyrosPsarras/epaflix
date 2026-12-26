@@ -55,6 +55,8 @@ machine-learning:
       pod:
         labels:
           gpu-arbiter: "true"
+        imagePullSecrets:
+          - name: gpu-arbiter-registry-pull
         runtimeClassName: nvidia
         nodeSelector:
           gpu: nvidia
@@ -81,11 +83,11 @@ machine-learning:
             limits:
               memory: 6Gi
               nvidia.com/gpu: 1
-        # GPU priority (images/gpu-arbiter): /predict passes here, after Jellyfin's transcodes (at most 30 s).
+        # GPU priority (private repository homelab/gpu-arbiter): /predict passes here, after Jellyfin's transcodes (at most 30 s).
         gpu-arbiter:
           image:
-            repository: ghcr.io/spyrospsarras/gpu-arbiter
-            tag: latest@sha256:d9ae711a5eb848ea81149a7ead8b54cd93a963a43937d8fed3d0ef288c954ba6
+            repository: git.epaflix.com/homelab/gpu-arbiter
+            tag: latest@sha256:0e2ce53613cb9009f99025b44b2fa96c91ba698f4cb86dd4f5383850e035f3c2
           args: [proxy]
           env:
             APP: immich
