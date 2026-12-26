@@ -169,7 +169,7 @@ class AgentChecks:
         config = self.config
         self.assertEqual(config["agents"]["defaults"]["sandbox"]["mode"], "off")
         self.assertEqual(config["agents"]["defaults"]["model"]["primary"], self.MODEL)
-        self.assertEqual(config["agents"]["defaults"]["thinkingDefault"], "high")
+        self.assertEqual(config["agents"]["defaults"]["thinkingDefault"], self.THINKING)
         for model in config["models"]["providers"]["cliproxy"]["models"]:
             self.assertIs(model["reasoning"], True)
         self.assertIs(config["agents"]["defaults"]["skipBootstrap"], True)
@@ -209,7 +209,8 @@ class AgentChecks:
 
 class MediaTests(AgentChecks, unittest.TestCase):
     APP, NAMESPACE, CONTAINER, RELOAD = "media", "discord-media", "gateway", "openclaw"
-    MODEL = "cliproxy/claude-sonnet-5-5"
+    MODEL = "cliproxy/claude-sonnet-5-6"
+    THINKING = "low"
     MEMORY = ("1Gi", "2Gi")
     SAME_TOPIC = "the same movie, series, album or artist"
     CONFIG_FILES = ["AGENTS.md", "openclaw.json"]
@@ -329,7 +330,8 @@ class MediaTests(AgentChecks, unittest.TestCase):
 
 class WindmillTests(AgentChecks, unittest.TestCase):
     APP, NAMESPACE, CONTAINER, RELOAD = "windmill", "discord-windmill", "openclaw", "openclaw,github-app"
-    MODEL = "cliproxy/claude-opus-5-5"
+    MODEL = "cliproxy/claude-opus-5-6"
+    THINKING = "medium"
     MEMORY = ("2Gi", "4Gi")
     SAME_TOPIC = "the same Windmill script or flow"
     CONFIG_FILES = ["AGENTS.md", "gh", "gh-token.mjs", "git-credential-gh-token", "gitconfig", "openclaw.json", "scripts-path.sh"]
