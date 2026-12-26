@@ -84,6 +84,8 @@ To save a title, mark it Keep on its page (`PUT /api/v1/titles/{id}/keep {"keep"
 
 HolyArrs only spares a requested title until it is available. It has no equivalent of Jellysweep's 180-day protection after a request, so mark recent requests Keep by hand.
 
+One person's requests are always kept (owner decision 2026-12-26). The daily CronJob `holyarrs-keep-requests` (`2-k3s/maintenance/`) marks every movie and show that HolyArrs user `KEEP_USER_ID` requested as Keep, because a clean-up rule cannot leave out a person. If you clear Keep on one of them by hand, the next run sets it again. A request made through the Discord bot counts as the owner's, so the job does not see it. Keep does not stop a delete by hand. Music has no clean-up rules.
+
 ## Pick rules
 
 Movies, shows and anime each use one rule, filled by HolyArrs's own TRaSH Guides import on 2026-12-26. They replaced the rules that came from Configarr. The owner's three changes to them are listed below.
