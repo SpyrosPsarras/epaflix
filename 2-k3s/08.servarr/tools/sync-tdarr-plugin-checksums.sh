@@ -3,7 +3,7 @@
 # each plugin from the URL the init container uses and rewrites plugins.sha256.
 set -euo pipefail
 python3 - "$(cd "$(dirname "$0")/../tdarr" && pwd)" <<'PY'
-import hashlib, pathlib, re, sys, time, urllib.request
+import hashlib, http.client, pathlib, re, sys, time, urllib.request
 tdarr = pathlib.Path(sys.argv[1])
 plugins = re.findall(r"-o (\S+/index\.js) (https://raw\.githubusercontent\.com/\S+)", (tdarr / "tdarr.yaml").read_text())
 assert len(plugins) == 2, f"expected two plugin downloads, found {len(plugins)}"
@@ -12,7 +12,7 @@ def download(url):
         try:
             with urllib.request.urlopen(url, timeout=60) as response:
                 return response.read()
-        except OSError as error:
+        except (OSError, http.client.HTTPException) as error:
             if delay is None or getattr(error, "code", 503) < 500:
                 raise
             print(f"{error}, retrying in {delay} s", file=sys.stderr)
