@@ -1,0 +1,166 @@
+# The hub, gateways, SearXNG and skills servers from the private image homelab/mcp-hub (Forgejo) instead of
+# ConfigMaps and pip installs. An instance switches by listing this component. The image has no hub_services.py:
+# it is mounted at /contract from the shared ConfigMap, and without it nothing starts.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+images:
+  - name: git.epaflix.com/homelab/mcp-hub
+    digest: sha256:c4e413f6d1a0528e8ecd6ae2ec08809fce4fcd79fa4f256d0d42c375410a69dd
+
+patches:
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: mcp-hub
+      spec:
+        template:
+          spec:
+            imagePullSecrets:
+              - name: mcp-hub-registry-pull
+            containers:
+              - name: hub
+                image: git.epaflix.com/homelab/mcp-hub
+                command: [python, /app/mcp_hub.py]
+                env:
+                  - name: PYTHONPATH
+                    value: /contract:/app:/opt/mcp
+                volumeMounts:
+                  - name: contract
+                    mountPath: /contract
+                    readOnly: true
+                  - mountPath: /app
+                    $patch: delete
+                  - mountPath: /opt/py
+                    $patch: delete
+            volumes:
+              - name: contract
+                configMap:
+                  name: mcp-hub-app
+                  items:
+                    - key: hub_services.py
+                      path: hub_services.py
+              - name: app
+                $patch: delete
+              - name: py
+                $patch: delete
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: searxng-mcp
+      spec:
+        template:
+          spec:
+            imagePullSecrets:
+              - name: mcp-hub-registry-pull
+            containers:
+              - name: search
+                image: git.epaflix.com/homelab/mcp-hub
+                command: [python, /app/searxng_server.py]
+                env:
+                  - name: PYTHONPATH
+                    value: /contract:/app:/opt/mcp
+                volumeMounts:
+                  - name: contract
+                    mountPath: /contract
+                    readOnly: true
+                  - mountPath: /app
+                    $patch: delete
+                  - mountPath: /runner
+                    $patch: delete
+                  - mountPath: /opt/py
+                    $patch: delete
+            volumes:
+              - name: contract
+                configMap:
+                  name: mcp-hub-app
+                  items:
+                    - key: hub_services.py
+                      path: hub_services.py
+              - name: app
+                $patch: delete
+              - name: runner
+                $patch: delete
+              - name: py
+                $patch: delete
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: skills-mcp
+      spec:
+        template:
+          spec:
+            imagePullSecrets:
+              - name: mcp-hub-registry-pull
+            containers:
+              - name: skills
+                image: git.epaflix.com/homelab/mcp-hub
+                command:
+                  - sh
+                  - -c
+                  - until [ -e "$SKILLS_ROOT" ]; do sleep 2; done && exec python /app/skills_server.py
+                env:
+                  - name: PYTHONPATH
+                    value: /contract:/app:/opt/fastmcp
+                volumeMounts:
+                  - name: contract
+                    mountPath: /contract
+                    readOnly: true
+                  - mountPath: /app
+                    $patch: delete
+                  - mountPath: /runner
+                    $patch: delete
+                  - mountPath: /opt/py
+                    $patch: delete
+            volumes:
+              - name: contract
+                configMap:
+                  name: mcp-hub-app
+                  items:
+                    - key: hub_services.py
+                      path: hub_services.py
+              - name: app
+                $patch: delete
+              - name: runner
+                $patch: delete
+              - name: py
+                $patch: delete
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: workspace-mcp
+      spec:
+        template:
+          spec:
+            imagePullSecrets:
+              - name: mcp-hub-registry-pull
+            containers:
+              - name: gateway
+                image: git.epaflix.com/homelab/mcp-hub
+                command: [python, /app/google_gateway.py]
+                env:
+                  - name: PYTHONPATH
+                    value: /contract:/app:/opt/mcp
+                volumeMounts:
+                  - name: contract
+                    mountPath: /contract
+                    readOnly: true
+                  - mountPath: /app
+                    $patch: delete
+                  - mountPath: /runner/gateway.py
+                    $patch: delete
+                  - mountPath: /opt/py
+                    $patch: delete
+            volumes:
+              - name: contract
+                configMap:
+                  name: mcp-hub-app
+                  items:
+                    - key: hub_services.py
+                      path: hub_services.py
+              - name: py
+                $patch: delete

@@ -79,7 +79,8 @@ class SearchTests(unittest.TestCase):
                 template = search_deployment["spec"]["template"]
                 pod = template["spec"]
                 self.assertFalse(pod["automountServiceAccountToken"])
-                self.assertEqual(pod["containers"][0]["env"][0]["valueFrom"]["secretKeyRef"],
+                env = {item["name"]: item for item in pod["containers"][0]["env"]}
+                self.assertEqual(env["SEARCH_UPSTREAM_TOKEN"]["valueFrom"]["secretKeyRef"],
                                  {"name": "mcp-hub-searxng", "key": "token"})
                 self.assertEqual(template["metadata"]["annotations"]["mcp-hub.epaflix.com/inputs-revision"], "r1")
                 self.assertEqual(deployments["mcp-hub"]["spec"]["template"]["metadata"]["annotations"][
@@ -89,9 +90,10 @@ class SearchTests(unittest.TestCase):
                 self.assertEqual(template["metadata"]["labels"], selector)
                 service = next(doc for doc in docs if doc["kind"] == "Service" and doc["metadata"]["name"] == "searxng-mcp")
                 self.assertEqual(service["spec"]["selector"], selector)
-                runner = next(volume["configMap"]["name"] for volume in pod["volumes"] if volume["name"] == "runner")
-                config = next(doc for doc in docs if doc["kind"] == "ConfigMap" and doc["metadata"]["name"] == runner)
-                self.assertIn("searxng.py", config["data"])
+                if environment == "work":  # homelab runs the image, see test_image.py
+                    runner = next(volume["configMap"]["name"] for volume in pod["volumes"] if volume["name"] == "runner")
+                    config = next(doc for doc in docs if doc["kind"] == "ConfigMap" and doc["metadata"]["name"] == runner)
+                    self.assertIn("searxng.py", config["data"])
                 for doc in docs:
                     self.assertNotEqual(doc["kind"], "Secret")
                     if doc["kind"] != "Namespace":

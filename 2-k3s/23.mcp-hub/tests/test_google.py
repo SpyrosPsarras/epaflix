@@ -348,12 +348,8 @@ class RenderTests(unittest.TestCase):
         gateway_env = {e["name"]: e.get("value", e.get("valueFrom")) for e in gateway["env"]}
         self.assertEqual(set(gateway_env), {"GOOGLE_UPSTREAM_TOKEN", "PYTHONPATH", "HOME", "PYTHONDONTWRITEBYTECODE"})
         self.assertEqual(gateway_env["GOOGLE_UPSTREAM_TOKEN"], {"secretKeyRef": {"name": "mcp-hub-google-upstream", "key": "token"}})
-        self.assertRegex(gateway["image"], r"^docker\.io/library/python:3\.\d+-alpine$")
-        self.assertRegex(gateway["command"][2], r" mcp==\d+\.\d+\.\d+ ")
         gateway_mounts = {m["mountPath"]: m for m in gateway["volumeMounts"]}
-        self.assertEqual(set(gateway_mounts), {"/app", "/runner/gateway.py", "/opt/py", "/tmp"})
-        self.assertEqual(gateway_mounts["/runner/gateway.py"]["subPath"], "gateway.py")
-        self.assertTrue(gateway_mounts["/runner/gateway.py"]["readOnly"])
+        self.assertEqual(set(gateway_mounts), {"/contract", "/tmp"})
         volumes = {v["name"]: v for v in pod["volumes"]}
         self.assertEqual(volumes["creds"]["emptyDir"]["medium"], "Memory")
         shared = next(d for d in docs if d["kind"] == "ConfigMap" and d["metadata"]["name"] == volumes["app"]["configMap"]["name"])
