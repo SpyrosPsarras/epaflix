@@ -95,9 +95,6 @@ The local API has no authentication. A deliberate command in any pod container
 can read homelab items through it. `vault run` is the sanctioned path that
 suppresses secret output; it does not prevent deliberate exfiltration.
 Work-organization isolation relies on separate agent accounts.
-The restricted helper and reader have been removed. See the
-[post-merge retirement steps](../23.mcp-hub/instances/README.md#restricted-reader-retirement-after-merge)
-for live resource and owner-approved account cleanup.
 
 ## Vault-backed outbound SSH
 
@@ -171,21 +168,10 @@ agent socket. The projected SSH guide has one ConfigMap source.
 [openssh-agent]:
   https://github.com/openssh/openssh-portable/blob/V_9_2_P1/ssh-agent.c
 
-### Post-merge SSH acceptance
+### SSH check
 
-An empty collection does not block deployment, but real SSH acceptance must
-wait until the owner moves the intended SSH-key items into scope. Wait for the
-new runtime image to build and the homelab Application to sync automatically.
-Let the idle-rollout job replace the pod, or replace it in an approved idle
-window. This StatefulSet uses `OnDelete`; syncing the manifest alone does not
-replace the current pod. No work-pod restart is needed for this feature.
-Updating `instructions.md` does not rewrite an already provisioned instruction
-bundle. Refresh that bundle through the normal reviewed input rotation so it
-no longer describes outbound SSH as unavailable. The runtime SSH guide is
-projected independently.
-
-After the intended keys are in scope and the replacement is Ready, run these
-checks without printing vault data:
+After a change to the scoped keys, wait for the sidecar's
+`vault: SSH agent reloaded` log line, then run this without printing vault data:
 
 ```sh
 kubectl --context epaflix -n t3code-homelab exec homelab-0 -c t3 -- bash -ec '
@@ -198,23 +184,8 @@ kubectl --context epaflix -n t3code-homelab exec homelab-0 -c t3 -- bash -ec '
 
 T3 processes and SSH login sessions do not receive `SSH_AUTH_SOCK`. OpenSSH
 selects the agent only through the generated SSH config's `IdentityAgent` setting.
-Readiness checks and explicit `ssh-add` diagnostics set the variable for that
-command only. Non-OpenSSH clients do not see the agent by default. If the
-laptop is away from home, its LAN alias times out and exits 255 after the
-configured 10-second connect timeout. This is a conditional acceptance result,
-not a key failure. Run the laptop check again when it is home. Adding a reverse
-Tailscale route is outside this change.
-
-In an approved follow-up window, change the scoped key set and wait for the
-sidecar's `vault: SSH agent reloaded` log line. Check only expected public
-fingerprints or signing results to confirm
-removed keys are gone. Use synthetic keys for failure checks, and permanently
-delete any synthetic vault items afterwards. An empty set must leave a ready
-but empty agent that cannot authenticate SSH. At pod start, an invalid key item
-or unavailable vault must leave no ready scope or working agent socket. On a
-running pod, the same failures must keep the loaded keys. Do not
-remove the owner's real keys merely to exercise that failure case on the live
-backend.
+If the laptop is away from home, its LAN alias times out and exits 255 after
+10 seconds. That is not a key failure.
 
 See [scoped vault writes](../13.t3code/env/vault-writes.md).
 
@@ -222,9 +193,7 @@ See [scoped vault writes](../13.t3code/env/vault-writes.md).
 
 The manual `t3code-homelab-access` Application tracks `rbac/` separately from
 the runtime overlay. It binds `system:serviceaccount:t3code-homelab:homelab-agent`
-to the built-in `cluster-admin` ClusterRole. The former inventory ClusterRole and namespace `view` bindings are
-removed. The new binding has its own name because a binding's `roleRef` is
-immutable.
+to the built-in `cluster-admin` ClusterRole.
 
 The existing kubeconfig still uses the same ServiceAccount token, inline CA
 and HTTPS API endpoint. Neither `inputs.py` nor startup validation restricts
@@ -237,14 +206,6 @@ logins and work credentials, and documents resource-scoped Argo sync with a
 dry run at the SHA of branch `deployed`. It also requires owner confirmation before deleting
 data. Updating this ConfigMap does not require private-bundle rotation, but
 its hash-suffixed name changes. The existing pod keeps the old ConfigMap.
-
-Before granting cluster-admin, the owner or an admin must wait for the runtime
-Application to sync the merged SHA and for an approved idle pod replacement.
-`OnDelete` does not replace the pod on sync. Confirm the replacement is Ready
-and compare its `/scripts/homelab-ssh.md` with the merged guide. Only after
-the new guide is confirmed inside the pod may the owner or an admin dry-run
-and sync `t3code-homelab-access` at that SHA with pruning. The homelab agent
-cannot patch Applications before this first grant.
 
 Homelab runtime egress permits the cluster, LAN, Argo CD and inventory SSH.
 Direct pod traffic to `t3code-work` and `mcp-hub-work` remains excluded by a

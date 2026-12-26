@@ -7,6 +7,5 @@ resources:
 configMapGenerator:
   - name: google-runner
     files:
-      - gateway.py
       - seed.py
       - workspace.py

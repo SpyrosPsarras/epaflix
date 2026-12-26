@@ -55,6 +55,8 @@ spec:
         fsGroup: 1000
         seccompProfile:
           type: RuntimeDefault
+      imagePullSecrets:
+        - name: mcp-hub-registry-pull
       containers:
         - name: raw
           image: ghcr.io/softeria/ms-365-mcp-server:0.208.0
@@ -91,14 +93,8 @@ spec:
             - name: raw-tmp
               mountPath: /tmp
         - name: gateway
-          image: docker.io/library/python:3.15-alpine
-          command:
-            - sh
-            - -c
-            - >-
-              pip install -q --no-cache-dir --disable-pip-version-check
-              --target /opt/py mcp==2.4.1 &&
-              exec python /runner/gateway.py
+          image: git.epaflix.com/homelab/mcp-hub
+          command: [python, /app/outlook_gateway.py]
           env:
             - name: OUTLOOK_UPSTREAM_TOKEN
               valueFrom:
@@ -110,7 +106,7 @@ spec:
                 fieldRef:
                   fieldPath: metadata.namespace
             - name: PYTHONPATH
-              value: /app:/opt/py
+              value: /contract:/app:/opt/mcp
             - name: HOME
               value: /tmp
             - name: PYTHONDONTWRITEBYTECODE
@@ -140,27 +136,21 @@ spec:
             capabilities:
               drop: [ALL]
           volumeMounts:
-            - name: app
-              mountPath: /app
-              readOnly: true
-            - name: runner
-              mountPath: /runner/gateway.py
-              subPath: gateway.py
+            - name: contract
+              mountPath: /contract
               readOnly: true
             - name: grant-access
               mountPath: /var/run/secrets/kubernetes.io/serviceaccount
               readOnly: true
-            - name: py
-              mountPath: /opt/py
             - name: gateway-tmp
               mountPath: /tmp
       volumes:
-        - name: app
+        - name: contract
           configMap:
             name: mcp-hub-app
-        - name: runner
-          configMap:
-            name: outlook-runner
+            items:
+              - key: hub_services.py
+                path: hub_services.py
         - name: grant-access
           projected:
             sources:
@@ -175,8 +165,6 @@ spec:
         - name: raw-tmp
           emptyDir: {sizeLimit: 256Mi}
         - name: gateway-tmp
-          emptyDir: {}
-        - name: py
           emptyDir: {}
 ---
 apiVersion: v1

@@ -16,7 +16,7 @@
       "/^2-k3s/12\\.renovate/forgejo/cronjob\\.yaml$/",
       "/^2-k3s/18\\.cloudflare-tunnel/deployment\\.yaml$/",
       "/^2-k3s/21\\.tailscale/(?:subnet-router|wol-neigh)\\.yaml$/",
-      "/^2-k3s/23\\.mcp-hub/instances/(?:base/deployment|google/workspace|outlook/outlook|searxng/searxng)\\.yaml$/",
+      "/^2-k3s/23\\.mcp-hub/instances/(?:google/workspace|outlook/outlook)\\.yaml$/",
       "/^2-k3s/29\\.t3-build/runner/deployment\\.yaml$/",
       "/^2-k3s/33\\.paperless/embed\\.yaml$/",
       "/^2-k3s/maintenance/(?:[^/]+-cronjob|system-upgrade/controller/system-upgrade-controller)\\.yaml$/"
@@ -248,10 +248,10 @@
       "versioningTemplate": "regex:^v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)\\+k3s(?<build>\\d+)$"
     },
     {
-      "description": "The mcp and fastmcp pip pins in the MCP hub pods, and the same pins in CI and the READMEs.",
+      "description": "The mcp pip pin of the Drive import venv in the Paperless README.",
       "customType": "regex",
-      "managerFilePatterns": ["/^2-k3s/23\\.mcp-hub/instances/.+\\.(?:yaml|md)$/", "/^2-k3s/33\\.paperless/README\\.md$/", "/^\\.github/workflows/ci\\.yml$/"],
-      "matchStrings": ["\\b(?<depName>(?:fast)?mcp)==(?<currentValue>\\d+\\.\\d+\\.\\d+)"],
+      "managerFilePatterns": ["/^2-k3s/33\\.paperless/README\\.md$/"],
+      "matchStrings": ["\\b(?<depName>mcp)==(?<currentValue>\\d+\\.\\d+\\.\\d+)"],
       "datasourceTemplate": "pypi"
     },
     {

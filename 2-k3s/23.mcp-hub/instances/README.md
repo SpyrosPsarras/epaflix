@@ -1,6 +1,6 @@
 # Homelab and work hubs
 
-`homelab/` and `work/` run the same maintained gateway from `../files/`.
+`homelab/` and `work/` run the same maintained gateway from the private image pinned in `image/`.
 They have separate namespaces, Services, Deployments, health probes,
 ServiceAccounts, client grants and upstream credentials.
 
@@ -226,7 +226,7 @@ Graph access token instead. The hub connection is
 `{"url": "http://outlook-mcp.mcp-hub-work.svc.cluster.local:8000/mcp", "token": "<that bearer>"}`.
 
 The gateway owns `mcp-hub-outlook-grant` with the same refresh code as
-Notion (`files/notion_grant.py`): one refresher, the rotated refresh token
+Notion: one refresher, the rotated refresh token
 written back right away. Only the gateway container mounts the pod's
 ServiceAccount token, and its Role permits get/patch on that one Secret,
 so the third-party server never sees the refresh token. Microsoft refresh
@@ -276,7 +276,7 @@ no per-tool scoping. Remote Vanta MCP is beta.
 
 Vanta refresh tokens are single-use, and replaying an old one revokes the
 sign-in (a 10-second retry window aside). The hub refreshes and saves the
-grant with the Notion code (`files/notion_grant.py`), which is the only
+grant with the Notion code, which is the only
 refresher. The Role in `work/vanta-rbac.yaml` allows the hub's
 ServiceAccount get/patch on that one Secret. Homelab has neither the Role
 nor the route, and `hub_services.py` rejects `vanta` in a homelab allowlist.
@@ -365,7 +365,8 @@ Hub configuration does not replace organizational agent policies.
    provide `mcp-hub.epaflix.com/inputs-revision` in their own
    `kustomization.yaml` for the stable `mcp-hub-instance` Secret. Work also
    uses that annotation on its search Deployment when its upstream credential
-   changes. Use an environment-only patch for search bearer rotations.
+   changes. Use an environment-only patch for search bearer rotations, never a
+   change to the shared base, which would roll both hubs.
    Stage approved Secret updates and arrange downtime before merging tracked
    revisions for automatic sync.
    Homelab input changes follow the coordinated procedure below.
@@ -408,121 +409,13 @@ revision through the [runtime input rotation procedure](../../13.t3code/env/isol
 Regenerate client metadata and private service snapshots. Automatic hub sync
 does not authorize restarting a runtime.
 
-## Historical #1845 restricted reader retirement
-
-The replacement homelab inventory for #1845 was `searxng` only. Both hubs use
-`../searxng/`, with separate namespace-local upstream bearer Secrets. The
-live homelab inventory checked for #1845 still contained only retired vault
-route names. Stage compatible private inputs before
-merging new hub code, because automatic sync can roll it immediately. The
-following steps require approved maintenance; none were performed by this
-implementation.
-
-1. P1: Pause homelab consumers first. Close homePC/laptop homelab sessions and
-   stop new requests. Stop the homelab T3 backend through its approved maintenance
-   procedure before replacing its reviewed inputs. Keep it stopped until P4.
-   Do not restart pods, scale workloads or sync Applications without approval.
-   Keep the reader available until all consumers have moved. Do not change work,
-   and do not rerun account enrollment or first provisioning.
-2. P2: In an approved in-cluster administrative process, mint a fresh independent
-   `search_token = secrets.token_urlsafe(48)`. Create the Opaque Secret
-   `mcp-hub-homelab/mcp-hub-searxng` with exactly the key `token`.
-   Keep the value in memory, never print it, pass it on argv, log it, put it in
-   a public manifest or reuse the work bearer. If the Secret already exists,
-   verify the approved private source rather than silently rotating it.
-   In the same private process, read `mcp-hub-homelab/mcp-hub-instance`
-   without displaying its data. Require all three existing client digests,
-   preserve them byte-for-byte, then construct the replacements below:
-
-   ```python
-   services = {"environment": "homelab", "services": ["searxng"]}
-   credentials["clients"] = {
-       name: credentials["clients"][name]
-       for name in ("homepc", "laptop", "t3code-homelab")
-   }
-   credentials["upstreams"] = {"searxng": {
-       "url": "http://searxng-mcp.mcp-hub-homelab.svc.cluster.local:8000/mcp",
-       "token": search_token,
-   }}
-   ```
-
-   Serialize `services` into `data["services.json"]` and `credentials`
-   into `data["credentials.json"]` using Kubernetes base64 encoding. Replace
-   the Secret with its current `resourceVersion` so a concurrent update fails
-   instead of being overwritten. Keep only those two data keys. This removes
-   `vault_reader`, all vault upstreams and every canary client digest while
-   retaining the three ordinary clients. Store the same approved changes in
-   the private provisioning source. Suppress Secret output and API error bodies.
-3. P3: Once P2 is staged, change the homelab hub's
-   `mcp-hub.epaflix.com/inputs-revision` from `r2` to a new opaque revision
-   such as `r3` in `homelab/kustomization.yaml`. Review and merge that
-   revision only after P2 is staged. Automatic sync creates the authenticated
-   search backend and rolls the hub with the new allowlist.
-   Wait for both Deployments to become ready. Verify direct `/mcp` requests
-   without a bearer or with an ordinary hub token return 401; verify a request
-   through the hub's `/searxng` succeeds using an existing homelab client.
-   Require authorized requests to all three removed hub routes to return 404.
-   No query or credential belongs in public evidence. No hub NetworkPolicy was
-   present in the tracked overlay or live namespace when this change was checked.
-4. P4: While the homelab T3 backend is still stopped, replace only
-   `t3code-homelab/t3-runtime-inputs`'s `services.json` with the exact
-   `services` object above. Recompute
-   `runtime.json.sha256["services.json"]` over the exact serialized bytes
-   stored in that key, and record the approved #1845 hub change in
-   `runtime.json.approvals.hub`. Preserve every other input, digest, approval
-   and `grantSha256` value. Preserve `t3-runtime-grants` and both
-   `vaultwarden-agent` Secrets unchanged. Update the private source and replace
-   the runtime-input Secret with its current `resourceVersion`, without output.
-   Bump `t3code.epaflix.com/inputs-grants-revision` from `r3` to a new
-   opaque revision such as `r4` in
-   `2-k3s/13.t3code-homelab/statefulset.yaml`. After the reviewed revision and
-   runtime image are published, resume parent and runtime automation through
-   the shared [input rotation procedure](../../13.t3code/env/isolated-runtime.md#input-rotation).
-   Startup regenerates its private service snapshot and Pi/Claude/Codex registrations.
-   Verify they advertise `searxng` and none of the retired vault routes.
-   Update the paused desktop clients' private homelab allowlists and regenerate
-   their registrations before resuming their sessions. Keep ordinary tokens.
-5. P5: Verify both T3 pods consume synthetic secrets through `vault run` in
-   their own organization and collection, including cross-environment rejection.
-   Permanently delete every synthetic probe in a `finally` cleanup and verify
-   absence from active items and trash. Do not read real items or restart work.
-6. P6: Only after consumers are migrated and P3-P5 pass, explicitly delete the
-   manual Argo CD Application `vault-reader-homelab` and namespace
-   `vault-reader-homelab`, including `vault-reader-inputs` and remaining
-   reader/canary resources. Remove the obsolete `vault-canary-client` Secret
-   from `mcp-hub-homelab` and reader bearers from private provisioning sources.
-   Preserve `mcp-hub-instance`, `mcp-hub-searxng`, `t3-runtime-grants`
-   and both `vaultwarden-agent` Secrets. Manually prune the obsolete namespace's
-   read RoleBinding through `t3code-homelab-access` if it still exists.
-   Obtain separate owner approval to delete the reader's Vaultwarden account and
-   revoke its access. Do not delete stock-client accounts, organizations or
-   collections. Manifest removal alone does not authorize live deletion.
-
-The tracked hub and runtime revisions remain unchanged here because the new
-private inputs have not been staged. Future homelab bearer rotations must also
-bump the search Deployment's input annotation through a homelab-only patch,
-not by changing the shared base and rolling work. Moving the work backend to
-the shared base preserves its immutable selector but changes its runner
-ConfigMap reference. Both hubs sync automatically with pruning and self-healing.
-Both runtimes sync automatically without self-healing. For this stopped cutover,
-pause parent and homelab runtime automation through the shared input rotation
-procedure; the hubs' own automation remains active. Leave the work hub and
-runtime manifests unchanged.
-
-Infrastructure-administrator and cross-cluster isolation remain deferred.
-These deployments separate application configuration and credentials; they
-do not claim protection from an infrastructure administrator.
-
 ## Offline verification
 
 Run from the repository root. These commands use fixtures only, do not
 contact infrastructure, and do not decrypt existing Secrets:
 
 ```sh
-python3 -m venv /tmp/hub-fixture-venv
-/tmp/hub-fixture-venv/bin/pip install mcp==2.4.1 -r .github/hooks/requirements.txt
-/tmp/hub-fixture-venv/bin/python -m unittest discover -s 2-k3s/23.mcp-hub/tests -v
-/tmp/hub-fixture-venv/bin/python 2-k3s/23.mcp-hub/files/mcp_hub.py --selftest
+python3 -m unittest discover -s 2-k3s/23.mcp-hub/tests -v
 python3 2-k3s/23.mcp-hub/tools/hub_clients.py --selftest
 bash 2-k3s/13.t3code/env/tools/sync-shared.sh --check
 ```
@@ -530,9 +423,7 @@ bash 2-k3s/13.t3code/env/tools/sync-shared.sh --check
 CI cannot pull the private hub image that both hubs run. It checks only how the
 manifests use it; the code is tested before each release in `homelab/mcp-hub`.
 
-CI runs these fixture and render checks. The requests use the real gateway,
-forwarder, SDK HTTP servers and backend authentication middleware. Render
-fixtures cover both overlays, content-hashed secret rollouts, independent
+CI runs these fixture and render checks. Render fixtures cover both overlays, content-hashed secret rollouts, independent
 Notion RBAC and automated ArgoCD sync policies. Hub tests require pruning and
 self-healing; runtime tests require pruning without self-healing. No fixture
 prints credentials.

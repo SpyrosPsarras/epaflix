@@ -25,7 +25,6 @@ EMAIL = "fixture+fresh@example.test"
 CLIENT_ID = "synthetic-client-id"
 CLIENT_SECRET = "synthetic-client-secret"
 REFRESH_TOKEN = "synthetic-fresh-refresh"
-TOKEN = "synthetic_independent_google_bearer"
 complete_scope_set = {
     "https://www.googleapis.com/auth/drive",
     "https://www.googleapis.com/auth/drive.file",
@@ -64,188 +63,6 @@ def load(name):
 
 def seeded(directory):
     return load("seed").seed(Path(directory), EMAIL, CLIENT_ID, CLIENT_SECRET, REFRESH_TOKEN)
-
-
-@unittest.skipIf(RAW_TEST, "gateway SDK runs in the host fixture environment")
-class GatewayTests(unittest.TestCase):
-    def test_attachment_forward(self):
-        import httpx2
-        from starlette.applications import Starlette
-        from starlette.responses import Response
-        from starlette.routing import Route
-        from starlette.testclient import TestClient
-
-        sys.path.insert(0, str(HUB / "files"))
-        gateway = load("gateway")
-        raw_requests = []
-
-        async def raw(request):
-            raw_requests.append((request.url.path, dict(request.headers)))
-            return Response(b"%PDF-fixture", media_type="application/pdf", headers={
-                "content-disposition": 'attachment; filename="x.pdf"', "x-internal": "hidden"})
-
-        transport = httpx2.ASGITransport(app=Starlette(routes=[Route("/attachments/{file_id}", raw)]))
-        path = "/attachments/0f8fc6d3-2f5e-4c1a-9b7e-3d2a1c0b9e8f"
-        with TestClient(gateway.app(TOKEN, transport=transport)) as client:
-            for bearer in (None, "Bearer wrong", TOKEN, "Basic " + TOKEN, "Bearer ",
-                           b"Bearer non-ascii-\xff", "Bearer homelab.fixture",
-                           "Bearer work.fixture", "Bearer legacy.fixture"):
-                headers = {} if bearer is None else {"Authorization": bearer}
-                self.assertEqual(client.get(path, headers=headers).status_code, 401)
-                self.assertEqual(raw_requests, [])
-            headers = {"Authorization": "Bearer " + TOKEN, "Cookie": "private=fixture",
-                       "mcp-session-id": "private-session", "x-client": "hidden"}
-            response = client.get(path, headers=headers)
-            self.assertEqual(response.status_code, 200)
-            self.assertEqual(response.content, b"%PDF-fixture")
-            self.assertEqual(response.headers["content-type"], "application/pdf")
-            self.assertEqual(response.headers["content-length"], "12")
-            self.assertEqual(response.headers["content-disposition"], 'attachment; filename="x.pdf"')
-            self.assertNotIn("x-internal", response.headers)
-            self.assertEqual(len(raw_requests), 1)
-            forwarded_path, forwarded = raw_requests[0]
-            self.assertEqual(forwarded_path, path)
-            for name in ("authorization", "cookie", "mcp-session-id", "x-client"):
-                self.assertNotIn(name, forwarded)
-            for method in ("POST", "HEAD", "DELETE"):
-                self.assertEqual(client.request(method, path, headers=headers).status_code, 405)
-            self.assertEqual(len(raw_requests), 1)
-
-    def test_attachment_rejects_non_uuid(self):
-        import httpx2
-        from starlette.applications import Starlette
-        from starlette.responses import Response
-        from starlette.routing import Route
-        from starlette.testclient import TestClient
-
-        sys.path.insert(0, str(HUB / "files"))
-        gateway = load("gateway")
-        raw_requests = []
-
-        async def raw(request):
-            raw_requests.append(request.url.path)
-            return Response(b"unexpected")
-
-        transport = httpx2.ASGITransport(app=Starlette(routes=[Route("/{path:path}", raw)]))
-        file_id = "0f8fc6d3-2f5e-4c1a-9b7e-3d2a1c0b9e8f"
-        with TestClient(gateway.app(TOKEN, transport=transport)) as client:
-            for invalid in ("..%2fmcp", "x", file_id.upper(), file_id + "a", file_id.replace("-", "")):
-                with self.subTest(file_id=invalid):
-                    response = client.get("/attachments/" + invalid, headers={"Authorization": "Bearer " + TOKEN})
-                    self.assertEqual(response.status_code, 404)
-                    self.assertEqual(raw_requests, [])
-
-    def test_attachment_upstream_errors(self):
-        import httpx2
-        from starlette.applications import Starlette
-        from starlette.responses import Response
-        from starlette.routing import Route
-        from starlette.testclient import TestClient
-
-        sys.path.insert(0, str(HUB / "files"))
-        gateway = load("gateway")
-        status = 404
-        raw_requests = []
-
-        async def raw(request):
-            raw_requests.append(request.url.path)
-            if status == "network":
-                raise httpx2.ConnectError("synthetic-private-detail")
-            return Response(b"synthetic-private-detail", status_code=status,
-                            headers={"location": "https://private.example.test", "www-authenticate": "Bearer"})
-
-        transport = httpx2.ASGITransport(app=Starlette(routes=[Route("/attachments/{file_id}", raw)]))
-        path = "/attachments/0f8fc6d3-2f5e-4c1a-9b7e-3d2a1c0b9e8f"
-        with TestClient(gateway.app(TOKEN, transport=transport)) as client:
-            for status in (404, 401, 403, 302, 500, "network"):
-                with self.subTest(status=status):
-                    response = client.get(path, headers={"Authorization": "Bearer " + TOKEN})
-                    self.assertEqual(response.status_code, 404 if status == 404 else 502)
-                    if status != 404:
-                        self.assertIn("text/plain", response.headers["content-type"])
-                        self.assertNotIn("synthetic-private-detail", response.text)
-                    self.assertNotIn("www-authenticate", response.headers)
-                    self.assertNotIn("location", response.headers)
-            self.assertEqual(len(raw_requests), 6)
-
-    def test_direct_auth_all_methods(self):
-        import httpx2
-        from starlette.applications import Starlette
-        from starlette.responses import JSONResponse, Response, StreamingResponse
-        from starlette.routing import Route
-        from starlette.testclient import TestClient
-
-        sys.path.insert(0, str(HUB / "files"))
-        gateway = load("gateway")
-        raw_requests = []
-
-        async def raw(request):
-            body = await request.body()
-            raw_requests.append((request.method, dict(request.headers), body))
-            if request.method == "DELETE":
-                return Response(status_code=204)
-            if request.method == "GET":
-                async def events():
-                    yield b'event: message\ndata: {"jsonrpc":"2.0","id":9,"result":{}}\n\n'
-                return StreamingResponse(events(), media_type="text/event-stream",
-                                         headers={"mcp-session-id": "fixture-session"})
-            message = json.loads(body)
-            if message["method"] == "initialize":
-                result = {"protocolVersion": "2025-06-18", "capabilities": {"tools": {}},
-                          "serverInfo": {"name": "synthetic-raw", "version": "0"}}
-            elif message["method"] == "tools/list":
-                result = {"tools": [{"name": "synthetic_read", "inputSchema": {"type": "object"}}]}
-            else:
-                result = {"content": [{"type": "text", "text": "synthetic read result"}], "isError": False}
-            return JSONResponse({"jsonrpc": "2.0", "id": message["id"], "result": result},
-                                headers={"mcp-session-id": "fixture-session", "x-internal": "hidden"})
-
-        transport = httpx2.ASGITransport(app=Starlette(routes=[
-            Route("/mcp", raw, methods=["GET", "POST", "DELETE"])]))
-        with TestClient(gateway.app(TOKEN, transport=transport)) as client:
-            self.assertEqual(client.get("/healthz").status_code, 200)
-            for method in ("GET", "POST", "DELETE"):
-                for bearer in (None, "Bearer wrong", TOKEN, "Basic " + TOKEN, "Bearer ",
-                               b"Bearer non-ascii-\xff", "Bearer homelab.fixture",
-                               "Bearer work.fixture", "Bearer legacy.fixture"):
-                    headers = {} if bearer is None else {"Authorization": bearer}
-                    response = client.request(method, "/mcp", headers=headers)
-                    self.assertEqual(response.status_code, 401)
-                    self.assertEqual(raw_requests, [])
-            headers = {"Authorization": "Bearer " + TOKEN, "Cookie": "private=fixture",
-                       "Accept": "application/json, text/event-stream", "Content-Type": "application/json",
-                       "mcp-protocol-version": "2025-06-18", "mcp-session-id": "fixture-session",
-                       "last-event-id": "fixture-event"}
-            messages = [
-                {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
-                    "protocolVersion": "2025-06-18", "capabilities": {},
-                    "clientInfo": {"name": "fixture", "version": "0"}}},
-                {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
-                {"jsonrpc": "2.0", "id": 3, "method": "tools/call",
-                 "params": {"name": "synthetic_read", "arguments": {}}},
-            ]
-            for message in messages:
-                response = client.post("/mcp", headers=headers, json=message)
-                self.assertEqual(response.status_code, 200)
-                self.assertEqual(response.json()["id"], message["id"])
-                self.assertEqual(response.headers["mcp-session-id"], "fixture-session")
-                self.assertNotIn("x-internal", response.headers)
-            self.assertEqual(response.json()["result"]["content"][0]["text"], "synthetic read result")
-            response = client.get("/mcp", headers=headers)
-            self.assertIn('event: message\ndata: {"jsonrpc"', response.text)
-            self.assertIn("text/event-stream", response.headers["content-type"])
-            self.assertEqual(client.delete("/mcp", headers=headers).status_code, 204)
-            for method, forwarded, body in raw_requests:
-                self.assertNotIn("authorization", forwarded)
-                self.assertNotIn("cookie", forwarded)
-                self.assertEqual(forwarded["mcp-protocol-version"], "2025-06-18")
-                self.assertEqual(forwarded["mcp-session-id"], "fixture-session")
-                self.assertEqual(forwarded["last-event-id"], "fixture-event")
-            for route in ("/gmail", "/drive", "/notion", "/kubernetes", "/vault-secret", "/vaultwarden", "/searxng"):
-                self.assertEqual(client.post(route, headers=headers).status_code, 404)
-        for invalid in ("", "short", "homelab.fixture-long-enough", "work.fixture-long-enough", "has whitespace here", "non-ascii-\u00e9-long"):
-            with self.assertRaises(ValueError):
-                gateway.app(invalid)
 
 
 class SeedTests(unittest.TestCase):
@@ -357,7 +174,7 @@ class RenderTests(unittest.TestCase):
         runner = volumes["runner"]["configMap"]["name"]
         self.assertRegex(runner, r"^google-runner-[a-z0-9]+$")
         config = next(d for d in docs if d["kind"] == "ConfigMap" and d["metadata"]["name"] == runner)
-        self.assertEqual(set(config["data"]), {"gateway.py", "seed.py", "workspace.py"})
+        self.assertEqual(set(config["data"]), {"seed.py", "workspace.py"})
         for container in (raw, gateway):
             self.assertNotIn("envFrom", container)
             self.assertEqual(container["securityContext"], {"allowPrivilegeEscalation": False, "readOnlyRootFilesystem": True,

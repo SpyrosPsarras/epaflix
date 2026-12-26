@@ -25,16 +25,12 @@ spec:
         fsGroup: 1000
         seccompProfile:
           type: RuntimeDefault
+      imagePullSecrets:
+        - name: mcp-hub-registry-pull
       containers:
         - name: search
-          image: docker.io/library/python:3.15-alpine
-          command:
-            - sh
-            - -c
-            - >-
-              pip install -q --no-cache-dir --disable-pip-version-check
-              --target /opt/py mcp==2.4.1 &&
-              exec python /runner/searxng.py
+          image: git.epaflix.com/homelab/mcp-hub
+          command: [python, /app/searxng_server.py]
           env:
             - name: SEARCH_UPSTREAM_TOKEN
               valueFrom:
@@ -44,7 +40,7 @@ spec:
             - name: SEARXNG_URL
               value: http://searxng.searxng.svc.cluster.local:8080
             - name: PYTHONPATH
-              value: /app:/opt/py
+              value: /contract:/app:/opt/mcp
             - name: HOME
               value: /tmp
             - name: PYTHONDONTWRITEBYTECODE
@@ -74,25 +70,18 @@ spec:
             capabilities:
               drop: [ALL]
           volumeMounts:
-            - name: app
-              mountPath: /app
+            - name: contract
+              mountPath: /contract
               readOnly: true
-            - name: runner
-              mountPath: /runner
-              readOnly: true
-            - name: py
-              mountPath: /opt/py
             - name: tmp
               mountPath: /tmp
       volumes:
-        - name: app
+        - name: contract
           configMap:
             name: mcp-hub-app
-        - name: runner
-          configMap:
-            name: searxng-runner
-        - name: py
-          emptyDir: {}
+            items:
+              - key: hub_services.py
+                path: hub_services.py
         - name: tmp
           emptyDir: {}
 ---
