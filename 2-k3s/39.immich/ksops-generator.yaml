@@ -9,3 +9,5 @@ metadata:
         path: ksops
 files:
   - secrets.enc.yaml
+  # Pull-only login for the private gpu-arbiter image.
+  - gpu-arbiter-registry-pull.enc.yaml

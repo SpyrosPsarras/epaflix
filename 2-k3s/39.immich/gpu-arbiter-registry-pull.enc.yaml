@@ -1,0 +1,23 @@
+apiVersion: v1
+kind: Secret
+metadata:
+    name: gpu-arbiter-registry-pull
+    namespace: immich
+type: kubernetes.io/dockerconfigjson
+stringData:
+    .dockerconfigjson: ENC[AES256_GCM,data:dHrq7p2TLmqlHZWX6j+DQO5dLwGgw1v5OgZ1pYxS8tyiNPI6BtwKgg09gq4Kfo247eYSR4PmVc59BlpuZsUPFC1agvHMLmwed91aC3rTrCRHvXR+mLgMQgP6MrxSBZA8elBac70HAqMAt0gjgdB/U48CE9Uu6Btkk9uJtD2EFGTkAWp9H+HW0hDGrL/lli/ncJ2G8bNusfi54XsJu1Ddi5pA4EQzDViL4PtUTo5ys7m+8uKrEWxJA76nNgdhezs5WaXd+8coLb1iTjWZ3F2WKMH5ud1mfsiiU9fEnpc2,iv:Gp0/2JPmgrv6UN66oeIu8Y4A3XyUIi9Nu5hH7At7rIU=,tag:D0ad0FR2yp1I7uWuWxJGxw==,type:str]
+sops:
+    age:
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSA1K0NqODNjbVdHR0FTcFhz
+            dWJaNnZoZExxVHVsOENHaDRQWjdhbVB5WFI0CmpaNHZ3K0szMGdVdmI3TnpMZ0Rm
+            dlYzRnFLeEdmMXdsSXNsT0RHTEVqQ0kKLS0tIEJ2QnlyN1JBaFdsR2psOXUyVHdS
+            UmxkM1ptVHBQTHRURmNTaFVySGYzOGMKpQQRj/T6381OPrqkDOXJbxHPOUiBKPbH
+            tsuFueUV2ING7VjI+gNqX2+PHlTRX5Gqa49HATo+7i1m8mO9p76w1A==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1586thf5vkcdf5lcn3zwjpu8ltkwyq8efrhj8lr0vdrrt9k5f3qgsxeg7gx
+    encrypted_regex: ^(data|stringData)$
+    lastmodified: "2026-12-26T20:23:22Z"
+    mac: ENC[AES256_GCM,data:yKdhJh19FFjz48irK8aciaq5hXPCs3N21eOvpZFPpza5X7Ov6d3utXpCOLBxuLc5DxQ3OaULzR1DDG9QBarTIZ5mVvCSyfaknEic7TrHdGW8kIk/Z98qrcMzFKXwRpX6lzeN2b9fsxZ8NRj9W6o1iUwZuJRtkcK/fQ+M/uuPHaQ=,iv:8nbkk8gG+WwKNQoAP2xolXMcQADxJpihSZvJ93UP8R4=,tag:22AEV9wSqg/7x6d1yYpzVQ==,type:str]
+    version: 3.13.3

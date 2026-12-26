@@ -10,3 +10,5 @@ files:
   - open-webui-env.enc.yaml
   - open-webui-redis-env.enc.yaml
   - volume-backup.enc.yaml
+  # Pull-only login for the private gpu-arbiter image.
+  - gpu-arbiter-registry-pull.enc.yaml
