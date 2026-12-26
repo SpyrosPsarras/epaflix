@@ -527,7 +527,7 @@ python3 2-k3s/23.mcp-hub/tools/hub_clients.py --selftest
 bash 2-k3s/13.t3code/env/tools/sync-shared.sh --check
 ```
 
-CI cannot pull the private hub image that homelab runs. It checks only how the
+CI cannot pull the private hub image that both hubs run. It checks only how the
 manifests use it; the code is tested before each release in `homelab/mcp-hub`.
 
 CI runs these fixture and render checks. The requests use the real gateway,
