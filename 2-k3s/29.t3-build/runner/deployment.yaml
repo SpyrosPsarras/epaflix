@@ -46,7 +46,7 @@ spec:
           command: [bash, /bootstrap/bootstrap.sh]
           env:
             # The reviewed release tools in the private repository.
-            - {name: TOOLS_COMMIT, value: c6be29c687c38ad58f61dbc9ab3772e8be80572d}
+            - {name: TOOLS_COMMIT, value: 4247e40d644abd39ec702b9e35acfe02bafb0dda}
           securityContext: *restricted
           resources:
             requests: {cpu: 100m, memory: 256Mi}
