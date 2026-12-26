@@ -56,7 +56,7 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(renovate["mendRnvAutoDiscoverFilter"].split(","), ["SpyrosPsarras/epaflix", "SpyrosPsarras/airvpn-bluetit",
             "SpyrosPsarras/llama-prism-image", "SpyrosPsarras/openclaw-discord-image", "SpyrosPsarras/windmill-screener",
             "SpyrosPsarras/t3-runtime"])
-        self.assertEqual(renovate["mendRnvCronJobSchedulerAll"], "0 * * * *")
+        self.assertEqual(renovate["mendRnvCronJobSchedulerAll"], "20 * * * *")
         self.assertIs(renovate["mendRnvPrometheusMetricsEnabled"], True)
         self.assertEqual(renovate["mendRnvWorkerExecutionTimeout"], 30)
         self.assertIs(renovate["mendRnvApiEnabled"], True)

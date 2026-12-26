@@ -11,7 +11,7 @@ It only evicts pods labeled `rebalance.epaflix.com/movable: "true"`. Without the
 What it never evicts:
 
 - pods without the label above;
-- renovate and HolyArrs, although they carry the label. The descheduler can't see that an app is busy, so it could cut off a Renovate run (they start every hour, also at 11:00) or an import. The policy skips them, because removing the label would restart both; remove it with their next change;
+- renovate and HolyArrs, although they carry the label. The descheduler can't see that an app is busy, so it could cut off a Renovate run (a push to `main` can start one at any time) or an import. The policy skips them, because removing the label would restart both; remove it with their next change;
 - pods younger than 1 hour (`minPodAge`);
 - pods outside workers 61 to 63;
 - pods in `kube-system`, `postgres-system`, `t3code-homelab`, `t3code-work`, `t3-build-homelab`, `mcp-hub-homelab` and `mcp-hub-work`;

@@ -9,7 +9,8 @@ renovate:
   mendRnvPlatform: github
   # The GitOps repo, the public image packaging repos (one per upstream-based image), the Windmill screener and the T3 runtime image.
   mendRnvAutoDiscoverFilter: SpyrosPsarras/epaflix,SpyrosPsarras/airvpn-bluetit,SpyrosPsarras/llama-prism-image,SpyrosPsarras/openclaw-discord-image,SpyrosPsarras/windmill-screener,SpyrosPsarras/t3-runtime
-  mendRnvCronJobSchedulerAll: "0 * * * *"
+  # Not at minute 0: ghcr.io refuses many tag pages with 429 in the first minutes of every hour.
+  mendRnvCronJobSchedulerAll: "20 * * * *"
   mendRnvPrometheusMetricsEnabled: true
   mendRnvWorkerExecutionTimeout: 30
   mendRnvApiEnabled: true
