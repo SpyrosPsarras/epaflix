@@ -86,7 +86,21 @@ HolyArrs only spares a requested title until it is available. It has no equivale
 
 ## Pick rules
 
-The pick rules `WEB-2160p`, `Remux-1080p - Anime` and `UHD Bluray + WEB` were imported on 2026-12-06 from the Configarr-built Sonarr and Radarr profiles, and nothing re-syncs them from TRaSH Guides. HolyArrs's TRaSH sync (`POST /api/v1/pick-rules/{id}/trash`) replaces a rule's whole trait list with plain TRaSH scores. Tested on copies on 2026-12-20, it would drop the owner's overrides: DTS ranked last at -1 for movies (Jellyfin direct-streams, and DTS needs Tdarr), and the custom WEB-2160p and anime scores; TRaSH gives DTS X 4500 and TrueHD Atmos 5000. A future sync must first add those overrides back and be tested on a copy of each rule.
+Movies, shows and anime each use one rule, filled by HolyArrs's own TRaSH Guides import on 2026-12-26 with no scores of our own (owner decision). They replaced the rules that came from Configarr.
+
+| Folder | Pick rule and TRaSH profile | App | TRaSH profile ID | Stops at |
+| --- | --- | --- | --- | --- |
+| Movies | `Remux 2160p (Alternative)` | `radarr` | `dd3cd75deb9645bae838d1c5da6388d5` | 2160p remux |
+| TV | `WEB-2160p (Alternative)` | `sonarr` | `dfa5eaae7894077ad6449169b6eb03e0` | 2160p WEB |
+| Anime | `[Anime] Remux-1080p` | `sonarr` | `20e0fc959f1f1704bed501f23bdae76f` | 1080p Bluray or remux |
+
+The import sets only the scores and the point thresholds. The allowed qualities, their order and the quality to stop at were copied once from the TRaSH profile, and the size limits from the old rules. To update the scores, press Sync again in the rule, or send `POST /api/v1/pick-rules/{id}/trash` with `app` and `profile_id`. Nothing does this on a schedule. A sync keeps the qualities and size limits, so compare the qualities with TRaSH by hand.
+
+What to expect from plain TRaSH rules:
+
+- Almost every file shows as below good enough. TRaSH asks for 10000 points, which in practice means "keep looking for better". It says nothing about whether a file is bad.
+- DTS is no longer ranked last for movies. TRaSH gives DTS X 4500 points, and Tdarr has to convert DTS for the LG C1.
+- The show rule ranks 1080p WEB above Bluray of any resolution, so a WEB release can replace a Bluray episode.
 
 Music uses `Music: keep what's there`: it accepts anything from medium-bitrate lossy up, takes the best release found for a new album, and stops looking for upgrades once a file is medium-bitrate lossy or better.
 
