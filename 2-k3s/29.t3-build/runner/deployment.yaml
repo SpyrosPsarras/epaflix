@@ -46,7 +46,7 @@ spec:
           command: [bash, /bootstrap/bootstrap.sh]
           env:
             # The reviewed release tools in the private repository.
-            - {name: TOOLS_COMMIT, value: 4247e40d644abd39ec702b9e35acfe02bafb0dda}
+            - {name: TOOLS_COMMIT, value: 1fe0e60dcf04b8e31e6500f3c255705055937ed3}
           securityContext: *restricted
           resources:
             requests: {cpu: 100m, memory: 256Mi}
@@ -88,6 +88,8 @@ spec:
             - {name: paperless-ingest-source-reader, mountPath: /credentials/paperless-ingest-source-reader, readOnly: true}
             - {name: proxy-runtime-source-reader, mountPath: /credentials/proxy-runtime-source-reader, readOnly: true}
             - {name: mcp-hub-source-reader, mountPath: /credentials/mcp-hub-source-reader, readOnly: true}
+            - {name: gpu-arbiter-source-reader, mountPath: /credentials/gpu-arbiter-source-reader, readOnly: true}
+            - {name: mt-translate-source-reader, mountPath: /credentials/mt-translate-source-reader, readOnly: true}
             - {name: registry-publisher, mountPath: /credentials/registry-publisher, readOnly: true}
             - {name: registry-consumer, mountPath: /credentials/registry-consumer, readOnly: true}
       volumes:
@@ -95,8 +97,9 @@ spec:
           emptyDir: {sizeLimit: 1Gi}
         - name: work
           emptyDir: {sizeLimit: 2Gi}
+        # A release keeps the image twice here: the artifact and one unpacked copy (mt-translate: about 880 MB).
         - name: tmp
-          emptyDir: {sizeLimit: 1Gi}
+          emptyDir: {sizeLimit: 3Gi}
         - name: bootstrap
           configMap: {name: runner-bootstrap}
         - name: registration
@@ -123,6 +126,10 @@ spec:
           secret: {secretName: proxy-runtime-source-reader, defaultMode: 0440}
         - name: mcp-hub-source-reader
           secret: {secretName: mcp-hub-source-reader, defaultMode: 0440}
+        - name: gpu-arbiter-source-reader
+          secret: {secretName: gpu-arbiter-source-reader, defaultMode: 0440}
+        - name: mt-translate-source-reader
+          secret: {secretName: mt-translate-source-reader, defaultMode: 0440}
         - name: registry-publisher
           secret: {secretName: registry-publisher, defaultMode: 0440}
         - name: registry-consumer

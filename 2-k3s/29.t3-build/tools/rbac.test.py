@@ -189,7 +189,7 @@ class BuilderRbacTest(unittest.TestCase):
         for init in pod['initContainers']:
             self.assertNotIn('api', [m['name'] for m in init['volumeMounts']])
             self.assertFalse({'source-reader', 'sync-source-reader', 'bread-source-reader', 'paperless-ingest-source-reader',
-                              'proxy-runtime-source-reader', 'mcp-hub-source-reader', 'registry-publisher', 'registry-consumer', 'registration'}
+                              'proxy-runtime-source-reader', 'mcp-hub-source-reader', 'gpu-arbiter-source-reader', 'mt-translate-source-reader', 'registry-publisher', 'registry-consumer', 'registration'}
                              & {m['name'] for m in init['volumeMounts']})
         for container in (*pod['initContainers'], runner):
             self.assertRegex(container['image'], r'@sha256:[0-9a-f]{64}$')
@@ -198,7 +198,7 @@ class BuilderRbacTest(unittest.TestCase):
         volumes = {v['name']: v for v in pod['volumes']}
         self.assertEqual({n for n, v in volumes.items() if 'secret' in v},
                          {'registration', 'tools-reader', 'source-reader', 'sync-source-reader', 'bread-source-reader',
-                          'paperless-ingest-source-reader', 'proxy-runtime-source-reader', 'mcp-hub-source-reader', 'registry-publisher', 'registry-consumer'})
+                          'paperless-ingest-source-reader', 'proxy-runtime-source-reader', 'mcp-hub-source-reader', 'gpu-arbiter-source-reader', 'mt-translate-source-reader', 'registry-publisher', 'registry-consumer'})
         env = {e['name']: e['value'] for c in (*pod['initContainers'], runner) for e in c.get('env', [])}
         self.assertRegex(env['TOOLS_COMMIT'], r'^[0-9a-f]{40}$')
         self.assertNotIn('EPAFLIX_CHECKOUT', env)  # the tools then follow branch deployed
