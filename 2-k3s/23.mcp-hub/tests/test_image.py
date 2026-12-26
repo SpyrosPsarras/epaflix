@@ -26,6 +26,12 @@ def render(path):
     return list(yaml.safe_load_all(subprocess.check_output(["kustomize", "build", str(HUB / "instances" / path)])))
 
 
+def source(env):
+    """Where a variable comes from. The name of a ConfigMap changes with its content, so only its key counts."""
+    ref = env.get("valueFrom", {}).get("configMapKeyRef")
+    return ref["key"] if ref else env.get("value") or env["valueFrom"]
+
+
 class ImageTests(unittest.TestCase):
     def test_every_program_runs_from_the_pinned_image(self):
         for environment, consumers in CONSUMERS.items():
@@ -72,8 +78,7 @@ class ImageTests(unittest.TestCase):
                         ours = key == consumers[name][0]
                         left, right = ({k: v for k, v in c[key].items() if not (ours and k in ("image", "command", "volumeMounts", "env"))} for c in (a, b))
                         self.assertEqual({k: v for k, v in left.items() if k != "env"}, {k: v for k, v in right.items() if k != "env"})
-                        env = [{e["name"]: e.get("value") or e["valueFrom"] for e in c[key].get("env", [])
-                                if e["name"] != "PYTHONPATH" and "configMapKeyRef" not in e.get("valueFrom", {})} for c in (a, b)]
+                        env = [{e["name"]: source(e) for e in c[key].get("env", []) if e["name"] != "PYTHONPATH"} for c in (a, b)]
                         self.assertEqual(*env)
 
 
