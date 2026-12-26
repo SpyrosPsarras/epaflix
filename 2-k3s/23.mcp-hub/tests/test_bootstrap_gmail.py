@@ -122,7 +122,9 @@ class BootstrapGmailTests(unittest.TestCase):
     def urlopen(self, request, timeout):
         self.requests.append(request)
         if self.http_error:
-            raise urllib.error.HTTPError(request.full_url, 400, "synthetic-sensitive-http", {}, io.BytesIO(b"synthetic-sensitive-body"))
+            error = urllib.error.HTTPError(request.full_url, 400, "synthetic-sensitive-http", {}, io.BytesIO(b"synthetic-sensitive-body"))
+            self.addCleanup(error.close)  # left open, Python 3.14 warns about it during a later test
+            raise error
         result = self.tokens if request.full_url == bootstrap.TOKEN_URL else {"emailAddress": self.profile}
         return io.StringIO(json.dumps(result))
 
