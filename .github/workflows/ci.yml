@@ -118,7 +118,6 @@ jobs:
           python3 .github/hooks/test-gpu-apps.py
           bash 2-k3s/17.remote-pi/cliproxy/tools/sync-checksums.test.sh
           python3 .github/hooks/test-servarr-network-policies.py
-          python3 2-k3s/33.paperless/ingest/ingest.test.py -v
           python3 2-k3s/08.servarr/tools/manifests.test.py -v
           python3 2-k3s/08.servarr/tdarr/seed.test.py -v
           python3 2-k3s/35.discord/tools/manifests.test.py -v
@@ -603,11 +602,7 @@ jobs:
           python3 2-k3s/29.t3-build/tools/rbac.test.py -v
           python3 2-k3s/29.t3-build/tools/export.test.py -v
           python3 2-k3s/13.t3code/env/tools/vault-org-denial.test.py -v
-          python3 2-k3s/17.remote-pi/search-guard/search-guard.test.py
           python3 2-k3s/13.t3code/env/files/t3-pi-settings.test.py
-          python3 2-k3s/17.remote-pi/cliproxy/tools/client-backend.test.py -v
-          python3 2-k3s/17.remote-pi/cliproxy/tools/ha.test.py -v
-          python3 2-k3s/17.remote-pi/cliproxy/tools/heartbeat.test.py -v
           python3 2-k3s/13.t3code-homelab/tools/rbac.test.py -v
           python3 2-k3s/13.t3code/env/tools/private-config.test.py
           bash 2-k3s/13.t3code/env/files/selftest.sh

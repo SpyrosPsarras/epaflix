@@ -5,7 +5,9 @@ The proxy config and credentials live in the `cliproxy` Postgres database. Chang
 them in the management panel. To restore them, recover the CNPG cluster to a point
 in time.
 
-The pod and heartbeat scripts run from the private code image `homelab/proxy-runtime` (`image/cliproxy` on Forgejo), pinned by digest in `../kustomization.yaml`; `files/` here is only the rollback copy. To change a script, open a pull request there: agents push the branch and call the Forgejo API with the approved Forgejo credential through `vault run`, merging releases the image, then pin the new digest here and mirror the file into `files/`.
+The pod and heartbeat scripts run from the private code image `homelab/proxy-runtime` (`image/cliproxy` on Forgejo), pinned by digest in `../kustomization.yaml`. To change a script, open a pull request there: agents push the branch and call the Forgejo API with the approved Forgejo credential through `vault run`. Merging releases the image. Renovate then opens a pull request here with the new digest. Merge it when no agent is mid-task. To roll back, pin the previous digest.
+
+`tools/cliproxy-payload.sh` in that repository lists and prints request logs from the running pod.
 
 On a fresh database without a backup, set `plugins.enabled: true` in the panel.
 The default is `false`, which loads no plugins.
@@ -66,8 +68,8 @@ runs CLIProxyAPI. The other has its plugins downloaded and waits. Two running
 copies would spend the same OAuth refresh tokens, and CLIProxyAPI reads Postgres
 only at startup (upstream issues #2054 and #7803), so they never run together.
 
-- The `ha` sidecar (`files/ha.py`) renews the lease every 2 seconds. If it cannot
-  renew for 10 seconds it removes `/ha/ready`, and `files/cliproxy-run.sh` stops
+- The `ha` sidecar (`ha.py`) renews the lease every 2 seconds. If it cannot
+  renew for 10 seconds it removes `/ha/ready`, and `cliproxy-run.sh` stops
   CLIProxyAPI within 4 seconds. A standby takes the lease once it has seen the
   lease unchanged for 20 seconds, then removes the active label from the old pod.
 - Service `cliproxy` selects `cliproxy-role=active`. The lease holder adds that

@@ -719,7 +719,6 @@ The vault and SSH suites (`vault-startup`, `homelab-ssh`, `work-ssh`) test the c
 python3 2-k3s/13.t3code-work/tools/provision.test.py -v
 python3 2-k3s/13.t3code/env/tools/startup.test.py -v
 python3 2-k3s/13.t3code/env/tools/image-commands.test.py -v
-python3 2-k3s/17.remote-pi/cliproxy/tools/client-backend.test.py -v
 bash -n 2-k3s/13.t3code-work/tools/owner-login.sh
 shellcheck 2-k3s/13.t3code-work/tools/owner-login.sh
 python3 2-k3s/13.t3code/env/tools/isolated-runtime.test.py -v
