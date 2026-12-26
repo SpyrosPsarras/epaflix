@@ -29,7 +29,7 @@ def render(path):
 def source(env):
     """Where a variable comes from. The name of a ConfigMap changes with its content, so only its key counts."""
     ref = env.get("valueFrom", {}).get("configMapKeyRef")
-    return ref["key"] if ref else env.get("value") or env["valueFrom"]
+    return ("configMapKeyRef", ref["key"]) if ref else env.get("value") or env["valueFrom"]
 
 
 class ImageTests(unittest.TestCase):
@@ -62,6 +62,7 @@ class ImageTests(unittest.TestCase):
 
     def test_the_image_changes_nothing_else(self):
         """Probes, users, resources, ports, Secrets and other containers stay as in the shared manifests."""
+        self.assertNotEqual(source({"valueFrom": {"configMapKeyRef": {"name": "x", "key": "environment"}}}), source({"value": "environment"}))
         for environment, consumers in CONSUMERS.items():
             plain = {d["metadata"]["name"]: d for path in PARTS[environment] for d in render(path) if d["kind"] == "Deployment"}
             for deployment in render(environment):
