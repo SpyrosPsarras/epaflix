@@ -90,7 +90,7 @@ class NetworkPolicyTest(unittest.TestCase):
             ('10.42.0.10', 9153, 'kube-system', {'k8s-app': 'kube-dns'}, 'TCP', False),
             ('10.42.0.10', 53, 'kube-system', {}, 'UDP', False),
             ('10.42.3.10', 8317, 'remote-pi', {'app.kubernetes.io/name': 'cliproxy'}, 'TCP', True),
-            ('10.42.3.10', 8317, 'remote-pi', {'app.kubernetes.io/name': 'cliproxy-free'}, 'TCP', False),
+            ('10.42.3.10', 8317, 'remote-pi', {'app.kubernetes.io/name': 'search-guard'}, 'TCP', False),
             ('10.42.3.10', 18317, 'remote-pi', {'app.kubernetes.io/name': 'cliproxy'}, 'TCP', False),
             ('10.42.3.11', 8000, own_hub, {'app': 'mcp-hub'}, 'TCP', True),
             ('10.42.3.12', 8000, other_hub, {'app': 'mcp-hub'}, 'TCP', False),

@@ -3296,7 +3296,7 @@ tests:
   - name: CLIProxyNoActivePod fires after 2 minutes without an active cliproxy endpoint
     interval: 1m
     input_series:
-      - series: 'kube_endpointslice_endpoints{namespace="remote-pi",endpointslice="cliproxy-free-c85ff",ready="true",targetref_name="cliproxy-free-1"}'
+      - series: 'kube_endpointslice_endpoints{namespace="remote-pi",endpointslice="cliproxy-other-c85ff",ready="true",targetref_name="cliproxy-other-1"}'
         values: "1x10"
       - series: 'kube_endpointslice_endpoints{namespace="remote-pi",endpointslice="cliproxy-8kkgk",ready="true",targetref_name="cliproxy-a"}'
         values: "1 1 stale"
