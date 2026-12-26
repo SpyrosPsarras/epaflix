@@ -1,0 +1,23 @@
+apiVersion: v1
+kind: Secret
+metadata:
+    name: mcp-hub-registry-pull
+    namespace: mcp-hub-homelab
+type: kubernetes.io/dockerconfigjson
+stringData:
+    .dockerconfigjson: ENC[AES256_GCM,data:IGEgcwv6b45U9cew0/X5x/+juZUeozQFPKQcoc69jaXB8roHZXOqHkKZrL0uE1v+/nj8NTwstHMl+sJaRNdPypIWjPA9VWy+vPeSoTHzbGJpw23MKLNG+qeIAogZZ1YCvSJh3/TpXdzbxcFqOMyzRt6oMihboTykH9aEY9CUixlrDLwpN2Ca7Lb81Qh0ySkBa58hGhY6laNsGMWlxgxt8+1S7T0O5f9bSFIcs8sCZDbC9JbNz5gXHpyhtZgrTiWSLBg6CMUy+2VlR9EVkIwObERe6wjm3rPKvhmKC5gq,iv:xVMAZ0RQ502E6WH6yNjCmFpakENyHTE1Mc26uLi7Dbs=,tag:XtVVt/2m0hNzvU7JEbH6Dg==,type:str]
+sops:
+    age:
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSB2UEkxLzZ2SnBVK0daYnJC
+            NUpxMGhyODhEdGs1OUIzT2hTa1lUc1A0WG00CmVSa2NEVVozZWYveHh2eHBYOC9p
+            MC81aUN4am9vTHUyTGNXM0JHZXA2OTAKLS0tIGVtbTZhcG9VNUtFR0RXUHJVSnhU
+            dUFNOGYrS3V2ak1qV2p2am5hZW1jZ1UKepoqkGiKV2Xbbb4G+/HJ0Y/kL5FcwTq2
+            0k4g3sEe5orEK9GflmV3xxvbux5rMj8y5k6pPSlHa6GCnOjbJxR/TQ==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1586thf5vkcdf5lcn3zwjpu8ltkwyq8efrhj8lr0vdrrt9k5f3qgsxeg7gx
+    encrypted_regex: ^(data|stringData)$
+    lastmodified: "2026-12-26T09:51:48Z"
+    mac: ENC[AES256_GCM,data:lcZCsotJAYdegrd7atclYyFI+sxncmJPU7w17DvAmbictKjt+2YTo1gF6/Ahx721+dBu0j/BiWQNYRwvDDeM4Lq8faT1K7SSA9XIsUuUcb2F8Ezf5/G2tk22Hrtbl6xdsim1cwPhK6N/SA1NCWo+9lwJ5017BARtNY//l0ayGJc=,iv:ij/w1BFHKRw0QNMXnLkGA+UvAC8YpLMjkTkV83pE+QA=,tag:nL2NZS0dMxLW7PXXVDrVag==,type:str]
+    version: 3.13.3

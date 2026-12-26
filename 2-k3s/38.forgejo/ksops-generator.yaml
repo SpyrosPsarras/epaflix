@@ -23,3 +23,5 @@ files:
   - runner-registry-consumer.enc.yaml
   # Pull-only login for the bread code image, for namespace bread (20.bread is a SOPS-free overlay).
   - bread-registry-pull.enc.yaml
+  # The same login for the hub image, for namespace mcp-hub-homelab (23.mcp-hub/instances is SOPS-free too).
+  - mcp-hub-homelab-registry-pull.enc.yaml
