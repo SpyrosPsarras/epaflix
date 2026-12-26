@@ -3,11 +3,8 @@ kind: Kustomization
 
 resources:
   - volume-backup.yaml
-  - namespace.yaml
-  - storage.yaml
+  - resources.yaml
   - deployment.yaml
-  - service.yaml
-  - ingress.yaml
   - network-policy.yaml
   - homelab-sync-rbac.yaml
   - homelab-sync-network-policy.yaml
@@ -28,3 +25,13 @@ images:
     newTag: 4.0.0@sha256:8151089d15962d006c25502b88c0aafeca0fa78852d18797bb3e37211fb47b12
   - name: git.epaflix.com/homelab/homelab-sync
     digest: sha256:8f7932a739646ba4d17db8dea4958293fd1cc6a40ce7feb6e8bb1c2cab5c5c42
+
+components:
+  - ../_volume-backup
+
+patches:
+  - target: {kind: ConfigMap, name: volume-backup-scripts}
+    patch: |-
+      - op: add
+        path: /metadata/namespace
+        value: homelable

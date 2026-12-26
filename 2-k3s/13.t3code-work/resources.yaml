@@ -1,0 +1,71 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: t3code-work
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: t3code-home
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 40Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: t3code-vault
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 1Gi
+---
+# Keeper Commander's persistent-login config.json (owner session); only the keeper sidecar mounts it.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: t3code-keeper
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: t3code
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: t3code
+  ports:
+    - name: ssh
+      port: 2222
+      targetPort: ssh
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: t3code-ssh
+spec:
+  type: LoadBalancer
+  loadBalancerIP: 192.168.10.114
+  selector:
+    app.kubernetes.io/name: t3code
+  ports:
+    - name: ssh
+      port: 22
+      targetPort: ssh

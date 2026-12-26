@@ -315,8 +315,7 @@ class BuilderRbacTest(unittest.TestCase):
                 self.assertEqual({p['port'] for p in public['egress'][0]['ports']}, {53})
 
     def test_argo_app_syncs_and_prunes(self):
-        self.assertIn('app-t3-build.yaml', yaml.safe_load((APPS / 'kustomization.yaml').read_text())['resources'])
-        app = yaml.safe_load((APPS / 'app-t3-build.yaml').read_text())
+        app = next(d for d in yaml.safe_load_all((APPS / 'resources.yaml').read_text()) if d['metadata']['name'] == 't3-build')
         self.assertEqual(app['spec']['source']['path'], '2-k3s/29.t3-build')
         self.assertNotIn('namespace', app['spec']['destination'])
         self.assertEqual(app['spec']['syncPolicy']['automated'], {'prune': True})

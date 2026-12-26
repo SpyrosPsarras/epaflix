@@ -1,0 +1,522 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: servarr
+  labels:
+    name: servarr
+    app.kubernetes.io/name: servarr
+---
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: navidrome-data-pithari
+  namespace: servarr
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: truenas-iscsi
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: servarr-media-pv
+spec:
+  capacity:
+    storage: 9Ti
+  accessModes:
+    - ReadWriteMany
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: media-storage
+  hostPath:
+    path: /mnt/k3s-media
+    type: Directory
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: servarr-media
+  namespace: servarr
+spec:
+  accessModes:
+    - ReadWriteMany
+  storageClassName: media-storage
+  resources:
+    requests:
+      storage: 9Ti
+---
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: media-storage
+provisioner: kubernetes.io/no-provisioner
+volumeBindingMode: WaitForFirstConsumer
+reclaimPolicy: Retain
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: qbittorrent-config-pithari
+  namespace: servarr
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: truenas-iscsi
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: slskd-pdb
+  namespace: servarr
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app: slskd
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: navidrome-pdb
+  namespace: servarr
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app: navidrome
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: prowlarr-pdb
+  namespace: servarr
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app: prowlarr
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: byparr-pdb
+  namespace: servarr
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app: byparr
+---
+# Local English -> Greek/Russian subtitle MT for HolyArrs' openai translator
+# (images/mt-translate/README.md). Stateless; no Secret, no volume but /tmp.
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mt-translate
+  namespace: servarr
+  labels:
+    app: mt-translate
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mt-translate
+  template:
+    metadata:
+      labels:
+        app: mt-translate
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      # CPU work away from worker-62 (owner rule) and the GPU node.
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values: ["k3s-worker-61", "k3s-worker-63"]
+      securityContext:
+        runAsUser: 568
+        runAsGroup: 568
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: mt-translate
+          image: ghcr.io/spyrospsarras/mt-translate
+          env:
+            - name: MT_THREADS
+              value: "4"
+          ports:
+            - name: http
+              containerPort: 8000
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+            failureThreshold: 60
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: "1"
+              memory: 1536Mi  # both models stay loaded: ~730 + ~530 MiB measured
+            limits:
+              cpu: "4"
+              memory: 2Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mt-translate
+  namespace: servarr
+  labels:
+    app: mt-translate
+spec:
+  type: ClusterIP
+  selector:
+    app: mt-translate
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: whisper-asr
+  namespace: servarr
+  labels:
+    app: whisper-asr
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: whisper-asr
+  template:
+    metadata:
+      labels:
+        app: whisper-asr
+        gpu-arbiter: "true"
+    spec:
+      enableServiceLinks: false
+      serviceAccountName: gpu-arbiter
+      automountServiceAccountToken: false
+      # On the GPU (one time-slice), after Jellyfin, Immich ML and Strata by weight (gpu-arbiter sidecar below).
+      runtimeClassName: nvidia
+      nodeSelector:
+        gpu: nvidia
+      tolerations:
+        - key: nvidia.com/gpu
+          operator: Exists
+          effect: NoSchedule
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        runAsNonRoot: true
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: whisper-asr
+          image: onerahmet/openai-whisper-asr-webservice
+          # The stock start loads the model at once, outside any request, so the gpu-arbiter could not hold it back.
+          # With the lifespan off the model loads on the first /asr, which comes through the arbiter sidecar.
+          # /health then answers 503 for good (it reports the start-up load), so the probes check the port.
+          command: [/app/.venv/bin/python, -c]
+          args:
+            - import uvicorn; from app.webservice import app; uvicorn.run(app, host="0.0.0.0", port=9000, lifespan="off", log_config=None)
+          env:
+            - {name: ASR_ENGINE, value: faster_whisper}
+            - {name: ASR_DEVICE, value: cuda}
+            - {name: ASR_QUANTIZATION, value: float16}
+            # small matched medium and large-v3-turbo on CER and timing in a CPU test, at a third of the CPU (2026-12-19).
+            # On the GPU it is about 11 times faster with the same CER, and holds up to 916 MiB of VRAM (2026-12-20).
+            - {name: ASR_MODEL, value: small}
+            # Free the VRAM after every request (one 90 s piece), so it never holds memory a higher-weight app
+            # needs for long; it has no unload call the gpu-arbiter could use. Reloading small takes about 1-4 s.
+            - {name: MODEL_UNLOAD_AFTER_REQUEST, value: "true"}
+            - {name: MODEL_IDLE_TIMEOUT, value: "60"}
+            - {name: XDG_CACHE_HOME, value: /cache}
+            - {name: HOME, value: /cache}
+          ports:
+            - name: http
+              containerPort: 9000
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          # RSS was 1.2 GiB in the GPU test. worker-64's memory requests are near full, so the request stays small.
+          resources:
+            requests:
+              cpu: 500m
+              memory: 512Mi
+              nvidia.com/gpu: 1
+            limits:
+              cpu: "2"
+              memory: 3Gi
+              nvidia.com/gpu: 1
+          startupProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 5
+          livenessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 60
+            timeoutSeconds: 10
+            failureThreshold: 5
+          volumeMounts:
+            # The model (about 0.5 GB) downloads from Hugging Face on first use; it can always be fetched again.
+            - name: cache
+              mountPath: /cache
+            - name: tmp
+              mountPath: /tmp
+        # GPU priority (images/gpu-arbiter): requests to the GPU paths wait here while a higher-weight app is busy.
+        - name: gpu-arbiter
+          image: ghcr.io/spyrospsarras/gpu-arbiter
+          args: [proxy]
+          env:
+            - {name: APP, value: whisper}
+            - {name: LEASE_NAMESPACE, value: gpu-arbiter}
+            - {name: LISTEN, value: ":9001"}
+            - {name: UPSTREAM, value: "http://127.0.0.1:9000"}
+          ports:
+            - name: arbiter
+              containerPort: 9001
+            - name: arbiter-metrics
+              containerPort: 9102
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          readinessProbe:
+            tcpSocket:
+              port: arbiter
+            periodSeconds: 10
+          volumeMounts:
+            # Only this container gets an API token; the pod keeps automountServiceAccountToken false.
+            - name: gpu-arbiter-token
+              mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+              readOnly: true
+      volumes:
+        - name: gpu-arbiter-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  path: token
+                  expirationSeconds: 3607
+              - configMap:
+                  name: kube-root-ca.crt
+                  items:
+                    - {key: ca.crt, path: ca.crt}
+        - name: cache
+          emptyDir:
+            sizeLimit: 2Gi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: whisper-asr
+  namespace: servarr
+  labels:
+    app: whisper-asr
+spec:
+  type: ClusterIP
+  selector:
+    app: whisper-asr
+  ports:
+    - name: http
+      port: 9000
+      # Through the gpu-arbiter sidecar. Rollback: targetPort http.
+      targetPort: arbiter
+---
+# GPU priority (images/gpu-arbiter): the identity of servarr's arbiter containers, and the Jellyfin watcher.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: gpu-arbiter
+  namespace: servarr
+automountServiceAccountToken: false
+---
+# Holds Jellyfin's Lease while a session transcodes video, so lower-weight GPU work waits. Jellyfin itself is unchanged.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gpu-arbiter-jellyfin
+  namespace: servarr
+  labels:
+    app: gpu-arbiter-jellyfin
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: gpu-arbiter-jellyfin
+  template:
+    metadata:
+      labels:
+        app: gpu-arbiter-jellyfin
+        gpu-arbiter: "true"
+    spec:
+      serviceAccountName: gpu-arbiter
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: gpu-arbiter
+          image: ghcr.io/spyrospsarras/gpu-arbiter
+          args: [jellyfin]
+          ports:
+            - name: arbiter-metrics
+              containerPort: 9102
+          env:
+            - {name: APP, value: jellyfin}
+            - {name: LEASE_NAMESPACE, value: gpu-arbiter}
+            - {name: JELLYFIN_URL, value: "http://jellyfin.servarr.svc.cluster.local:8096"}
+            - name: JELLYFIN_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: jellyfin-api-key
+                  key: apiKey
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 5m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          volumeMounts:
+            - name: gpu-arbiter-token
+              mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+              readOnly: true
+      volumes:
+        - name: gpu-arbiter-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  path: token
+                  expirationSeconds: 3607
+              - configMap:
+                  name: kube-root-ca.crt
+                  items:
+                    - {key: ca.crt, path: ca.crt}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: qbittorrent-pdb
+  namespace: servarr
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app: qbittorrent
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: high-memory-workload
+  labels:
+    app: qbittorrent
+    component: scheduling
+value: 100000
+globalDefault: false
+preemptionPolicy: PreemptLowerPriority
+description: >
+  High priority class for memory-intensive workloads (e.g. qBittorrent during
+  torrent rechecks). Pods using this class will preempt lower-priority pods on
+  a target node to claim their declared memory requests. Only assign to pods
+  that genuinely require large, guaranteed memory headroom.
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: airvpn-bluetit-config
+  namespace: servarr
+data:
+  bluetit.conf: |
+    airconnectatboot            quick
+    airvpntype                  wireguard
+    airport                     1637
+
+    airwhitecountrylist         nl,de,se
+
+    airblackserverlist          Cygnus,Hassaleh,Kajam
+
+    country                     NO
+    forbidquickhomecountry      yes
+
+    networklockpersist          iptables
+    allowprivatenetwork         yes
+    allowping                   yes
+
+    airipv6                     no
+    air6to4                     no
+
+    ignorednspush               yes
+
+    tunpersist                  yes
+
+    airkey                      epaflix-qbittorrent

@@ -1,0 +1,174 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: windmill
+  labels:
+    app: windmill
+  annotations:
+    # before the wave -2 Secrets: ArgoCD orders by wave before kind
+    argocd.argoproj.io/sync-wave: "-3"
+---
+# Jobs run user code with the worker's ServiceAccount, so it gets no token and no Role.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: windmill-worker
+  namespace: windmill
+automountServiceAccountToken: false
+---
+# windmill_user and windmill_admin replace the roles Windmill creates itself when it runs as a superuser.
+apiVersion: postgresql.cnpg.io/v1
+kind: DatabaseRole
+metadata:
+  name: windmill-user
+  namespace: postgres-system
+  labels:
+    app.kubernetes.io/name: windmill
+    app.kubernetes.io/component: database
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  cluster:
+    name: postgres-cluster
+  name: windmill_user
+  ensure: present
+  login: false
+  databaseRoleReclaimPolicy: retain
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: DatabaseRole
+metadata:
+  name: windmill-admin
+  namespace: postgres-system
+  labels:
+    app.kubernetes.io/name: windmill
+    app.kubernetes.io/component: database
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  cluster:
+    name: postgres-cluster
+  name: windmill_admin
+  ensure: present
+  login: false
+  bypassrls: true
+  inRoles:
+    - windmill_user
+  databaseRoleReclaimPolicy: retain
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: DatabaseRole
+metadata:
+  name: windmill
+  namespace: postgres-system
+  labels:
+    app.kubernetes.io/name: windmill
+    app.kubernetes.io/component: database
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  cluster:
+    name: postgres-cluster
+  name: windmill
+  ensure: present
+  login: true
+  inRoles:
+    - windmill_admin
+  passwordSecret:
+    name: windmill-db-role
+  databaseRoleReclaimPolicy: retain
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: windmill
+  namespace: postgres-system
+  labels:
+    app.kubernetes.io/name: windmill
+    app.kubernetes.io/component: database
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  cluster:
+    name: postgres-cluster
+  name: windmill
+  owner: windmill
+  ensure: present
+  databaseReclaimPolicy: retain
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: DatabaseRole
+metadata:
+  name: screener
+  namespace: postgres-system
+  labels:
+    app.kubernetes.io/name: windmill
+    app.kubernetes.io/component: database
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  cluster:
+    name: postgres-cluster
+  name: screener
+  ensure: present
+  login: true
+  passwordSecret:
+    name: screener-db-role
+  databaseRoleReclaimPolicy: retain
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: screener
+  namespace: postgres-system
+  labels:
+    app.kubernetes.io/name: windmill
+    app.kubernetes.io/component: database
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  cluster:
+    name: postgres-cluster
+  name: screener
+  owner: screener
+  ensure: present
+  databaseReclaimPolicy: retain
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: windmill-https
+  namespace: windmill
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - match: Host(`windmill.epaflix.com`)
+      kind: Rule
+      middlewares:
+        - name: security-headers
+          namespace: traefik-system
+        - name: authentik-forwardauth
+          namespace: traefik-system
+      services:
+        - name: windmill-app
+          port: 8000
+  tls: {}
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: windmill-http
+  namespace: windmill
+spec:
+  entryPoints:
+    - web
+  routes:
+    - match: Host(`windmill.epaflix.com`)
+      kind: Rule
+      middlewares:
+        - name: redirect-https
+          namespace: traefik-system
+      services:
+        - name: windmill-app
+          port: 8000

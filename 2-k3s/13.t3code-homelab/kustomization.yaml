@@ -5,11 +5,8 @@ namespace: t3code-homelab
 components:
   - ../13.t3code
 resources:
-  - namespace.yaml
+  - resources.yaml
   - statefulset.yaml
-  - storage.yaml
-  - service.yaml
-  - network-policy.yaml
 
 configMapGenerator:
   - name: t3code-machine-info

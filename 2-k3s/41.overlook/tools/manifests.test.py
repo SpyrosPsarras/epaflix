@@ -126,9 +126,7 @@ class OverlookManifestTests(unittest.TestCase):
         self.assertFalse([rule for rule in rules if "ghcr.io/bnlqn/overlook" in rule.get("matchPackageNames", [])])
 
     def test_argo_lists_overlook(self):
-        apps = ROOT / "2-k3s/11.argocd/apps"
-        self.assertIn("app-overlook.yaml", yaml.safe_load((apps / "kustomization.yaml").read_text())["resources"])
-        app = documents(apps / "app-overlook.yaml")[0]
+        app = next(d for d in documents(ROOT / "2-k3s/11.argocd/apps/resources.yaml") if d["metadata"]["name"] == "overlook")
         self.assertEqual(app["spec"]["source"]["path"], "2-k3s/41.overlook")
         self.assertEqual(app["spec"]["destination"]["namespace"], "overlook")
 

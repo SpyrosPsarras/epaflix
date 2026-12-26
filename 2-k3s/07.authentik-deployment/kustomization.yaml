@@ -3,9 +3,7 @@ kind: Kustomization
 namespace: app-authentik
 resources:
   - volume-backup.yaml
-  - namespace.yaml
-  - storage/pv-pvc.yaml
-  - ingress/outpost-ingressroute.yaml
+  - resources.yaml
   - blueprint-check-cronjob.yaml
 generators:
   - ksops-generator.yaml
@@ -27,3 +25,6 @@ configMapGenerator:
   - name: authentik-blueprint-check-script
     files:
       - files/check_authentik_blueprint.py
+
+components:
+  - ../_volume-backup

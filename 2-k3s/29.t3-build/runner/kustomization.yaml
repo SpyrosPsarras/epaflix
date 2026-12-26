@@ -2,9 +2,7 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: release-runner
 resources:
-  - namespace.yaml
-  - rbac.yaml
-  - network-policy.yaml
+  - resources.yaml
   - deployment.yaml
 configMapGenerator:
   - name: runner-bootstrap

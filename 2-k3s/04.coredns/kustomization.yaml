@@ -3,5 +3,4 @@ kind: Kustomization
 
 
 resources:
-  - coredns-epaflix-domains.yaml
-  - coredns-pdb.yaml
+  - resources.yaml

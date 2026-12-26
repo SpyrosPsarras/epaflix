@@ -1,0 +1,13 @@
+# The backup scripts, shared by every kustomization that runs volume backups.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+configMapGenerator:
+  - name: volume-backup-scripts
+    files:
+      - backup.sh
+      - maintenance.sh
+    options:
+      disableNameSuffixHash: true
+      labels:
+        app.kubernetes.io/component: volume-backup

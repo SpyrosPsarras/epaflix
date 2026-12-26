@@ -1,0 +1,220 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: remote-pi
+  labels:
+    app.kubernetes.io/name: remote-pi
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: DatabaseRole
+metadata:
+  name: cliproxy
+  namespace: postgres-system
+  labels:
+    app.kubernetes.io/name: cliproxy
+    app.kubernetes.io/component: database
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  cluster:
+    name: postgres-cluster
+  name: cliproxy
+  ensure: present
+  login: true
+  passwordSecret:
+    name: cliproxy-db-role
+  databaseRoleReclaimPolicy: retain
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: cliproxy
+  namespace: postgres-system
+  labels:
+    app.kubernetes.io/name: cliproxy
+    app.kubernetes.io/component: database
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  cluster:
+    name: postgres-cluster
+  name: cliproxy
+  owner: cliproxy
+  ensure: present
+  databaseReclaimPolicy: retain
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: critical-service
+  labels:
+    app.kubernetes.io/name: cliproxy
+value: 500000
+preemptionPolicy: PreemptLowerPriority
+globalDefault: false
+description: Services that must keep running when the cluster is short of capacity. Below postgres-database, above high-memory-workload.
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: cliproxy
+  namespace: remote-pi
+  labels:
+    app.kubernetes.io/name: cliproxy
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: cliproxy-ha
+  namespace: remote-pi
+  labels:
+    app.kubernetes.io/name: cliproxy
+rules:
+  - apiGroups: ["coordination.k8s.io"]
+    resources: ["leases"]
+    verbs: ["create"]
+  - apiGroups: ["coordination.k8s.io"]
+    resources: ["leases"]
+    resourceNames: ["cliproxy-leader"]
+    verbs: ["get", "update"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: cliproxy-ha
+  namespace: remote-pi
+  labels:
+    app.kubernetes.io/name: cliproxy
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: cliproxy-ha
+subjects:
+  - kind: ServiceAccount
+    name: cliproxy
+    namespace: remote-pi
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: cliproxy
+  namespace: remote-pi
+  labels:
+    app.kubernetes.io/name: cliproxy
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: cliproxy
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: cliproxy-https
+  namespace: remote-pi
+  labels:
+    app.kubernetes.io/name: cliproxy
+    app.kubernetes.io/component: ingress
+spec:
+  entryPoints:
+    - internal
+  routes:
+    - match: Host(`cliproxy.epaflix.com`)
+      kind: Rule
+      services:
+        - name: cliproxy
+          port: 8317
+  tls: {}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: cpa-manager-plus-data-pithari
+  namespace: remote-pi
+  labels:
+    app.kubernetes.io/name: cpa-manager-plus
+    app.kubernetes.io/component: storage
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: truenas-iscsi
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: cpa-manager-plus-https
+  namespace: remote-pi
+  labels:
+    app.kubernetes.io/name: cpa-manager-plus
+    app.kubernetes.io/component: ingress
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - kind: Rule
+      match: Host(`cpamp.epaflix.com`)
+      priority: 10
+      middlewares:
+        - name: security-headers
+          namespace: traefik-system
+        - name: authentik-forwardauth
+          namespace: traefik-system
+      services:
+        - name: cpa-manager-plus
+          port: 18317
+  tls: {}
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: cpa-manager-plus-outpost-https
+  namespace: remote-pi
+  labels:
+    app.kubernetes.io/name: cpa-manager-plus
+    app.kubernetes.io/component: ingress
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - kind: Rule
+      match: Host(`cpamp.epaflix.com`) && PathPrefix(`/outpost.goauthentik.io/`)
+      priority: 15
+      services:
+        - name: authentik-server
+          namespace: app-authentik
+          port: 80
+  tls: {}
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: cpa-manager-plus-http
+  namespace: remote-pi
+  labels:
+    app.kubernetes.io/name: cpa-manager-plus
+    app.kubernetes.io/component: ingress
+spec:
+  entryPoints:
+    - web
+  routes:
+    - kind: Rule
+      match: Host(`cpamp.epaflix.com`)
+      middlewares:
+        - name: redirect-https
+          namespace: traefik-system
+      services:
+        - name: cpa-manager-plus
+          port: 18317

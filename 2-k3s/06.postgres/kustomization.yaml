@@ -3,14 +3,10 @@ kind: Kustomization
 namespace: postgres-system
 resources:
   - namespace.yaml
-  - services/postgres-lb-rw.yaml
-  - services/postgres-lb-ro.yaml
-  - services/postgres-lb-r.yaml
+  - resources.yaml
   - cluster/postgres-object-store.yaml
-  - cluster/postgres-priority-class.yaml
   - cluster/postgres-cluster.yaml
   - cluster/postgres-pooler.yaml
-  - backup/backup-schedule.yaml
   - databases/servarr.yaml
 
 generators:

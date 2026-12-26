@@ -145,7 +145,7 @@ class AgentChecks:
                     self.assertIn("/".join(filter(None, ["/state", mount.get("subPath")])), prepare["command"], container["name"])
 
     def test_state_pvc(self):
-        pvc = resource(f"{self.APP}/pvc.yaml", "PersistentVolumeClaim", "openclaw-state-pithari")
+        pvc = resource(f"{self.APP}/resources.yaml", "PersistentVolumeClaim", "openclaw-state-pithari")
         self.assertEqual(pvc["spec"]["storageClassName"], "truenas-iscsi")
         claims = [v["persistentVolumeClaim"]["claimName"] for v in self.pod["volumes"] if "persistentVolumeClaim" in v]
         self.assertEqual(claims, ["openclaw-state-pithari"])

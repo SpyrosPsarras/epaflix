@@ -4,7 +4,6 @@ The image release checks the image; this checks the GitOps side: the copy runs b
 container, as a user the consumers can read, into an emptyDir that every consumer mounts read-only,
 from an image pinned by digest and pulled with the listed Secret. Spec: repository isolation P3, Part C.
 """
-import re
 import unittest
 from pathlib import Path
 

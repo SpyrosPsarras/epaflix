@@ -3,7 +3,7 @@ name: upstream-release-watch
 
 on:
   schedule:
-    - cron: "40 8 * * 1" # Mondays 08:40 UTC (k3s-stable-drift 08:00)
+    - cron: "40 8 * * 1" # Mondays 08:40 UTC
   workflow_dispatch: {}
 
 permissions:

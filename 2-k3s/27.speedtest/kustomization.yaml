@@ -3,10 +3,7 @@ kind: Kustomization
 namespace: speedtest
 
 resources:
-  - namespace.yaml
-  - deployment.yaml
-  - service.yaml
-  - ingress.yaml
+  - resources.yaml
 
 images:
   - name: ghcr.io/librespeed/speedtest

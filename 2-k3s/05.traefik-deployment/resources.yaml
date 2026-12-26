@@ -1,0 +1,315 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: traefik-system
+  labels:
+    name: traefik-system
+---
+apiVersion: traefik.io/v1alpha1
+kind: TLSOption
+metadata:
+  name: default
+  namespace: traefik-system
+spec:
+  minVersion: VersionTLS12
+  maxVersion: VersionTLS13
+  cipherSuites:
+    - TLS_AES_128_GCM_SHA256
+    - TLS_AES_256_GCM_SHA384
+    - TLS_CHACHA20_POLY1305_SHA256
+    - TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256
+    - TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384
+    - TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256
+    - TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256
+    - TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384
+    - TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256
+  curvePreferences:
+    - CurveP521
+    - CurveP384
+  sniStrict: false
+  preferServerCipherSuites: true
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: redirect-https
+  namespace: traefik-system
+spec:
+  redirectScheme:
+    scheme: https
+    permanent: true
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: security-headers
+  namespace: traefik-system
+spec:
+  headers:
+    sslRedirect: true
+    browserXssFilter: true
+    contentTypeNosniff: true
+    forceSTSHeader: true
+    stsIncludeSubdomains: true
+    stsSeconds: 31536000
+    customResponseHeaders:
+      X-Robots-Tag: "noindex,nofollow,nosnippet,noarchive,notranslate,noimageindex"
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: authentik-forwardauth
+  namespace: traefik-system
+spec:
+  forwardAuth:
+    address: http://authentik-server.app-authentik.svc.cluster.local/outpost.goauthentik.io/auth/traefik
+    trustForwardHeader: true
+    authResponseHeaders:
+      - X-authentik-username
+      - X-authentik-groups
+      - X-authentik-entitlements
+      - X-authentik-email
+      - X-authentik-name
+      - X-authentik-uid
+      - X-authentik-jwt
+      - X-authentik-meta-jwks
+      - X-authentik-meta-outpost
+      - X-authentik-meta-provider
+      - X-authentik-meta-app
+      - X-authentik-meta-version
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: epaflix-wildcard
+  namespace: traefik-system
+spec:
+  secretName: epaflix-wildcard-tls
+  issuerRef:
+    name: letsencrypt-dns
+    kind: ClusterIssuer
+  dnsNames:
+    - epaflix.com
+    - "*.epaflix.com"
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: https-redirect-epaflix
+spec:
+  entryPoints:
+    - web
+  routes:
+    - match: HostRegexp(`{subdomain:[a-z0-9-]+}.epaflix.com`) || Host(`epaflix.com`)
+      kind: Rule
+      middlewares:
+        - name: redirect-https
+          namespace: traefik-system
+      services:
+        - kind: TraefikService
+          name: noop@internal
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: traefik-dashboard-protected
+  namespace: traefik-system
+spec:
+  entryPoints:
+    - internal
+  routes:
+    - match: Host(`traefik.epaflix.com`)
+      kind: Rule
+      priority: 10
+      middlewares:
+        - name: security-headers
+          namespace: traefik-system
+        - name: authentik-forwardauth
+          namespace: traefik-system
+      services:
+        - kind: TraefikService
+          name: api@internal
+  tls: {}
+
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: traefik-dashboard-outpost
+  namespace: traefik-system
+spec:
+  entryPoints:
+    - internal
+  routes:
+    - match: Host(`traefik.epaflix.com`) && PathPrefix(`/outpost.goauthentik.io/`)
+      kind: Rule
+      priority: 15
+      services:
+        - name: authentik-server
+          namespace: app-authentik
+          port: 80
+  tls: {}
+---
+apiVersion: v1
+kind: Endpoints
+metadata:
+  name: truenas-ui
+  namespace: traefik-system
+subsets:
+  - addresses:
+      - ip: 192.168.10.200
+    ports:
+      - name: https
+        port: 8443
+        protocol: TCP
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: truenas-ui
+  namespace: traefik-system
+  labels:
+    app: truenas-ui
+spec:
+  type: ClusterIP
+  clusterIP: None
+  ports:
+    - name: https
+      port: 8443
+      protocol: TCP
+
+---
+apiVersion: traefik.io/v1alpha1
+kind: ServersTransport
+metadata:
+  name: truenas-insecure
+  namespace: traefik-system
+spec:
+  insecureSkipVerify: true
+  serverName: truenas.epaflix.com
+
+---
+# LAN DNS points at 192.168.10.102, which exposes only the internal listener.
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: truenas-internal-https
+  namespace: traefik-system
+spec:
+  entryPoints:
+    - internal
+  routes:
+    - match: Host(`truenas.epaflix.com`)
+      kind: Rule
+      middlewares:
+        - name: security-headers
+          namespace: traefik-system
+      services:
+        - name: truenas-ui
+          port: 8443
+          scheme: https
+          serversTransport: truenas-insecure
+  tls: {}
+---
+apiVersion: v1
+kind: Endpoints
+metadata:
+  name: pdm-ui
+  namespace: traefik-system
+subsets:
+  - addresses:
+      - ip: 192.168.10.22
+    ports:
+      - name: https
+        port: 8443
+        protocol: TCP
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pdm-ui
+  namespace: traefik-system
+  labels:
+    app: pdm-ui
+spec:
+  type: ClusterIP
+  clusterIP: None
+  ports:
+    - name: https
+      port: 8443
+      protocol: TCP
+
+---
+apiVersion: traefik.io/v1alpha1
+kind: ServersTransport
+metadata:
+  name: pdm-insecure
+  namespace: traefik-system
+spec:
+  insecureSkipVerify: true
+  serverName: pdm.epaflix.com
+
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: pdm-https
+  namespace: traefik-system
+spec:
+  entryPoints:
+    - internal
+  routes:
+    - match: Host(`pdm.epaflix.com`)
+      kind: Rule
+      priority: 10
+      middlewares:
+        - name: security-headers
+          namespace: traefik-system
+        - name: authentik-forwardauth
+          namespace: traefik-system
+      services:
+        - name: pdm-ui
+          port: 8443
+          scheme: https
+          serversTransport: pdm-insecure
+  tls: {}
+
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: pdm-outpost-https
+  namespace: traefik-system
+spec:
+  entryPoints:
+    - internal
+  routes:
+    - match: Host(`pdm.epaflix.com`) && PathPrefix(`/outpost.goauthentik.io/`)
+      kind: Rule
+      priority: 15
+      services:
+        - name: authentik-server
+          namespace: app-authentik
+          port: 80
+  tls: {}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: traefik
+  namespace: traefik-system
+  labels:
+    app.kubernetes.io/name: traefik
+spec:
+  namespaceSelector:
+    matchNames:
+      - traefik-system
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: traefik
+  endpoints:
+    - port: metrics
+      path: /metrics
+      interval: 30s

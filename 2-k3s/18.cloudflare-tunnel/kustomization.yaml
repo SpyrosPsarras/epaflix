@@ -3,8 +3,7 @@ kind: Kustomization
 namespace: cloudflare-tunnel
 
 resources:
-  - namespace.yaml
-  - configmap.yaml
+  - resources.yaml
   - deployment.yaml
 
 generators:

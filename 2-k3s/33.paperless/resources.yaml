@@ -1,0 +1,199 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: paperless
+  labels:
+    app: paperless
+  annotations:
+    # before the wave -2 Secrets: ArgoCD orders by wave before kind
+    argocd.argoproj.io/sync-wave: "-3"
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: DatabaseRole
+metadata:
+  name: paperless
+  namespace: postgres-system
+  labels:
+    app.kubernetes.io/name: paperless
+    app.kubernetes.io/component: database
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  cluster:
+    name: postgres-cluster
+  name: paperless
+  ensure: present
+  login: true
+  passwordSecret:
+    name: paperless-db-role
+  databaseRoleReclaimPolicy: retain
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: paperless
+  namespace: postgres-system
+  labels:
+    app.kubernetes.io/name: paperless
+    app.kubernetes.io/component: database
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  cluster:
+    name: postgres-cluster
+  name: paperless
+  owner: paperless
+  ensure: present
+  databaseReclaimPolicy: retain
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: paperless-backup
+  namespace: paperless
+  labels:
+    app: paperless-backup
+spec:
+  schedule: "30 3 * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 3600
+      template:
+        metadata:
+          labels:
+            app: paperless-backup
+        spec:
+          restartPolicy: Never
+          enableServiceLinks: false
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            seccompProfile: {type: RuntimeDefault}
+          containers:
+            - name: backup
+              image: restic/restic:0.18.1
+              command:
+                - sh
+                - -ec
+                - |
+                  restic cat config >/dev/null 2>&1 || restic init
+                  # The search index is rebuilt with document_index reindex and the logs are in Loki.
+                  restic backup /srv/paperless --exclude /srv/paperless/data/index --exclude /srv/paperless/data/log \
+                    --host paperless --tag files --quiet
+                  restic snapshots --host paperless --tag files --latest 1 --compact
+                  if [ "$(date -u +%u)" = 7 ]; then
+                    restic check --read-data
+                    restic forget --host paperless --tag files --group-by host,paths,tags \
+                      --keep-daily 14 --keep-weekly 8 --keep-monthly 12 --prune --quiet
+                  fi
+              env:
+                - {name: RESTIC_REPOSITORY, value: "s3:https://minio.epaflix.com/paperless-backups"}
+                - {name: RESTIC_CACHE_DIR, value: /work/cache}
+                - {name: TMPDIR, value: /work}
+                - name: RESTIC_PASSWORD
+                  valueFrom:
+                    secretKeyRef: {name: paperless-backup, key: password}
+                - name: AWS_ACCESS_KEY_ID
+                  valueFrom:
+                    secretKeyRef: {name: paperless-backup, key: access-key}
+                - name: AWS_SECRET_ACCESS_KEY
+                  valueFrom:
+                    secretKeyRef: {name: paperless-backup, key: secret-key}
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: [ALL]
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 256Mi
+                limits:
+                  memory: 1Gi
+              volumeMounts:
+                - {name: data, mountPath: /srv/paperless, readOnly: true}
+                - {name: work, mountPath: /work}
+          volumes:
+            - name: data
+              persistentVolumeClaim:
+                claimName: paperless-data
+                readOnly: true
+            - name: work
+              emptyDir:
+                sizeLimit: 2Gi
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: paperless-https
+  namespace: paperless
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - match: Host(`paperless.epaflix.com`)
+      kind: Rule
+      priority: 10
+      middlewares:
+        - name: security-headers
+          namespace: traefik-system
+      services:
+        - name: paperless
+          port: 8000
+  tls: {}
+---
+# PAPERLESS_DISABLE_REGULAR_LOGIN leaves the Django admin login open, so no client gets /admin/.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: paperless-block-admin
+  namespace: paperless
+spec:
+  ipAllowList:
+    sourceRange:
+      - 127.0.0.1/32
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: paperless-admin-https
+  namespace: paperless
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - match: Host(`paperless.epaflix.com`) && PathPrefix(`/admin/`)
+      kind: Rule
+      priority: 20
+      middlewares:
+        - name: paperless-block-admin
+      services:
+        - name: paperless
+          port: 8000
+  tls: {}
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: paperless-http
+  namespace: paperless
+spec:
+  entryPoints:
+    - web
+  routes:
+    - match: Host(`paperless.epaflix.com`)
+      kind: Rule
+      middlewares:
+        - name: redirect-https
+          namespace: traefik-system
+      services:
+        - name: paperless
+          port: 8000

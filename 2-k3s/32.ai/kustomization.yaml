@@ -28,3 +28,6 @@ images:
     newTag: v0.14.3-ollama@sha256:6f79c8b0748f41dc4816b523e4d20e88c108881122b9514f3d46ff8e2c615ab1
   - name: ghcr.io/valkey-io/valkey
     newTag: 9.2.2@sha256:4f4df4329a2987d49cc51196136f523cbba2f8bd331cca23a7d85ca058e2d28d
+
+components:
+  - ../_volume-backup

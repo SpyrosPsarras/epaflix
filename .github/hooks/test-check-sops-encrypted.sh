@@ -80,9 +80,7 @@ YAML
 }
 
 plaintext_templates=(
-  "2-k3s/05.traefik-deployment/certificates/cloudflare-origin-cert.yaml"
   "2-k3s/06.postgres/cluster/postgres-secret.yaml"
-  "2-k3s/07.authentik-deployment/secret-app.yaml"
   "2-k3s/11.argocd/oidc-secret.yaml"
 )
 

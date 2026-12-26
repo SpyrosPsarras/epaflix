@@ -2,24 +2,15 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
-  - namespace.yaml
+  - resources.yaml
   - alertmanager-config/custom-alerts.yaml
   - alertmanager-config/tls-alerts.yaml
   - alertmanager-config/loki-log-alerts.yaml
-  - ingress/grafana-ingressroute.yaml
   - ingress/prometheus-ingressroute.yaml
-  - pve-exporter/service.yaml
   - pve-exporter/deployment.yaml
   - pve-exporter/servicemonitor.yaml
   - ntfy.yaml
-  - ingress/ntfy-ingressroute.yaml
   - control-plane-endpointslices.yaml
-  - truenas-exporters.yaml
-  - shypowder-exporter.yaml
-  - proxmox-node-exporter.yaml
-  - nvidia-gpu-exporter/deployment.yaml
-  - nvidia-gpu-exporter/service.yaml
-  - nvidia-gpu-exporter/servicemonitor.yaml
 
 images:
   - name: docker.io/utkuozdemir/nvidia_gpu_exporter

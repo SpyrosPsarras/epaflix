@@ -28,8 +28,8 @@ class RbacTest(unittest.TestCase):
     def test_rbac_application_is_manual_and_separate_from_runtime_namespace_transformation(self):
         self.render()
         apps = ROOT.parent / '11.argocd/apps'
-        self.assertIn('app-t3code-homelab-access.yaml', yaml.safe_load((apps / 'kustomization.yaml').read_text())['resources'])
-        app = yaml.safe_load((apps / 'app-t3code-homelab-access.yaml').read_text())
+        app = next(d for d in yaml.safe_load_all((apps / 'resources.yaml').read_text())
+                   if d['metadata']['name'] == 't3code-homelab-access')
         self.assertEqual(app['spec']['source']['path'], '2-k3s/13.t3code-homelab/rbac')
         self.assertEqual(app['spec']['source']['targetRevision'], 'deployed')
         self.assertNotIn('automated', app['spec']['syncPolicy'])

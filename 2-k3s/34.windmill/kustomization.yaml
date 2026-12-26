@@ -3,9 +3,7 @@ kind: Kustomization
 
 # No top-level namespace: the DatabaseRoles, Database and role Secret must land in postgres-system.
 resources:
-  - namespace.yaml
-  - database.yaml
-  - ingressroute.yaml
+  - resources.yaml
   - network-policy.yaml
   - deploy-cronjob.yaml
 
