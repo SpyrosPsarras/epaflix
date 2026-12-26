@@ -20,6 +20,8 @@ skipped for its 4 cores. Test temp files in RAM made packages 0.62x the time.
    `rsync --delete` to the same absolute paths on the runner. Remote `node_modules` and build caches stay.
 4. Runs the command over SSH in the same directory with the caller's `PATH`. The remote stdin stays open while the
    client lives; when it closes, the runner stops the command's process group.
+   `GRADLE_OPTS` turns the Gradle daemon off, because daemons left behind by earlier jobs filled the 8 GiB limit on
+   2026-12-26. Setting `GRADLE_OPTS` inside the command replaces that default.
 
 The runner image is the T3 image's Node base plus the same Debian packages, so tools
 behave the same. Language toolchains come from the T3 pod's `~/.local/sdk`, so a runner always has the version the

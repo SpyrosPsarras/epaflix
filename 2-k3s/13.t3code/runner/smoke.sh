@@ -43,6 +43,9 @@ echo 'ok: exit code, stdout and stderr come back'
 [[ $(c 'cd ~/proj && PATH=$HOME/.local/sdk/fake/bin:$PATH t3-offload hello 2>/dev/null') == toolchain-ok ]] || fail 'toolchain sync'
 echo 'ok: ~/.local/sdk and PATH follow the command'
 
+[[ $(c 'cd ~/proj && t3-offload printenv GRADLE_OPTS 2>/dev/null') == -Dorg.gradle.daemon=false ]] || fail 'Gradle daemon default'
+echo 'ok: the Gradle daemon is off by default'
+
 c 'cd ~/proj && rm gone && t3-offload sh -c "test -f keep && test ! -e gone && mkdir -p node_modules && touch node_modules/cached" 2>/dev/null' || fail 'delete sync'
 c 'cd ~/proj && t3-offload test -e node_modules/cached 2>/dev/null' || fail 'remote node_modules kept'
 echo 'ok: deleted files are removed remotely, remote node_modules survive'

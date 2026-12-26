@@ -40,7 +40,8 @@ flock -u 9
 echo "t3-offload: running on $best (load score $best_score)" >&2
 rsync -a --delete --mkpath --exclude=.git --exclude=node_modules -e "$rsh" "$root/" "$best:$root/"
 # Remote stdin stays open while this client lives; when it closes, the watcher stops the command's process group.
-remote='root=$1 here=$2; export PATH=$3; shift 3
+# A Gradle daemon leaves the process group and would keep its heap on the runner after the job.
+remote='root=$1 here=$2; export PATH=$3 GRADLE_OPTS=-Dorg.gradle.daemon=false; shift 3
 mkdir -p ~/.cache/t3-offload && printf %s "$root" > ~/.cache/t3-offload/$(printf %s "$root" | sha256sum | cut -c1-16).root
 cd "$here" || exit 1
 exec 4<&0

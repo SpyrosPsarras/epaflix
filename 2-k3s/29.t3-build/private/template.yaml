@@ -38,6 +38,8 @@ spec:
                 - --dockerfile=Dockerfile
                 - --no-push
                 - --oci-layout-path=/out
+                # Otherwise Kaniko holds every compressed layer in memory; mt-translate's torch and model layers passed 4 GiB.
+                - --compressed-caching=false
                 - --verbosity=error
               securityContext:
                 allowPrivilegeEscalation: false
