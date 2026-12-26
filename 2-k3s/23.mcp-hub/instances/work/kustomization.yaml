@@ -11,6 +11,9 @@ resources:
   - ../skills
   - ../outlook
 
+components:
+  - ../image
+
 configMapGenerator:
   - name: mcp-hub-instance-settings
     literals:

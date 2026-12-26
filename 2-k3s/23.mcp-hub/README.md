@@ -50,10 +50,11 @@ built from both merged PRs with both features in its source, and the desktops
 follow the pin in `main` ([local clients](instances/local-clients.md#pi-skills-package-on-desktops)).
 
 The hub code lives in the private Forgejo repo `homelab/mcp-hub`, which builds
-one image for all hub containers. Homelab runs that image: it lists the
-component `instances/image`, which pins the digest. Work still runs the copies
-in `files/` and `instances/*/*.py`, so a hub change goes to both places until
-work has switched too. `files/hub_services.py` stays here. The image does not
+one image for all hub containers. Both hubs run that image through the
+component `instances/image`, which pins the digest. The old copies in `files/`
+and `instances/*/*.py` are no longer used and will be removed, except
+`files/hub_services.py` and what the Google `raw` container mounts.
+`files/hub_services.py` stays here. The image does not
 contain it, so the component mounts it at `/contract`, and a pod without that
 mount does not start. To roll back a bad release, pin the previous digest.
 

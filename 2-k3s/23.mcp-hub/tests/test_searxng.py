@@ -90,10 +90,6 @@ class SearchTests(unittest.TestCase):
                 self.assertEqual(template["metadata"]["labels"], selector)
                 service = next(doc for doc in docs if doc["kind"] == "Service" and doc["metadata"]["name"] == "searxng-mcp")
                 self.assertEqual(service["spec"]["selector"], selector)
-                if environment == "work":  # homelab runs the image, see test_image.py
-                    runner = next(volume["configMap"]["name"] for volume in pod["volumes"] if volume["name"] == "runner")
-                    config = next(doc for doc in docs if doc["kind"] == "ConfigMap" and doc["metadata"]["name"] == runner)
-                    self.assertIn("searxng.py", config["data"])
                 for doc in docs:
                     self.assertNotEqual(doc["kind"], "Secret")
                     if doc["kind"] != "Namespace":

@@ -128,7 +128,9 @@ patches:
                 $patch: delete
               - name: py
                 $patch: delete
-  - patch: |-
+  # Only homelab has this one. A patch with a target is skipped where nothing matches.
+  - target: {kind: Deployment, name: workspace-mcp}
+    patch: |-
       apiVersion: apps/v1
       kind: Deployment
       metadata:
@@ -162,5 +164,47 @@ patches:
                   items:
                     - key: hub_services.py
                       path: hub_services.py
+              - name: py
+                $patch: delete
+  # Only work has this one.
+  - target: {kind: Deployment, name: outlook-mcp}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: outlook-mcp
+      spec:
+        template:
+          spec:
+            imagePullSecrets:
+              - name: mcp-hub-registry-pull
+            containers:
+              - name: gateway
+                image: git.epaflix.com/homelab/mcp-hub
+                command: [python, /app/outlook_gateway.py]
+                env:
+                  - name: PYTHONPATH
+                    value: /contract:/app:/opt/mcp
+                volumeMounts:
+                  - name: contract
+                    mountPath: /contract
+                    readOnly: true
+                  - mountPath: /app
+                    $patch: delete
+                  - mountPath: /runner/gateway.py
+                    $patch: delete
+                  - mountPath: /opt/py
+                    $patch: delete
+            volumes:
+              - name: contract
+                configMap:
+                  name: mcp-hub-app
+                  items:
+                    - key: hub_services.py
+                      path: hub_services.py
+              - name: app
+                $patch: delete
+              - name: runner
+                $patch: delete
               - name: py
                 $patch: delete
