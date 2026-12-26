@@ -1,0 +1,24 @@
+apiVersion: v1
+kind: Secret
+metadata:
+    name: mcp-hub-source-reader
+    namespace: release-runner
+type: Opaque
+stringData:
+    username: ENC[AES256_GCM,data:g0xe/SPgNQPz7V66mXk=,iv:LjILa7vYkhKov7T7T+yAhejRCSFEa+dwZvMG6fuMFdQ=,tag:uRwWbSEAhpX0OxZEb+ITPQ==,type:str]
+    password: ENC[AES256_GCM,data:BWCDLYFOF+QANw7zYPExSuTrLdtdRtquniB4f+jpNI3cCv0Zaj7tXw==,iv:xjRRB7o37bJRw6c8VFWusERIYt9UjeFhEcefRVLmRJs=,tag:cD4SUivEsBiZ49CfQIT7wA==,type:str]
+sops:
+    age:
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBwZFMrWHl5d3VQY1hZa1lq
+            WVdLekFZWjVvNVdMYVd5VjNYNXJiQUxnalNZCmJtWnV6SkhKUyt4Mk1ydjc3bGU1
+            NFp3eXBraUYwU3VSUithczNtZkhhdG8KLS0tIE1oMWR3QWlOTGFQbXBtVFlHWWhY
+            d0QyeEYreGpWQnpobUlLcVFqYys3VUUKPq1t8q0LhVfK4sEmDQlw0zpQJBNZgyfS
+            rT2Jpg43lf/tajNkGEI2/beFZ6oMDOm5FmuO5Zn4dRYKR/A2ACd8Uw==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1586thf5vkcdf5lcn3zwjpu8ltkwyq8efrhj8lr0vdrrt9k5f3qgsxeg7gx
+    encrypted_regex: ^(data|stringData)$
+    lastmodified: "2026-12-26T09:41:38Z"
+    mac: ENC[AES256_GCM,data:1GQk3HM28ZPzmfsiFVLQKHtv3jLBdDFKJmcFcSxszvgBAi6GYs4eeBt4wGOqv2suaHydO2JBV0piX380R6XARK7Zp+rvU3pz74ULVOX1JC4+mC1cfAC46tSldH6XH+RgPzzfU6mYr39/3/4sUTZzGlCqOMl4X1Abg1wPlKNKFCI=,iv:MWFM1sd8Qv1w8x8NCgAuqz7DmBvVK7W7nmnemnAaOjo=,tag:Lp9qHAQNfGhuPL0PR2Yrsg==,type:str]
+    version: 3.13.3

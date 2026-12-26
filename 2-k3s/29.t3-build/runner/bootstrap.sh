@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Assembles the runner's tools from pins. Runs once per pod, before the runner starts.
-# Every download is checked against a SHA-256 here. Both checkouts must be the exact pinned commit.
+# Every download is checked against a SHA-256 here. The tools checkout must be the exact pinned commit.
 set -euo pipefail
 umask 022
 export HOME=/tmp GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0
 root=${RUNNER_ROOT:-/opt/runner}
 # Init containers can run again on the same pod and volume. Start clean every time.
-for part in bin dl deps epaflix tools; do
+for part in bin dl deps tools; do
   [[ ! -e $root/$part ]] || { chmod -R u+w "$root/$part"; rm -rf "$root/$part"; }
 done
 mkdir -p "$root/bin" "$root/dl"
@@ -43,8 +43,6 @@ checkout() { # directory url commit [credential directory]
   [[ -z ${4:-} ]] || git -C "$1" config --unset credential.helper
 }
 
-# The reviewed sandbox manifests the tools compare the live cluster with.
-checkout "$root/epaflix" https://github.com/SpyrosPsarras/epaflix.git "$EPAFLIX_COMMIT"
 # The release tools, from the private repository with its read-only account.
 checkout "$root/tools" https://git.epaflix.com/homelab/homelab-infra.git "$TOOLS_COMMIT" /credentials/tools-reader
 install -m 0555 "$root/tools/release/runner/vault" "$root/bin/vault"
