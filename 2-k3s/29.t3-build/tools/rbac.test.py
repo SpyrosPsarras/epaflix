@@ -189,7 +189,7 @@ class BuilderRbacTest(unittest.TestCase):
         for init in pod['initContainers']:
             self.assertNotIn('api', [m['name'] for m in init['volumeMounts']])
             self.assertFalse({'source-reader', 'sync-source-reader', 'bread-source-reader', 'paperless-ingest-source-reader',
-                              'proxy-runtime-source-reader', 'registry-publisher', 'registry-consumer', 'registration'}
+                              'proxy-runtime-source-reader', 'mcp-hub-source-reader', 'registry-publisher', 'registry-consumer', 'registration'}
                              & {m['name'] for m in init['volumeMounts']})
         for container in (*pod['initContainers'], runner):
             self.assertRegex(container['image'], r'@sha256:[0-9a-f]{64}$')
@@ -198,10 +198,10 @@ class BuilderRbacTest(unittest.TestCase):
         volumes = {v['name']: v for v in pod['volumes']}
         self.assertEqual({n for n, v in volumes.items() if 'secret' in v},
                          {'registration', 'tools-reader', 'source-reader', 'sync-source-reader', 'bread-source-reader',
-                          'paperless-ingest-source-reader', 'proxy-runtime-source-reader', 'registry-publisher', 'registry-consumer'})
+                          'paperless-ingest-source-reader', 'proxy-runtime-source-reader', 'mcp-hub-source-reader', 'registry-publisher', 'registry-consumer'})
         env = {e['name']: e['value'] for c in (*pod['initContainers'], runner) for e in c.get('env', [])}
-        for pin in ('EPAFLIX_COMMIT', 'TOOLS_COMMIT'):
-            self.assertRegex(env[pin], r'^[0-9a-f]{40}$')
+        self.assertRegex(env['TOOLS_COMMIT'], r'^[0-9a-f]{40}$')
+        self.assertNotIn('EPAFLIX_CHECKOUT', env)  # the tools then follow branch deployed
         self.assertEqual(env['RELEASE_IDENTITY'], 'system:serviceaccount:release-runner:runner')
         policies = {d['metadata']['name']: d['spec'] for d in docs if d['kind'] == 'NetworkPolicy'}
         self.assertEqual(policies['default-deny'], {'podSelector': {}, 'policyTypes': ['Ingress', 'Egress']})
@@ -235,7 +235,7 @@ class BuilderRbacTest(unittest.TestCase):
                 (tmp / 'bin' / name).chmod(0o755)
             pin = 'a' * 40
             env = {'PATH': f"{tmp / 'bin'}:{os.environ['PATH']}", 'RUNNER_ROOT': str(tmp / 'root'), 'PIN': pin,
-                   'EPAFLIX_COMMIT': pin, 'TOOLS_COMMIT': pin}
+                   'TOOLS_COMMIT': pin}
             for attempt in (1, 2):
                 result = subprocess.run(['bash', str(ROOT / 'runner/bootstrap.sh')], env=env, capture_output=True)
                 self.assertEqual(result.returncode, 0, (attempt, result.stderr.decode()[-300:]))

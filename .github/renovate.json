@@ -55,13 +55,6 @@
       }
     },
     {
-      "description": "The python image in the private build template never auto-merges. The release runner compares the live template with EPAFLIX_COMMIT (2-k3s/29.t3-build/runner/deployment.yaml) and refuses to release on a difference. After the merge, move EPAFLIX_COMMIT to a commit that contains it.",
-      "matchFileNames": ["2-k3s/29.t3-build/private/template.yaml"],
-      "matchPackageNames": ["python"],
-      "groupName": "private build template python",
-      "automerge": false
-    },
-    {
       "description": "These two release very often, so weekly is enough. Changelogs stay off for the reason given for mend-renovate-ce below (#595).",
       "matchPackageNames": ["ghcr.io/renovatebot/renovate", "ghcr.io/ggml-org/llama.cpp"],
       "schedule": ["after 2am and before 6am on monday"],
