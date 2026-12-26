@@ -1,0 +1,24 @@
+apiVersion: v1
+kind: Secret
+metadata:
+    name: gpu-arbiter-source-reader
+    namespace: release-runner
+type: Opaque
+stringData:
+    username: ENC[AES256_GCM,data:6c3AkAB+R/6HV2Q6Z0rVbssP,iv:CbWDtqVliCTDBegyyc6TwUwquXd68MU8+rMw/yRD234=,tag:dNbCJwBpux0mTlXUwRTt/A==,type:str]
+    password: ENC[AES256_GCM,data:g0+IE8DIlIyeCmnzop/7mjPMcdjvaIlhJCd0tD3RbmMVxddtpBIypQ==,iv:biOwpZEvLuBt4Ar3qwYPI4+hbT+tcP7DBENcO5qunVw=,tag:KunLRskt+ktSDhJm3XygPQ==,type:str]
+sops:
+    age:
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBRTVI5MCtOK0UwRVdGVjZM
+            MTJEZmQ0L1FxejZUZi95bSsvb1lwbGk0OWgwCmtHSHVuSjZrWThBOUllRTlCdXli
+            OElMMDgrZE5kZDFFd3hvb3IvRTRhRDgKLS0tIEtnamJ1QlVWVGJhbEQrWkdJeVlX
+            UXZycmc4RFdRRGp3b1BLbWxOeVhmdzgK8dFL8feQYZqa6SCY8mswkKl+EvuC7CVx
+            tS8HRMXuDza3nQiQig4+na1KpOpMm0lVG99CXydFHd4cZlHK/3ltGg==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1586thf5vkcdf5lcn3zwjpu8ltkwyq8efrhj8lr0vdrrt9k5f3qgsxeg7gx
+    encrypted_regex: ^(data|stringData)$
+    lastmodified: "2026-12-26T19:43:37Z"
+    mac: ENC[AES256_GCM,data:tdEeDGh/8s+syTR/Q47bV499xhoNVzVORJxPoqyhxD5RpqZPKT3U0CZJBlYDIEcz1BW0UOKwld/8T8hV2kp/AkM7obLrfUw2g3If9Lc2x2HdxeGQrAadIe6vY3KAZhqWCuMFv5PBHGjHCyDmyATKbtnM8BsVGL17h3pSaMV5QIQ=,iv:D8keq2mPjs8S/Fxx4lEXGsGqjHvww1msF9aI2X1UA58=,tag:+kvgiz5SzhV6oM8Mn28s+w==,type:str]
+    version: 3.13.3

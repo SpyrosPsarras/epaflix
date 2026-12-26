@@ -10,7 +10,7 @@ metadata:
 files:
   - secrets.enc.yaml
   - volume-backup.enc.yaml
-  # The release runner's registration (one connection per repository) and its nine account logins, for namespace release-runner (29.t3-build).
+  # The release runner's registration (one connection per repository) and its eleven account logins, for namespace release-runner (29.t3-build).
   - runner-registration.enc.yaml
   - runner-tools-reader.enc.yaml
   - runner-source-reader.enc.yaml
@@ -19,6 +19,8 @@ files:
   - runner-paperless-ingest-source-reader.enc.yaml
   - runner-proxy-runtime-source-reader.enc.yaml
   - runner-mcp-hub-source-reader.enc.yaml
+  - runner-gpu-arbiter-source-reader.enc.yaml
+  - runner-mt-translate-source-reader.enc.yaml
   - runner-registry-publisher.enc.yaml
   - runner-registry-consumer.enc.yaml
   # Pull-only login for the bread code image, for namespace bread (20.bread is a SOPS-free overlay).
