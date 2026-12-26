@@ -30,4 +30,4 @@ images:
     newTag: 1.38.0@sha256:e76e68c8b9f3423f08ac5b601bccf1b15c7e1cc9e02bab147ac3fb064d7f4569
   # Built and published by SpyrosPsarras/openclaw-discord-image; Renovate moves the digest.
   - name: ghcr.io/spyrospsarras/openclaw-discord
-    digest: sha256:0516fa13a341a7ad3d3b88284b9fff0cbb85e1721102a721b662d17cbd5d43af
+    digest: sha256:11c8c6f1a2927bb4228d0ffbd32f72e9c3de814d9b9f236395ec76dd3ca0bdbb
