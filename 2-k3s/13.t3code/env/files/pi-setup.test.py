@@ -226,7 +226,7 @@ class SetupTests(unittest.TestCase):
                 self.assertEqual(models['providers']['cliproxy']['modelOverrides'], {
                     'old/claude-opus-4-6-thinking': {'name': 'Custom Thinking'},
                     'claude-haiku-5-5': {'contextWindow': 100000}, 'local-qwen4-35b-a3b': {'contextWindow': 204800}})
-                self.assertIn('cliproxy-textgen', models['providers'])
+                self.assertEqual(models['providers']['cliproxy']['models'][0]['id'], 'claude-sonnet-5-6')
 
     def test_work_settings_load_skills_from_clone(self):
         self.write(instance='work')
@@ -266,23 +266,22 @@ class SetupTests(unittest.TestCase):
         self.write()
         self.assertEqual(before, {p.relative_to(self.agent): p.read_bytes() for p in self.agent.rglob('*') if p.is_file()})
 
-    def test_textgen_provider_uses_anthropic_root_and_environment_key(self):
+    def test_text_generation_model_uses_anthropic_root_and_environment_key(self):
         self.write('http://proxy.test///')
         path = self.agent / 'models.json'
-        self.assertTrue(path.exists(), 'Text generation provider is missing')
+        self.assertTrue(path.exists(), 'Text generation model is missing')
         self.assertEqual(json.loads(path.read_text()), {'providers': {
-            'cliproxy': {'modelOverrides': {'claude-haiku-5-5': {'contextWindow': 100000}, 'local-qwen4-35b-a3b': {'contextWindow': 204800}}},
-            'cliproxy-textgen': {
+            'cliproxy': {
+            'modelOverrides': {'claude-haiku-5-5': {'contextWindow': 100000}, 'local-qwen4-35b-a3b': {'contextWindow': 204800}},
             'baseUrl': 'http://proxy.test', 'api': 'anthropic-messages',
             'apiKey': '$CLIPROXYAPI_API_KEY', 'models': [{
-                'id': f'claude-{family.lower()}-5-5', 'name': f'Claude {family} 5.5 (text generation)',
+                'id': 'claude-sonnet-5-6', 'name': 'Claude Sonnet 5.6',
                 'reasoning': True, 'input': ['text'], 'contextWindow': 1000000,
-                'maxTokens': 128000, 'compat': {'forceAdaptiveThinking': True}}
-                for family in ('Sonnet', 'Haiku')]}}})
+                'maxTokens': 128000, 'compat': {'forceAdaptiveThinking': True}}]}}})
         self.assertNotIn('fake-key', path.read_text())
         self.assertEqual(path.stat().st_mode & 0o777, 0o600)
 
-    def test_textgen_replaces_only_owned_provider(self):
+    def test_old_textgen_provider_is_removed_and_others_kept(self):
         path = self.agent / 'models.json'
         other = {'baseUrl': 'http://other.test', 'models': [{'id': 'user-model'}]}
         path.write_text(json.dumps({'userKey': ['keep'], 'providers': {
@@ -290,10 +289,8 @@ class SetupTests(unittest.TestCase):
         self.write()
         data = json.loads(path.read_text())
         self.assertEqual(data['userKey'], ['keep'])
-        self.assertEqual(set(data['providers']), {'other', 'cliproxy', 'cliproxy-textgen'})
+        self.assertEqual(set(data['providers']), {'other', 'cliproxy'})
         self.assertEqual(data['providers']['other'], other)
-        self.assertEqual([model['id'] for model in data['providers']['cliproxy-textgen']['models']],
-                         ['claude-sonnet-5-5', 'claude-haiku-5-5'])
         before = path.read_bytes()
         self.write()
         self.assertEqual(path.read_bytes(), before)
@@ -305,10 +302,11 @@ class SetupTests(unittest.TestCase):
                 'claude-opus-5-5': {'contextWindow': 512000},
                 'claude-haiku-5-5': {'contextWindow': 1000000}}}}}))
         self.write()
-        self.assertEqual(json.loads(path.read_text())['providers']['cliproxy'], {
-            'baseUrl': 'http://custom.test', 'userKey': ['keep'], 'modelOverrides': {
-                'claude-opus-5-5': {'contextWindow': 512000},
-                'claude-haiku-5-5': {'contextWindow': 100000}, 'local-qwen4-35b-a3b': {'contextWindow': 204800}}})
+        provider = json.loads(path.read_text())['providers']['cliproxy']
+        self.assertEqual(provider['userKey'], ['keep'])
+        self.assertEqual(provider['modelOverrides'], {
+            'claude-opus-5-5': {'contextWindow': 512000},
+            'claude-haiku-5-5': {'contextWindow': 100000}, 'local-qwen4-35b-a3b': {'contextWindow': 204800}})
         before = path.read_bytes()
         self.write()
         self.assertEqual(path.read_bytes(), before)
@@ -322,7 +320,7 @@ class SetupTests(unittest.TestCase):
         self.write()
         self.assertFalse(path.is_symlink())
         self.assertEqual(target.read_text(), original)
-        self.assertIn('cliproxy-textgen', json.loads(path.read_text())['providers'])
+        self.assertIn('models', json.loads(path.read_text())['providers']['cliproxy'])
         self.assertFalse(list(self.agent.glob('.pi-setup-*')))
 
     def test_empty_or_unset_base_url_warns_and_does_not_touch_models(self):

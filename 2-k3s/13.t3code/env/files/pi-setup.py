@@ -168,12 +168,13 @@ def write_models(home, base_url, account_overrides, model_limits):
     for source in (model_limits, fixed, account_overrides):
         for model_id, override in source.items():
             overrides.setdefault(model_id, {}).update(override)
-    providers['cliproxy-textgen'] = {
+    providers.pop('cliproxy-textgen', None)
+    # T3 runs text generation with --no-extensions, which hides every model the provider extension adds.
+    providers['cliproxy'].update({
         'baseUrl': base_url, 'api': 'anthropic-messages', 'apiKey': '$CLIPROXYAPI_API_KEY',
-        'models': [{'id': f'claude-{family.lower()}-5-5', 'name': f'Claude {family} 5.5 (text generation)',
+        'models': [{'id': 'claude-sonnet-5-6', 'name': 'Claude Sonnet 5.6',
                     'reasoning': True, 'input': ['text'], 'contextWindow': 1000000,
-                    'maxTokens': 128000, 'compat': {'forceAdaptiveThinking': True}}
-                   for family in ('Sonnet', 'Haiku')]}
+                    'maxTokens': 128000, 'compat': {'forceAdaptiveThinking': True}}]})
     write_json(path, models)
 
 

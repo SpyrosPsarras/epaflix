@@ -319,16 +319,14 @@ def apply(inputs, home, environment):
                 if isinstance(model, str) and model.startswith(prefix) and model[len(prefix):]
                 and (prefix or '/' not in model)]
     settings.pop('providers', None)
-    for key in ('defaultModelSelection', 'textGenerationModelSelection'):
-        current = settings.get(key, {})
-        name = current.get('instanceId')
-        prefix = 'cliproxy/' if name == 'pi' else None
-        if key == 'textGenerationModelSelection' and name == 'pi':
-            prefix = 'cliproxy-textgen/'
-        if not prefix or not current.get('model', '').startswith(prefix) or len(current['model']) <= len(prefix):
-            settings[key] = canonical[key]
-            if key == 'textGenerationModelSelection' and name == 'pi' and isinstance(current.get('options'), list):
-                settings[key]['options'] = current['options']
+    current = settings.get('defaultModelSelection', {})
+    prefix = 'cliproxy/'
+    if (current.get('instanceId') != 'pi' or not current.get('model', '').startswith(prefix)
+            or len(current['model']) <= len(prefix)):
+        settings['defaultModelSelection'] = canonical['defaultModelSelection']
+    text, current = canonical['textGenerationModelSelection'], settings.get('textGenerationModelSelection', {})
+    if (current.get('instanceId'), current.get('model')) != (text['instanceId'], text['model']):
+        settings['textGenerationModelSelection'] = text
     hub_clients.write_json(str(settings_path), settings)
     if environment == 'homelab':
         write_private(home / '.config/t3-runtime/services.json', json.dumps(services).encode())
