@@ -82,7 +82,7 @@ spec:
           restartPolicy: Never
           containers:
             - name: audit
-              image: postgres:16-alpine
+              image: postgres:19-alpine
               imagePullPolicy: IfNotPresent
               command: ["/bin/sh", "-eu", "-c"]
               args:
