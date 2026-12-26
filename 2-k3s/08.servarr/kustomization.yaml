@@ -112,6 +112,6 @@ images:
   - name: ghcr.io/spyrospsarras/gpu-arbiter
     digest: sha256:d9ae711a5eb848ea81149a7ead8b54cd93a963a43937d8fed3d0ef288c954ba6
   - name: ghcr.io/spyrospsarras/airvpn-bluetit
-    digest: sha256:90775a892815ec93867559595d0c22507b7d6517ec3d2f5e2074ad9a5dd60e4b
+    digest: sha256:136f0339452554dcbac4ea91a72e76b7f489bf2d9fbfb3cf3f242e45be88de28
   - name: git.epaflix.com/homelab/vpn-picker
     digest: sha256:6a73091ae0e56d159b21527371f60eb9193c9fd58de9ffdd7bd1bf14c265faf2
