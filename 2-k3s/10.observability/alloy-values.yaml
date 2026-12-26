@@ -154,9 +154,8 @@ alloy:
         }
 
         // cliproxy prints upstream keys as first4...last4 in its cooldown
-        // and 429 warnings (api_key=gsk_...ab12), ~1.5k lines a day from
-        // cliproxy-free. At most 12 characters of a 39+ character key is
-        // not a credential. The value must end where the redact stage below
+        // and 429 warnings (api_key=gsk_...ab12).
+        // At most 12 characters of a 39+ character key is not a credential. The value must end where the redact stage below
         // also ends a value (optionally after a comma), so anything longer
         // (abcd...wxyz:SECRET, abcd...wxyz.SECRET) does not match and still
         // gets redacted and counted. That end character sits outside the

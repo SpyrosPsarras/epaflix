@@ -104,7 +104,7 @@ Prowlarr syncs indexers to three HolyArrs apps, set in Prowlarr's UI: `HolyArrs 
 
 ## Callers
 
-The Discord media agent and the Tdarr notify proxy use HolyArrs's own API with the owner key, and Overlook no longer reads Sonarr, Radarr or Seerr. Tdarr's flow calls HolyArrs's `/sonarr` compatibility API; Lingarr, its other caller, is gone.
+The Discord media agent and the Tdarr notify proxy use HolyArrs's own API with the owner key, and Overlook no longer reads Sonarr, Radarr or Seerr. Tdarr's flow calls HolyArrs's `/sonarr` compatibility API.
 
 The star.gr and MEGA downloaders in `maintenance/star-gr-download-cronjob.yaml` call HolyArrs. They read episodes from `/api/v1/titles/{id}/episodes` and ask for `/api/v1/titles/{id}/rescan` with the owner key from the `holyarrs` Secret. `gntm-star-download`, `camping-megatv-download` and `first-dates-star-download` run. `first-dates-star-download` was suspended until 2026-12-23. Both star.gr jobs save an episode under its date until HolyArrs lists it. A later run then gives the file and its subtitles the episode number, and HolyArrs links it on the rescan. It leaves the file alone when HolyArrs lists two episodes on that date, or when the numbered name is already on disk.
 
