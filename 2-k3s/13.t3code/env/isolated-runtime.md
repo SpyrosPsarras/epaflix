@@ -251,7 +251,8 @@ separately tracked homelab RBAC, not the file's mount mode.
 
 Startup retains Pi and Codex display names and Pi's enabled preference.
 Custom model IDs use `cliproxy/` for Pi and bare IDs for Codex. Only Pi selections
-are retained; title-generation selections use `cliproxy-textgen/`. Startup resets
+are retained. Text generation always uses `cliproxy/claude-sonnet-5-6` and keeps
+only its thinking level. Startup resets
 driver identities, executable paths and launch arguments. Extra provider
 instances, legacy provider maps and unsupported selections are removed.
 Endpoint and credential configuration comes from private inputs, not application

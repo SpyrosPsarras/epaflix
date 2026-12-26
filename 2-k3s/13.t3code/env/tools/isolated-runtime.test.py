@@ -172,18 +172,14 @@ class RuntimeChecks:
         self.prepare()
         path = self.home / '.t3/userdata/settings.json'
         path.parent.mkdir(parents=True)
-        canonical = {'instanceId': 'pi', 'model': 'cliproxy-textgen/claude-sonnet-5-5',
+        canonical = {'instanceId': 'pi', 'model': 'cliproxy/claude-sonnet-5-6',
                      'options': [{'id': 'thinking', 'value': 'low'}]}
         options = [{'id': 'thinking', 'value': 'high'}]
         cases = [
-            ({'instanceId': 'pi', 'model': 'cliproxy/fixture', 'options': options},
-             {**canonical, 'options': options}),
-            ({'instanceId': 'pi', 'model': 'other/fixture', 'options': []},
-             {**canonical, 'options': []}),
-            ({'instanceId': 'pi', 'model': 'cliproxy-textgen/'}, canonical),
-            ({'instanceId': 'pi', 'model': 'other/fixture', 'options': 'invalid'}, canonical),
+            ({'instanceId': 'pi', 'model': 'cliproxy/fixture', 'options': options}, canonical),
+            ({'instanceId': 'pi', 'model': 'cliproxy-textgen/claude-sonnet-5-5', 'options': options}, canonical),
             ({'instanceId': 'pi'}, canonical),
-            ({'instanceId': 'pi', 'model': 'cliproxy-textgen/fixture', 'options': options}, None),
+            ({**canonical, 'options': options}, None),
             ({'instanceId': 'codex', 'model': 'fixture', 'options': options}, canonical)]
         default = {'instanceId': 'pi', 'model': 'cliproxy/fixture', 'options': options}
         expected_default = default

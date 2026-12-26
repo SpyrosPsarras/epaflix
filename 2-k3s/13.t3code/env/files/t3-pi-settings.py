@@ -9,7 +9,7 @@ import tempfile
 
 
 MODEL = 'cliproxy/claude-opus-5-5'
-TEXT_MODEL = 'cliproxy-textgen/claude-sonnet-5-5'
+TEXT_MODEL = 'cliproxy/claude-sonnet-5-6'
 DIRECT_TOOLS = ('mcp__t3-code__orchestrator_capabilities', 'mcp__t3-code__delegate_task', 'mcp__t3-code__task_status')
 DIRECT_TOOL_ARGS = '--tools=' + ','.join('+' + name for name in DIRECT_TOOLS)
 
@@ -93,7 +93,7 @@ def migrate(home, base_url):
                     ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']]
     selection = settings.get('textGenerationModelSelection')
     if isinstance(selection, dict) and selection.get('instanceId') == 'pi' and (
-            isinstance(selection.get('model'), str) and selection['model'].startswith('cliproxy/')):
+            isinstance(selection.get('model'), str) and selection['model'].startswith(('cliproxy/', 'cliproxy-textgen/'))):
         selection['model'] = TEXT_MODEL
     path.parent.mkdir(parents=True, exist_ok=True)
     if not path.exists() or json.dumps(settings, sort_keys=True) != before:
