@@ -20,12 +20,6 @@ a plugin can refuse it, so one oversized request could run the pod out of memory
 Upstream pi-bridge asks for a nonzero limit before it is loaded. Requests above the
 limit get HTTP 413; base64 and JSON leave room for about 24 MiB of inline media.
 
-Stay on v8.0.x until Copilot is migrated. v8.1.0 added a built-in Copilot provider,
-and the host then skips the `cliproxyapi-copilot` plugin's executor for `copilot`.
-The plugin's credentials store `github_access_token`, which the built-in executor
-does not read, so Copilot requests fail after the bump until the accounts are
-signed in again through the built-in provider.
-
 ## Team Routing
 
 The `team-routing` scheduler plugin answers 429 with `Retry-After` instead of
