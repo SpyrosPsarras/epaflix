@@ -29,6 +29,8 @@ HAIKU_CONTEXT_WINDOW = 100000
 LOCAL_MODEL_CONTEXT_WINDOW = 204800
 # A cold 90K-token prompt on llama-server reads for about 311 s before the first byte; Pi's default is 300 s.
 HTTP_IDLE_TIMEOUT_MS = 600000
+# 8 growing delays, then one try every 5 minutes for 7 days. pi-quota-wait.js stops errors other than spent quota after 8.
+QUOTA_RETRY = {'maxRetries': 8 + 7 * 24 * 12, 'maxAgentDelayMs': 300000}
 PROXY_ERRORS = (HTTPException, OSError, ValueError, RecursionError)
 MODELS_DEV_URL = 'https://models.dev/api.json'
 
@@ -182,6 +184,7 @@ def write(home, safety_entry, ssh_path=Path('/scripts/homelab-ssh.md')):
     settings_path = agent / 'settings.json'
     settings = json.loads(settings_path.read_text()) if settings_path.exists() else {}
     settings['packages'] = [str(Path('/tools/node_modules') / name) for name in PACKAGES] + [safety_entry]
+    settings['extensions'] = [str(Path(__file__).with_name('pi-quota-wait.js'))]
     settings['skills'] = ['!**/.agents/skills/ponytail/**']
     tstack = home / 'tstack/skills'
     if os.environ.get('MCP_HUB_INSTANCE') == 'work':
@@ -193,8 +196,9 @@ def write(home, safety_entry, ssh_path=Path('/scripts/homelab-ssh.md')):
         settings['skills'].append(str(tstack))
     settings.setdefault('pi-cliproxyapi-provider', {})['gpt56ContextWindow'] = 'canonical'
     retry = settings.setdefault('retry', {})
-    retry['maxRetries'] = 8
-    retry.setdefault('provider', {}).update(maxRetries=100, maxRetryDelayMs=0)
+    retry.update(QUOTA_RETRY)
+    # Provider retries sleep without showing an error, so T3 shows the thread as working.
+    retry.setdefault('provider', {})['maxRetries'] = 0
     settings['httpIdleTimeoutMs'] = HTTP_IDLE_TIMEOUT_MS
     write_json(settings_path, settings)
     base_url = os.environ.get('ANTHROPIC_BASE_URL', '').rstrip('/')

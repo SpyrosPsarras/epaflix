@@ -40,6 +40,7 @@ configMapGenerator:
       - t3-run=env/files/t3-run.sh
       - t3-offload=runner/t3-offload
       - env/files/pi-setup.py
+      - env/files/pi-quota-wait.js
       - env/files/t3-pi-settings.py
       - env/files/private-config.py
       - env/files/git-credential-github.sh

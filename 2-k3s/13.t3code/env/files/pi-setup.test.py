@@ -235,18 +235,22 @@ class SetupTests(unittest.TestCase):
             '!**/.agents/skills/ponytail/**', str(self.home / 'work/ai-skills/plugins'),
             *(str(self.home / 'tstack/skills' / name) for name in ('council', 'modernize', 'sol-loop'))])
 
+    def test_quota_wait_extension(self):
+        subprocess.run(['node', Path(__file__).with_name('pi-quota-wait.test.mjs')], check=True)
+
     def test_settings_preserve_user_keys_and_rewrite_owned_resources(self):
         (self.agent / 'settings.json').write_text(json.dumps({
             'theme': 'light', 'packages': ['/tools/node_modules/@gotgenes/pi-permission-system'], 'skills': ['stale'],
             'pi-cliproxyapi-provider': {'userKey': True, 'gpt56ContextWindow': 'stale'},
-            'retry': {'baseDelayMs': 1000, 'maxRetries': 3, 'provider': {'timeoutMs': 5000, 'maxRetries': 0}}}))
+            'retry': {'baseDelayMs': 1000, 'maxRetries': 3, 'provider': {'timeoutMs': 5000, 'maxRetries': 100}}}))
         self.write()
         settings = json.loads((self.agent / 'settings.json').read_text())
         self.assertEqual(settings['theme'], 'light')
         self.assertEqual(settings['skills'], ['!**/.agents/skills/ponytail/**', str(self.home / 'tstack/skills')])
         self.assertEqual(settings['pi-cliproxyapi-provider'], {'userKey': True, 'gpt56ContextWindow': 'canonical'})
-        self.assertEqual(settings['retry'], {'baseDelayMs': 1000, 'maxRetries': 8, 'provider': {
-            'timeoutMs': 5000, 'maxRetries': 100, 'maxRetryDelayMs': 0}})
+        self.assertEqual(settings['retry'], {'baseDelayMs': 1000, 'maxRetries': 2024, 'maxAgentDelayMs': 300000, 'provider': {
+            'timeoutMs': 5000, 'maxRetries': 0}})
+        self.assertTrue(Path(settings['extensions'][0]).is_file())
         self.assertEqual(settings['httpIdleTimeoutMs'], 600000)
         self.assertEqual(settings['packages'], [
             '/tools/node_modules/pi-cliproxyapi-provider',
