@@ -6,7 +6,6 @@ sources:
       areas:
         proxmox: servers
         node-disk: servers
-        cilium: servers
         k3s-system-upgrade: servers
         k3s-api-vip: servers
         nvidia-gpu: servers
@@ -16,7 +15,6 @@ sources:
         truenas-pool-capacity: storage
         truenas-pool-health: storage
         kubernetes-storage-capacity: storage
-        loki-storage: storage
         prometheus-storage: storage
         postgres-backup: storage
         storage-availability: storage

@@ -3,10 +3,8 @@ kind: Kustomization
 namespace: bread
 
 resources:
-  - namespace.yaml
+  - resources.yaml
   - deployment.yaml
-  - service.yaml
-  - ingress.yaml
 
 images:
   - name: git.epaflix.com/homelab/bread

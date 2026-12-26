@@ -1,6 +1,6 @@
 # Windmill
 
-Daily stock screener for members of `Screener users`. Design: `docs/superpowers/specs/2026-11-08-screener-design.md`. Plan: `docs/superpowers/plans/2026-11-08-screener.md`.
+Daily stock screener for members of `Screener users`. Design: `docs/superpowers/specs/2026-11-08-screener-design.md`.
 
 Hostname https://windmill.epaflix.com on Traefik `websecure` at `192.168.10.101`. The official Helm chart `windmill` 4.0.313 renders through Kustomize from `values.yaml`. It runs the free Community Edition (CE): one `windmill-app` server and two `windmill-workers-default` workers. The database is `windmill` in `postgres-cluster`.
 

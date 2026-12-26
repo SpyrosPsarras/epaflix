@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 import pathlib
 import json
-import re
 import unittest
 
 import yaml

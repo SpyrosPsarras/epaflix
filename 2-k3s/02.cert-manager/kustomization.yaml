@@ -11,9 +11,7 @@ helmCharts:
     includeCRDs: true
 
 resources:
-  - namespace.yaml
-  - issuers/letsencrypt-dns-issuer.yaml
-  - issuers/self-signed-issuer.yaml
+  - resources.yaml
 
 generators:
   - ksops-generator.yaml

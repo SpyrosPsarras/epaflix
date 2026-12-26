@@ -141,8 +141,7 @@ class GpuAppsTests(unittest.TestCase):
             self.assertEqual(secret["metadata"]["namespace"], "ai")
             self.assertIn("sops", secret)
             self.assertTrue(all(value.startswith("ENC[AES256_GCM,") for value in secret["data"].values()))
-        apps = documents("2-k3s/11.argocd/apps/kustomization.yaml")[0]
-        self.assertIn("app-ai.yaml", apps["resources"])
+        self.assertIn("ai", [app["metadata"]["name"] for app in documents("2-k3s/11.argocd/apps/resources.yaml")])
         servarr = documents("2-k3s/08.servarr/kustomization.yaml")[0]
         self.assertIn("jellyfin/jellyfin.yaml", servarr["resources"])
         self.assertNotIn("jellyfin/jellyfin-truenas-redirect.yaml", servarr["resources"])

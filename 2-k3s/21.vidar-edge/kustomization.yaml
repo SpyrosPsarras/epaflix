@@ -3,7 +3,4 @@ kind: Kustomization
 namespace: vidar-edge
 
 resources:
-  - namespace.yaml
-  - service.yaml
-  - endpointslice.yaml
-  - ingress.yaml
+  - resources.yaml

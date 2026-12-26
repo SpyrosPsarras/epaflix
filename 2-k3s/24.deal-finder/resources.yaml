@@ -1,0 +1,153 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: deal-finder
+  labels:
+    app: deal-finder
+  annotations:
+    # before the wave -2 Secrets: ArgoCD orders by wave before kind
+    argocd.argoproj.io/sync-wave: "-3"
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: DatabaseRole
+metadata:
+  name: dealfinder
+  namespace: postgres-system
+  labels:
+    app.kubernetes.io/name: deal-finder
+    app.kubernetes.io/component: database
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  cluster:
+    name: postgres-cluster
+  name: dealfinder
+  ensure: present
+  login: true
+  passwordSecret:
+    name: deal-finder-db-role
+  databaseRoleReclaimPolicy: retain
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: dealfinder
+  namespace: postgres-system
+  labels:
+    app.kubernetes.io/name: deal-finder
+    app.kubernetes.io/component: database
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  cluster:
+    name: postgres-cluster
+  name: dealfinder
+  owner: dealfinder
+  ensure: present
+  databaseReclaimPolicy: retain
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: deal-finder
+  namespace: deal-finder
+  labels:
+    app: deal-finder
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: deal-finder
+  template:
+    metadata:
+      labels:
+        app: deal-finder
+    spec:
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: deal-finder
+          image: ghcr.io/spyrospsarras/deal-finder:latest
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          envFrom:
+            - secretRef:
+                name: deal-finder-secrets
+          ports:
+            - containerPort: 8080
+              name: http
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 30
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 60
+            failureThreshold: 3
+          resources:
+            requests:
+              memory: "64Mi"
+              cpu: "50m"
+            limits:
+              memory: "256Mi"
+              cpu: "500m"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: deal-finder
+  namespace: deal-finder
+  labels:
+    app: deal-finder
+spec:
+  selector:
+    app: deal-finder
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+# Internal entry point only (192.168.10.102): reachable from the LAN, 404 from the internet.
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: deal-finder-internal
+  namespace: deal-finder
+spec:
+  entryPoints:
+    - internal
+  routes:
+    - match: Host(`deals.epaflix.com`)
+      kind: Rule
+      services:
+        - name: deal-finder
+          port: 8080
+  tls: {}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: deal-finder
+  namespace: deal-finder
+  labels:
+    app: deal-finder
+spec:
+  namespaceSelector:
+    matchNames:
+      - deal-finder
+  selector:
+    matchLabels:
+      app: deal-finder
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 60s

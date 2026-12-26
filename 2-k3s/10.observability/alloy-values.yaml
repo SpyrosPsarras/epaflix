@@ -16,9 +16,6 @@ alloy:
     extra:
       - name: storage
         mountPath: /var/lib/alloy
-      - name: promtail-positions
-        mountPath: /run/promtail
-        readOnly: true
 
   # /var/log/pods is root:root 0750 and kubelet creates the hostPaths as
   # root, same reason promtail ran as uid 0.
@@ -95,11 +92,6 @@ alloy:
       loki.source.file "pods" {
         targets    = local.file_match.pods.targets
         forward_to = [loki.process.pods.receiver]
-        // One-time handover: on first start (no Alloy positions file yet)
-        // import promtail's read offsets so nothing is re-read or skipped.
-        // /run is tmpfs, so the file is gone after the next node reboot and
-        // this line and the promtail-positions mount become dead weight.
-        legacy_positions_file = "/run/promtail/positions.yaml"
       }
 
       loki.process "pods" {
@@ -269,10 +261,6 @@ controller:
       - name: storage
         hostPath:
           path: /var/lib/alloy
-          type: DirectoryOrCreate
-      - name: promtail-positions
-        hostPath:
-          path: /run/promtail
           type: DirectoryOrCreate
 
 serviceMonitor:

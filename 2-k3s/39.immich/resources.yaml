@@ -1,0 +1,137 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: immich
+  annotations:
+    # before the wave -2 Secrets: ArgoCD orders by wave before kind
+    argocd.argoproj.io/sync-wave: "-3"
+---
+# The export maps every client to immich 1001:1001 on TrueNAS.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: immich-library-pithari
+spec:
+  capacity:
+    storage: 10Ti
+  accessModes:
+    - ReadWriteMany
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  mountOptions:
+    - nfsvers=4.2
+    - hard
+  claimRef:
+    namespace: immich
+    name: immich-library
+  nfs:
+    server: 192.168.10.200
+    path: /mnt/pithari/immich
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: immich-library
+  namespace: immich
+spec:
+  accessModes:
+    - ReadWriteMany
+  storageClassName: ""
+  volumeName: immich-library-pithari
+  resources:
+    requests:
+      storage: 10Ti
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: immich-ml-cache
+  namespace: immich
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: truenas-iscsi
+  resources:
+    requests:
+      storage: 10Gi
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: DatabaseRole
+metadata:
+  name: immich
+  namespace: postgres-system
+  labels:
+    app.kubernetes.io/name: immich
+    app.kubernetes.io/component: database
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  cluster:
+    name: postgres-cluster
+  name: immich
+  ensure: present
+  login: true
+  passwordSecret:
+    name: immich-db-role
+  databaseRoleReclaimPolicy: retain
+---
+# Immich runs without superuser, so the extensions it needs exist before it starts.
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: immich
+  namespace: postgres-system
+  labels:
+    app.kubernetes.io/name: immich
+    app.kubernetes.io/component: database
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  cluster:
+    name: postgres-cluster
+  name: immich
+  owner: immich
+  ensure: present
+  databaseReclaimPolicy: retain
+  extensions:
+    - name: vector
+    - name: vchord
+    - name: cube
+    - name: earthdistance
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: immich-https
+  namespace: immich
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - match: Host(`immich.epaflix.com`)
+      kind: Rule
+      middlewares:
+        - name: security-headers
+          namespace: traefik-system
+      services:
+        - name: immich-server
+          port: 2283
+  tls: {}
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: immich-http
+  namespace: immich
+spec:
+  entryPoints:
+    - web
+  routes:
+    - match: Host(`immich.epaflix.com`)
+      kind: Rule
+      middlewares:
+        - name: redirect-https
+          namespace: traefik-system
+      services:
+        - name: immich-server
+          port: 2283

@@ -16,11 +16,11 @@ import render  # noqa: E402
 
 COMPONENT = {"app.kubernetes.io/component": "volume-backup"}
 WORK = {"t3code-work", "mcp-hub-work"}
-STOP_APPS = {"app-discord.yaml": {("discord-media", "openclaw"), ("discord-windmill", "openclaw")},
-             "app-remote-pi.yaml": {("remote-pi", "cpa-manager-plus")},
-             "app-homelable.yaml": {("homelable", "homelable")},
-             "app-forgejo.yaml": {("forgejo", "forgejo")},
-             "app-ai.yaml": {("ai", "open-webui")}}
+STOP_APPS = {"discord": {("discord-media", "openclaw"), ("discord-windmill", "openclaw")},
+             "remote-pi": {("remote-pi", "cpa-manager-plus")},
+             "homelable": {("homelable", "homelable")},
+             "forgejo": {("forgejo", "forgejo")},
+             "ai": {("ai", "open-webui")}}
 
 
 def table():
@@ -226,15 +226,16 @@ class RenderTest(unittest.TestCase):
             self.assertIn("volume-backup.enc.yaml", generators, namespace)
 
     def test_argo_replica_ignores(self):
-        apps = REPO / "2-k3s/11.argocd/apps"
-        for filename in list(STOP_APPS) + ["app-servarr.yaml"]:
-            self.assertNotIn("RespectIgnoreDifferences", (apps / filename).read_text(), filename)
-        for filename, pairs in STOP_APPS.items():
-            app = yaml.safe_load((apps / filename).read_text())
+        text = (REPO / "2-k3s/11.argocd/apps/resources.yaml").read_text()
+        apps = {d["metadata"]["name"]: d for d in yaml.safe_load_all(text)}
+        for name in list(STOP_APPS) + ["servarr"]:
+            self.assertNotIn("RespectIgnoreDifferences", str(apps[name]), name)
+        for name, pairs in STOP_APPS.items():
+            app = apps[name]
             found = {(i.get("namespace", app["spec"]["destination"]["namespace"]), i["name"])
                      for i in app["spec"].get("ignoreDifferences", [])
                      if i.get("kind") == "Deployment" and "/spec/replicas" in i.get("jsonPointers", [])}
-            self.assertEqual(found, pairs, filename)
+            self.assertEqual(found, pairs, name)
 
     def test_every_truenas_iscsi_pvc_in_git_is_covered(self):
         t = table()

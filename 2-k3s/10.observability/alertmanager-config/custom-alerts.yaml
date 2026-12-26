@@ -110,39 +110,6 @@ spec:
             runbook_url: https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubepersistentvolumeinodesfillingup
             summary: PersistentVolumeInodes are filling up.
 
-    - name: loki-storage
-      interval: 60s
-      rules:
-        - alert: LokiStorageNearFull
-          expr: |
-            (
-              kubelet_volume_stats_used_bytes{namespace="observability",persistentvolumeclaim=~"loki-.*"}
-              /
-              kubelet_volume_stats_capacity_bytes{namespace="observability",persistentvolumeclaim=~"loki-.*"}
-            ) > 0.85
-          for: 10m
-          labels:
-            severity: warning
-            component: loki
-          annotations:
-            summary: "Loki storage usage high"
-            description: "Loki PVC {{ $labels.persistentvolumeclaim }} is {{ $value | humanizePercentage }} full (threshold 85%). Consider increasing retention policy or storage size."
-
-        - alert: LokiStorageCritical
-          expr: |
-            (
-              kubelet_volume_stats_used_bytes{namespace="observability",persistentvolumeclaim=~"loki-.*"}
-              /
-              kubelet_volume_stats_capacity_bytes{namespace="observability",persistentvolumeclaim=~"loki-.*"}
-            ) > 0.95
-          for: 5m
-          labels:
-            severity: critical
-            component: loki
-          annotations:
-            summary: "Loki storage critically full"
-            description: "Loki PVC {{ $labels.persistentvolumeclaim }} is {{ $value | humanizePercentage }} full (threshold 95%). Immediate action required!"
-
     - name: prometheus-storage
       interval: 60s
       rules:
@@ -288,42 +255,6 @@ spec:
               {{ $labels.instance }} has {{ $value | humanizePercentage }} of / free. Kubelet starts
               evicting pods at 5%. local-path volumes share this disk without a quota, so check
               du -xsh /var/lib/rancher/k3s/storage/* on the node first.
-
-    - name: cilium
-      interval: 60s
-      rules:
-        - alert: CiliumAgentDown
-          expr: up{job="cilium-agent"} == 0
-          for: 5m
-          labels:
-            severity: critical
-            component: network
-          annotations:
-            summary: "Cilium agent down"
-            description: "Cilium agent on {{ $labels.instance }} is down for 5 minutes."
-
-        - alert: CiliumHighPacketDrop
-          expr: rate(cilium_drop_count_total[5m]) > 100
-          for: 5m
-          labels:
-            severity: warning
-            component: network
-          annotations:
-            summary: "High packet drop rate in Cilium"
-            description: "Cilium is dropping packets at {{ $value | humanize }} packets/sec on {{ $labels.instance }}."
-
-    - name: istio
-      interval: 60s
-      rules:
-        - alert: IstioSidecarCrashLoop
-          expr: rate(container_restart_count_total{namespace=~"app-.*",container="istio-proxy"}[15m]) > 0
-          for: 5m
-          labels:
-            severity: warning
-            component: service-mesh
-          annotations:
-            summary: "Istio sidecar crash looping"
-            description: "Istio sidecar in pod {{ $labels.pod }} (namespace {{ $labels.namespace }}) is crash looping."
 
     - name: k3s-system-upgrade
       interval: 60s

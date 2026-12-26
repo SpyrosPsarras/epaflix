@@ -197,20 +197,12 @@ def network_policy(namespace, needs_api):
                      "ingress": [], "egress": egress}}
 
 
-def scripts(namespace):
-    return {"apiVersion": "v1", "kind": "ConfigMap",
-            "metadata": {"name": "volume-backup-scripts", "namespace": namespace, "labels": dict(COMPONENT)},
-            "data": {"backup.sh": (HERE / "backup.sh").read_text(),
-                     "maintenance.sh": (HERE / "maintenance.sh").read_text()}}
-
-
-
 def render():
     t = table()
     files = {}
     for namespace, out in t["outputs"].items():
         rows = [r for r in t["volumes"] if r["namespace"] == namespace]
-        docs = [scripts(namespace)]
+        docs = []
         needs_api = False
         for row in rows:
             f = facts(row)

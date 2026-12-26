@@ -1,6 +1,5 @@
 # Homelable replaces RackPeek
 
-Research: [docs/research/2026-11-24-homelable.md](../../research/2026-11-24-homelable.md).
 
 ## Why
 

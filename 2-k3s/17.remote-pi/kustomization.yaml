@@ -3,21 +3,14 @@ kind: Kustomization
 
 resources:
   - cpamanager/volume-backup.yaml
-  - namespace.yaml
-  - cliproxy/database.yaml
-  - cliproxy/priorityclass.yaml
-  - cliproxy/rbac.yaml
-  - cliproxy/pdb.yaml
+  - resources.yaml
   - cliproxy/deployment.yaml
   - cliproxy/service.yaml
-  - cliproxy/ingress.yaml
   - cliproxy/heartbeat-cronjob.yaml
   - search-guard/deployment.yaml
   - search-guard/service.yaml
-  - cpamanager/storage.yaml
   - cpamanager/deployment.yaml
   - cpamanager/service.yaml
-  - cpamanager/ingress.yaml
 
 generators:
   - cliproxy/ksops-generator.yaml
@@ -38,3 +31,13 @@ images:
     newTag: v8.1.38@sha256:0d70c7f81244a8a90e9a3925325f9cf26a3b420b76cecf3a65a9d52e80405057
   - name: docker.io/seakee/cpa-manager-plus
     newTag: v1.14.14@sha256:75084cb59fbff0382c39f09926093de177d87ede20782437840c052132e1c773
+
+components:
+  - ../_volume-backup
+
+patches:
+  - target: {kind: ConfigMap, name: volume-backup-scripts}
+    patch: |-
+      - op: add
+        path: /metadata/namespace
+        value: remote-pi

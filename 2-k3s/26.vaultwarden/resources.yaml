@@ -1,0 +1,158 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: vaultwarden
+  annotations:
+    argocd.argoproj.io/sync-options: Delete=false,Prune=false
+  labels:
+    app: vaultwarden
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: DatabaseRole
+metadata:
+  name: vaultwarden
+  namespace: postgres-system
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+    argocd.argoproj.io/sync-options: Delete=false
+spec:
+  cluster:
+    name: postgres-cluster
+  name: vaultwarden
+  ensure: present
+  login: true
+  passwordSecret:
+    name: vaultwarden-db-role
+  databaseRoleReclaimPolicy: retain
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: vaultwarden
+  namespace: postgres-system
+  annotations:
+    argocd.argoproj.io/sync-options: Delete=false
+spec:
+  cluster:
+    name: postgres-cluster
+  name: vaultwarden
+  owner: vaultwarden
+  ensure: present
+  databaseReclaimPolicy: retain
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: vaultwarden-data-pithari
+  namespace: vaultwarden
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: truenas-iscsi
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vaultwarden
+  namespace: vaultwarden
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: vaultwarden
+  template:
+    metadata:
+      labels:
+        app: vaultwarden
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: vaultwarden
+          image: vaultwarden/server
+          env:
+            - {name: DOMAIN, value: "https://vaultwarden.epaflix.com"}
+            - {name: DATA_FOLDER, value: /data}
+            - {name: ROCKET_PORT, value: "8080"}
+            - {name: DB_CONNECTION_RETRIES, value: "0"}
+            - {name: SIGNUPS_ALLOWED, value: "false"}
+            - {name: SIGNUPS_VERIFY, value: "false"}
+            - {name: INVITATIONS_ALLOWED, value: "true"}
+            - {name: EMERGENCY_ACCESS_ALLOWED, value: "false"}
+            - {name: ORG_CREATION_USERS, value: spypsarras@gmail.com}
+            - {name: PUSH_ENABLED, value: "false"}
+            - {name: SMTP_DEBUG, value: "false"}
+            - {name: LOG_LEVEL, value: warn}
+            - {name: IP_HEADER_TRUSTED_PROXIES, value: "10.42.0.0/16"}
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef: {name: vaultwarden-db, key: DATABASE_URL}
+          envFrom:
+            - secretRef: {name: vaultwarden-smtp}
+          ports:
+            - {name: http, containerPort: 8080}
+          readinessProbe:
+            httpGet: {path: /alive, port: http}
+            periodSeconds: 10
+            timeoutSeconds: 5
+          # /alive acquires a database connection. Never use it for liveness.
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 512Mi}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: vaultwarden-data-pithari}
+        - name: tmp
+          emptyDir: {medium: Memory, sizeLimit: 64Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vaultwarden
+  namespace: vaultwarden
+spec:
+  selector: {app: vaultwarden}
+  ports:
+    - {name: http, port: 80, targetPort: http}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: vaultwarden-from-ingress
+  namespace: vaultwarden
+spec:
+  podSelector:
+    matchLabels: {app: vaultwarden}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: traefik-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
+      ports:
+        - {port: 8080, protocol: TCP}

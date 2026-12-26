@@ -5,7 +5,6 @@ kind: Kustomization
 resources:
   - homelab
   - private
-  - private-control.yaml
-  - private-admission.yaml
+  - resources.yaml
   - runner
   - runner-cluster.yaml

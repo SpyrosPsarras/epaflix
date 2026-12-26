@@ -1,0 +1,264 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: searxng
+  labels:
+    app: searxng
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: searxng-settings
+  namespace: searxng
+  labels:
+    app: searxng
+data:
+  settings.yml: |
+    use_default_settings: true
+    general:
+      instance_name: "epaflix-searxng"
+      debug: false
+    search:
+      safe_search: 1
+      default_lang: "en"
+      formats:
+        - html
+        - json
+    server:
+      bind_address: "0.0.0.0"
+      port: 8080
+      base_url: "https://searxng.epaflix.com/"
+      secret_key: "${SEARXNG_SECRET}"
+      limiter: false
+      public_instance: false
+      image_proxy: false
+      method: "GET"
+    ui:
+      static_use_hash: true
+    outgoing:
+      proxies:
+        all://:
+          - http://airvpn-proxy.searxng.svc.cluster.local:8888
+    engines:
+      - name: wikipedia
+        timeout: 5.0
+      - name: bing
+        disabled: false
+      - name: yandex
+        disabled: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: searxng
+  namespace: searxng
+  labels:
+    app: searxng
+spec:
+  type: ClusterIP
+  selector:
+    app: searxng
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: searxng-https
+  namespace: searxng
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - match: Host(`searxng.epaflix.com`)
+      kind: Rule
+      middlewares:
+        - name: security-headers
+          namespace: traefik-system
+        - name: authentik-forwardauth
+          namespace: traefik-system
+      services:
+        - name: searxng
+          port: 8080
+  tls: {}
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: searxng-http
+  namespace: searxng
+spec:
+  entryPoints:
+    - web
+  routes:
+    - match: Host(`searxng.epaflix.com`)
+      kind: Rule
+      middlewares:
+        - name: redirect-https
+          namespace: traefik-system
+      services:
+        - name: searxng
+          port: 8080
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: searxng-internal
+  namespace: searxng
+spec:
+  entryPoints:
+    - internal
+  routes:
+    - match: Host(`searxng.epaflix.com`)
+      kind: Rule
+      services:
+        - name: searxng
+          port: 8080
+  tls: {}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: airvpn-proxy
+  namespace: searxng
+  labels:
+    app: airvpn-proxy
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: airvpn-proxy
+  template:
+    metadata:
+      labels:
+        app: airvpn-proxy
+    spec:
+      enableServiceLinks: false
+      dnsPolicy: None
+      dnsConfig:
+        nameservers:
+          - 127.0.0.1
+      containers:
+        - name: gluetun
+          image: qmcgaw/gluetun
+          env:
+            - name: VPN_SERVICE_PROVIDER
+              value: airvpn
+            - name: VPN_TYPE
+              value: wireguard
+            - name: SERVER_COUNTRIES
+              value: Netherlands,Germany,Sweden
+            - name: HTTPPROXY
+              value: "on"
+            - name: HEALTH_SERVER_ADDRESS
+              value: ":9999"
+            - name: FIREWALL_INPUT_PORTS
+              value: "8888,9999"
+            - name: FIREWALL_OUTBOUND_SUBNETS
+              value: 10.42.0.0/16
+          envFrom:
+            - secretRef:
+                name: airvpn-wireguard
+          securityContext:
+            capabilities:
+              add:
+                - NET_ADMIN
+          lifecycle:
+            postStart:
+              exec:
+                command:
+                  - /bin/sh
+                  - -c
+                  - (ip rule del table 51820; ip -6 rule del table 51820) || true
+          ports:
+            - containerPort: 8888
+              name: http
+            - containerPort: 9999
+              name: health
+          startupProbe:
+            httpGet:
+              path: /
+              port: health
+            failureThreshold: 30
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /
+              port: health
+          readinessProbe:
+            tcpSocket:
+              port: http
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: airvpn-proxy
+  namespace: searxng
+  labels:
+    app: airvpn-proxy
+spec:
+  type: ClusterIP
+  selector:
+    app: airvpn-proxy
+  ports:
+    - name: http
+      port: 8888
+      targetPort: http
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: searxng-egress
+  namespace: searxng
+spec:
+  podSelector:
+    matchLabels:
+      app: searxng
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+    - to:
+        - podSelector:
+            matchLabels:
+              app: airvpn-proxy
+      ports:
+        - {protocol: TCP, port: 8888}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: airvpn-proxy-ingress
+  namespace: searxng
+spec:
+  podSelector:
+    matchLabels:
+      app: airvpn-proxy
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: searxng
+      ports:
+        - {protocol: TCP, port: 8888}
+    - ports:
+        - {protocol: TCP, port: 9999}

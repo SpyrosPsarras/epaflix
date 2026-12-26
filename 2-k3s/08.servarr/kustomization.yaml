@@ -3,48 +3,33 @@ kind: Kustomization
 namespace: servarr
 resources:
   - _shared/backup/volume-backup.yaml
-  - namespace.yaml
-  - _shared/tls-options.yaml
+  - resources.yaml
   - _shared/ingress/public-routes.yaml
   - _shared/storage/arr-configs.yaml
-  - _shared/storage/media-app-configs.yaml
-  - _shared/storage/media-pvcs.yaml
-  - _shared/storage/media-storageclass.yaml
-  - _shared/storage/utility-configs.yaml
   - slskd/slskd.yaml
   - slskd/network-policy.yaml
   - slskd/ingressroute.yaml
-  - slskd/pdb.yaml
   - navidrome/navidrome.yaml
   - navidrome/network-policy.yaml
   - navidrome/ingressroute.yaml
-  - navidrome/pdb.yaml
   - prowlarr/prowlarr.yaml
   - prowlarr/network-policy.yaml
-  - prowlarr/pdb.yaml
   - prowlarr/ingressroute.yaml
   - streamystats/streamystats.yaml
   - streamystats/network-policy.yaml
   - byparr/byparr.yaml
   - byparr/network-policy.yaml
-  - byparr/pdb.yaml
   - jellyfin/storage.yaml
   - jellyfin/jellyfin.yaml
   - jellyfin/network-policy.yaml
   - jellyfin/ingressroute.yaml
   - holyarrs/holyarrs.yaml
   - holyarrs/network-policy.yaml
-  - mt-translate/mt-translate.yaml
   - mt-translate/network-policy.yaml
-  - whisper-asr/whisper-asr.yaml
   - whisper-asr/network-policy.yaml
-  - gpu-arbiter/gpu-arbiter.yaml
   - qbittorrent/qbittorrent.yaml
   - qbittorrent/network-policy.yaml
-  - qbittorrent/pdb.yaml
   - qbittorrent/ingressroute.yaml
-  - qbittorrent/priority-class.yaml
-  - qbittorrent/bluetit-config.yaml
   - vpn-picker
   - tdarr/tdarr.yaml
   - tdarr/network-policy.yaml
@@ -115,3 +100,6 @@ images:
     digest: sha256:136f0339452554dcbac4ea91a72e76b7f489bf2d9fbfb3cf3f242e45be88de28
   - name: git.epaflix.com/homelab/vpn-picker
     digest: sha256:6a73091ae0e56d159b21527371f60eb9193c9fd58de9ffdd7bd1bf14c265faf2
+
+components:
+  - ../_volume-backup

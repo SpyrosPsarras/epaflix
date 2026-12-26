@@ -6,7 +6,7 @@ one node). The key may appear nowhere else in the repo, in any form: label, sele
 Helm workloads are checked on their rendered output, so chart-created claims and extra worker groups count too.
 Run: python3 2-k3s/42.descheduler/movable.test.py
 """
-import json, pathlib, subprocess, sys, tempfile, yaml
+import pathlib, subprocess, sys, tempfile, yaml
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 KEY = "rebalance.epaflix.com/movable"

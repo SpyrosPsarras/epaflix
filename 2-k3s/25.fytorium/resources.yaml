@@ -1,0 +1,61 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: fytorium
+  labels:
+    app: fytorium
+  annotations:
+    # before the wave -2 Secrets: ArgoCD orders by wave before kind
+    argocd.argoproj.io/sync-wave: "-3"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fytorium
+  namespace: fytorium
+  labels:
+    app: fytorium
+spec:
+  selector:
+    app: fytorium
+  ports:
+    - name: http
+      port: 3000
+      targetPort: http
+---
+# Internal entry point only (192.168.10.102): reachable from the LAN, 404 from the internet.
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: fytorium-internal
+  namespace: fytorium
+spec:
+  entryPoints:
+    - internal
+  routes:
+    # Metrics are cluster-internal; Prometheus scrapes them through the Service.
+    - match: Host(`fytorium.epaflix.com`) && !PathPrefix(`/metrics`)
+      kind: Rule
+      services:
+        - name: fytorium
+          port: 3000
+  tls: {}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: fytorium
+  namespace: fytorium
+  labels:
+    app: fytorium
+spec:
+  namespaceSelector:
+    matchNames:
+      - fytorium
+  selector:
+    matchLabels:
+      app: fytorium
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 60s

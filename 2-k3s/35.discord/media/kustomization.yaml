@@ -4,8 +4,7 @@ namespace: discord-media
 
 resources:
   - volume-backup.yaml
-  - namespace.yaml
-  - pvc.yaml
+  - resources.yaml
   - deployment.yaml
   - network-policy.yaml
 
@@ -26,3 +25,6 @@ images:
   # Built and published by SpyrosPsarras/openclaw-discord-image; Renovate moves the digest.
   - name: ghcr.io/spyrospsarras/openclaw-discord
     digest: sha256:11c8c6f1a2927bb4228d0ffbd32f72e9c3de814d9b9f236395ec76dd3ca0bdbb
+
+components:
+  - ../../_volume-backup
