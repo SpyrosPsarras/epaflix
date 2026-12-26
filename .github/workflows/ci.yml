@@ -527,19 +527,13 @@ jobs:
           python3 -m pip install --disable-pip-version-check \
             -r .github/hooks/requirements.txt
           bash .github/scripts/install-ci-tools.sh kustomize
-          # Same pin as instances/{base/deployment,google/workspace,searxng/searxng}.yaml in 23.mcp-hub.
-          python3 -m venv /tmp/mcp-hub && /tmp/mcp-hub/bin/pip install -q --disable-pip-version-check mcp==2.4.1 -r .github/hooks/requirements.txt
-          # Same pin as 23.mcp-hub/instances/skills/skills.yaml; FastMCP needs a newer mcp than the hub pin.
-          python3 -m venv /tmp/skills-mcp && /tmp/skills-mcp/bin/pip install -q --disable-pip-version-check fastmcp==4.2.11 -r .github/hooks/requirements.txt
 
-      - name: MCP hub selftest, Windmill deploy tests and Google Workspace pinned-image contract
+      - name: MCP hub manifest tests, Windmill deploy tests and Google Workspace pinned-image contract
         run: |
           set -euo pipefail
           python3 .github/scripts/run-parallel.py <<'EOF'
-          WORKSPACE_MCP_IMAGE_TEST=1 /tmp/mcp-hub/bin/python -m unittest discover -s 2-k3s/23.mcp-hub/tests -p test_google.py -v
-          /tmp/mcp-hub/bin/python -m unittest discover -s 2-k3s/23.mcp-hub/tests -v
-          /tmp/skills-mcp/bin/python -m unittest discover -s 2-k3s/23.mcp-hub/tests -p test_skills.py -v
-          /tmp/mcp-hub/bin/python 2-k3s/23.mcp-hub/files/mcp_hub.py --selftest
+          WORKSPACE_MCP_IMAGE_TEST=1 python3 -m unittest discover -s 2-k3s/23.mcp-hub/tests -p test_google.py -v
+          python3 -m unittest discover -s 2-k3s/23.mcp-hub/tests -v
           python3 2-k3s/23.mcp-hub/tools/hub_clients.py --selftest
           python3 2-k3s/23.mcp-hub/tools/follow-pi-mcp-ext.py --selftest
           # The T3 runtime's copy of hub_clients.py (and the other shared inputs) must not drift.

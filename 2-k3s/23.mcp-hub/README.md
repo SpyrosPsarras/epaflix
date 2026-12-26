@@ -2,7 +2,7 @@
 
 The homelab and work hubs run the same gateway with separate namespaces,
 client grants, service allowlists and upstream credentials. The root directory
-holds shared code and tools; deployable overlays live under `instances/`.
+holds shared tools; deployable overlays live under `instances/`.
 
 Homelab serves `searxng`, `gmail`, `drive` and `skills`. Work serves
 `searxng`, `notion`, `skills`, `outlook` and `vanta`. Each hub mounts only its approved allowlist. Clients authenticate
@@ -51,12 +51,11 @@ follow the pin in `main` ([local clients](instances/local-clients.md#pi-skills-p
 
 The hub code lives in the private Forgejo repo `homelab/mcp-hub`, which builds
 one image for all hub containers. Both hubs run that image through the
-component `instances/image`, which pins the digest. The old copies in `files/`
-and `instances/*/*.py` are no longer used and will be removed, except
-`files/hub_services.py` and what the Google `raw` container mounts.
-`files/hub_services.py` stays here. The image does not
-contain it, so the component mounts it at `/contract`, and a pod without that
-mount does not start. To roll back a bad release, pin the previous digest.
+component `instances/image`, which pins the digest. `files/hub_services.py` stays
+here. The image does not contain it, so the manifests mount it at `/contract`,
+and a pod without that mount does not start. The Google `raw` container runs a
+public image and mounts `files/gmail_mcp.py`, `instances/google/seed.py` and
+`instances/google/workspace.py`. To roll back a bad release, pin the previous digest.
 
 `tools/hub_clients.py` and
 `tools/hub_services.py` have byte copies maintained by

@@ -19,17 +19,10 @@ CONSUMERS = {
     "work": {**SHARED, "outlook-mcp": ("gateway", ["python", "/app/outlook_gateway.py"], "mcp",
                                        {"/tmp", "/var/run/secrets/kubernetes.io/serviceaccount"})},
 }
-PARTS = {"homelab": ("base", "searxng", "skills", "google"), "work": ("base", "searxng", "skills", "outlook")}
 
 
 def render(path):
     return list(yaml.safe_load_all(subprocess.check_output(["kustomize", "build", str(HUB / "instances" / path)])))
-
-
-def source(env):
-    """Where a variable comes from. The name of a ConfigMap changes with its content, so only its key counts."""
-    ref = env.get("valueFrom", {}).get("configMapKeyRef")
-    return ("configMapKeyRef", ref["key"]) if ref else env.get("value") or env["valueFrom"]
 
 
 class ImageTests(unittest.TestCase):
@@ -59,28 +52,6 @@ class ImageTests(unittest.TestCase):
                     self.assertEqual(config["data"]["hub_services.py"], (HUB / "files/hub_services.py").read_text())
                     # No leftover volume: every one is used by some container.
                     self.assertEqual({v["name"] for v in pod["volumes"]}, {m["name"] for c in pod["containers"] for m in c["volumeMounts"]})
-
-    def test_the_image_changes_nothing_else(self):
-        """Probes, users, resources, ports, Secrets and other containers stay as in the shared manifests."""
-        self.assertNotEqual(source({"valueFrom": {"configMapKeyRef": {"name": "x", "key": "environment"}}}), source({"value": "environment"}))
-        for environment, consumers in CONSUMERS.items():
-            plain = {d["metadata"]["name"]: d for path in PARTS[environment] for d in render(path) if d["kind"] == "Deployment"}
-            for deployment in render(environment):
-                if deployment["kind"] != "Deployment":
-                    continue
-                name = deployment["metadata"]["name"]
-                with self.subTest(environment=environment, name=name):
-                    old, new = plain[name]["spec"]["template"]["spec"], deployment["spec"]["template"]["spec"]
-                    skip = ("containers", "volumes", "imagePullSecrets")
-                    self.assertEqual({k: v for k, v in new.items() if k not in skip}, {k: v for k, v in old.items() if k not in skip})
-                    a, b = ({c["name"]: c for c in pod["containers"]} for pod in (old, new))
-                    self.assertEqual(set(a), set(b))
-                    for key in a:
-                        ours = key == consumers[name][0]
-                        left, right = ({k: v for k, v in c[key].items() if not (ours and k in ("image", "command", "volumeMounts", "env"))} for c in (a, b))
-                        self.assertEqual({k: v for k, v in left.items() if k != "env"}, {k: v for k, v in right.items() if k != "env"})
-                        env = [{e["name"]: source(e) for e in c[key].get("env", []) if e["name"] != "PYTHONPATH"} for c in (a, b)]
-                        self.assertEqual(*env)
 
 
 if __name__ == "__main__":

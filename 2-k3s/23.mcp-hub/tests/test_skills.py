@@ -1,11 +1,7 @@
 #!/usr/bin/env python3
-import hashlib
-import importlib.util
-import os
 from pathlib import Path
 import subprocess
 import sys
-import tempfile
 import unittest
 
 import yaml
@@ -13,85 +9,6 @@ import yaml
 HUB = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HUB / "files"))
 import hub_services
-
-skills = None
-if importlib.util.find_spec("fastmcp"):
-    import httpx2
-    from starlette.testclient import TestClient
-    import mcp_hub
-    from upstream import Upstream
-
-    SPEC = importlib.util.spec_from_file_location("skills", HUB / "instances/skills/skills.py")
-    skills = importlib.util.module_from_spec(SPEC)
-    SPEC.loader.exec_module(skills)
-
-TOKEN = "synthetic_skills_fixture_0001"
-META = {"io.modelcontextprotocol/protocolVersion": "2026-07-28",
-        "io.modelcontextprotocol/clientCapabilities": {"extensions": {"io.modelcontextprotocol/skills": {}}}}
-
-
-def write_skill(root, name, description):
-    (root / name).mkdir(parents=True)
-    (root / name / "SKILL.md").write_text(f"---\nname: {name}\ndescription: {description}\n---\nBody of {name}.\n")
-
-
-def call(client, path, method, token, params=None):
-    params = params or {}
-    name = {"Mcp-Name": params["uri"]} if "uri" in params else {}
-    return client.post(path, json={"jsonrpc": "2.0", "id": 1, "method": method, "params": {"_meta": META, **params}},
-                       headers={"Authorization": "Bearer " + token, "Accept": "application/json, text/event-stream",
-                                "MCP-Protocol-Version": "2026-07-28", "Mcp-Method": method, **name})
-
-
-def names(reply):
-    return sorted(entry["frontmatter"]["name"] for entry in reply.json()["result"]["skills"])
-
-
-@unittest.skipIf(skills is None, "fastmcp runs in the skills CI venv")
-class SkillsBackendTests(unittest.TestCase):
-    def setUp(self):
-        temp = tempfile.TemporaryDirectory()
-        self.addCleanup(temp.cleanup)
-        self.base = Path(temp.name)
-
-    def test_authenticated_listing_follows_the_synced_link(self):
-        first, second = self.base / "first", self.base / "second"
-        write_skill(first, "alpha", "Synthetic skill alpha.")
-        write_skill(second, "alpha", "Synthetic skill alpha.")
-        write_skill(second, "beta", "Synthetic skill beta.")
-        link = self.base / "skills"
-        link.symlink_to(first)
-        with TestClient(skills.app(TOKEN, link)) as client:
-            self.assertEqual(client.get("/healthz").status_code, 200)
-            for token in ("wrong-token-fixture", "homelab.fixture-client"):
-                self.assertEqual(call(client, "/mcp", "skills/list", token).status_code, 401)
-            discover = call(client, "/mcp", "server/discover", TOKEN)
-            self.assertIn("io.modelcontextprotocol/skills", discover.json()["result"]["capabilities"]["extensions"])
-            self.assertEqual(names(call(client, "/mcp", "skills/list", TOKEN)), ["alpha"])
-            swap = self.base / "next"
-            swap.symlink_to(second)
-            os.replace(swap, link)
-            self.assertEqual(names(call(client, "/mcp", "skills/list", TOKEN)), ["alpha", "beta"])
-
-    def test_hub_forwards_skills_requests(self):
-        write_skill(self.base / "skills", "alpha", "Synthetic skill alpha.")
-        backend = skills.app(TOKEN, self.base / "skills")
-        upstream = Upstream("skills", "http://backend/mcp", lambda: {"Authorization": "Bearer " + TOKEN},
-                            transport=httpx2.ASGITransport(app=backend))
-        hub = mcp_hub.build_app({"fixture": hashlib.sha256(b"homelab.fixture").hexdigest()}, modules=(),
-                                ups=[("/skills", upstream)], environment="homelab")
-        with TestClient(backend), TestClient(hub) as client:
-            reply = call(client, "/skills", "skills/list", "homelab.fixture")
-            self.assertEqual(reply.status_code, 200, reply.text)
-            self.assertEqual(names(reply), ["alpha"])
-            uri = reply.json()["result"]["skills"][0]["uri"]
-            read = call(client, "/skills", "resources/read", "homelab.fixture", {"uri": uri})
-            self.assertIn("Body of alpha.", read.json()["result"]["contents"][0]["text"])
-
-    def test_weak_or_client_prefixed_credentials_refuse(self):
-        for token in ("", "short", "homelab.fixture-client-token", "white space token value"):
-            with self.assertRaises(ValueError):
-                skills.app(token, self.base)
 
 
 class SkillsRenderTests(unittest.TestCase):

@@ -16,10 +16,7 @@ port restriction. A separate IPv4 rule permits LAN, node, Tailscale and public
 destinations, excluding pod CIDR `10.42.0.0/16` and Service CIDR `10.43.0.0/16`
 so it cannot bypass namespace selection for direct cluster destinations.
 This permits SSH to every inventory host, the Argo CD server and homelab
-observability. The exact-inventory SSH IP list is no longer needed.
-
-The #1851 Loki, private-network and nonessential cluster-service restrictions
-no longer apply to homelab. Direct work-namespace pod traffic remains excluded.
+observability. Direct work-namespace pod traffic remains excluded.
 The [mounted homelab guide](../../13.t3code-homelab/files/homelab-ssh.md) is the
 authoritative operating rule for work resources, node volume paths, Azure/Entra logins and work credentials. Cluster-admin, SSH,
 node traffic and shared proxies can bypass NetworkPolicy. These are policy
@@ -66,42 +63,21 @@ DNS and API rules cover every pod so idle-rollout can use Kubernetes exec
 without a direct runtime HTTP connection. Image-prepull runs `true`; node image
 pulls do not use pod egress. No observability policy is changed.
 
-## Historical #1851 evidence and accepted boundary
+## Accepted boundary
 
-The evidence below records the original restricted policies. It is not a
-claim that homelab still blocks observability or non-work services. Work
-retains those restrictions. Recheck live enforcement after the merged sync.
+Source-node NAT translates `192.168.10.102:443` to Traefik TCP 8443 before
+policy filtering, so the allow selects that backend port. Kubernetes Service
+`10.43.0.1:443` similarly becomes a master IP on 6443. Recheck after CNI,
+kube-proxy or endpoint changes.
 
-On 2026-10-15, an instant Loki query from each `t3` container reached the gateway:
-`sum(count_over_time({namespace="remote-pi", container="transcripts"}[5m]))`
-with `X-Scope-OrgID: 1`. Homelab returned count 50 and work 51 in separate query
-windows. No log content was requested or printed. Without the tenant header,
-HTTP 401 means missing tenant selection, not network isolation.
-
-Both relevant nodes had Flannel VXLAN and active kube-router policy chains.
-The existing Vaultwarden ingress policy rejected direct TCP 8080 connections
-from both pods, confirming enforcement. Source-node NAT translates
-`192.168.10.102:443` to Traefik TCP 8443 before policy filtering, so the allow
-selects that backend port. Kubernetes Service `10.43.0.1:443` similarly becomes
-`10.0.0.51`, `.52` or `.53` on 6443. Recheck after CNI, kube-proxy or endpoint changes.
-
-R3: The internal HTTPS listener also exposes both environment hubs and other
-configured internal apps. NetworkPolicy cannot
-filter TLS hostnames or Host headers. Pod traffic to `.102` is masqueraded,
-so a Traefik ipAllowList cannot distinguish those sources either. Foreign-hub
-access therefore relies on application-layer token rejection, as accepted in
-review. Baseline probes from both pods reached the work hub and returned HTTP
-401. The spec line "In-cluster traffic to anything else is denied, including
-... the other environment's hub" is not fully met at the network level.
-
-Read-only inspection of live IngressRoute and Ingress resources confirmed
-neither Loki nor Grafana uses the internal listener. Grafana uses
-`websecure` on 443, with a `web` HTTP route on 80; this policy permits only
-8443 to Traefik. No Loki ingress route was present.
+The internal HTTPS listener also exposes both environment hubs and other
+internal apps. NetworkPolicy cannot filter TLS hostnames or Host headers, and
+pod traffic to `.102` is masqueraded, so a Traefik ipAllowList cannot tell the
+sources apart either. Foreign-hub access is therefore refused by the hub's
+token check, not by the network.
 
 Allowed internet, API, MCP and authenticated SSH access can relay traffic, so
-these policies are not an exfiltration boundary. At baseline the work pod had
-no vault sidecar; its deployment and acceptance remain separate.
+these policies are not an exfiltration boundary.
 
 ## Post-merge checks
 
@@ -225,17 +201,3 @@ kustomize build 2-k3s/13.t3code-work >/dev/null
 
 Render tests check policy decisions, not live NAT, conntrack, node exemptions
 or application authentication. Live acceptance remains required.
-
-For the homelab replacement, the owner or an admin must first wait for the
-runtime Application to sync the merged SHA and for an approved idle pod
-replacement. The guide ConfigMap is hash-suffixed, so the existing pod keeps
-the old guide. `OnDelete` does not replace it on sync. Confirm the replacement
-is Ready and compare its `/scripts/homelab-ssh.md` with the merged guide before
-syncing the access Application.
-
-Only after confirming the new guide inside the pod may the owner or an admin
-dry-run and sync `t3code-homelab-access` at the merged SHA with pruning. This
-adds cluster-admin and removes obsolete read grants. The homelab agent cannot
-patch Applications before this first grant. Follow the guide's resource-scoped
-Kubernetes API patch, dry-run first, then run the README's `auth can-i` checks.
-Neither the service-account token nor its kubeconfig input needs rotation.

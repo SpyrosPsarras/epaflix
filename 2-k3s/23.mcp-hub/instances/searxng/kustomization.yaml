@@ -3,8 +3,3 @@ kind: Kustomization
 
 resources:
   - searxng.yaml
-
-configMapGenerator:
-  - name: searxng-runner
-    files:
-      - searxng.py

@@ -25,21 +25,17 @@ spec:
         fsGroup: 1000
         seccompProfile:
           type: RuntimeDefault
+      imagePullSecrets:
+        - name: mcp-hub-registry-pull
       containers:
         - name: hub
-          image: docker.io/library/python:3.15-alpine
-          command:
-            - sh
-            - -c
-            - >-
-              pip install -q --no-cache-dir --disable-pip-version-check
-              --target /opt/py mcp==2.4.1 &&
-              exec python /app/mcp_hub.py
+          image: git.epaflix.com/homelab/mcp-hub
+          command: [python, /app/mcp_hub.py]
           env:
             - name: HOME
               value: /tmp
             - name: PYTHONPATH
-              value: /opt/py
+              value: /contract:/app:/opt/mcp
             - name: PYTHONUNBUFFERED
               value: "1"
             - name: HUB_INSTANCE
@@ -78,20 +74,21 @@ spec:
             capabilities:
               drop: [ALL]
           volumeMounts:
-            - name: app
-              mountPath: /app
+            - name: contract
+              mountPath: /contract
               readOnly: true
             - name: instance
               mountPath: /instance
               readOnly: true
-            - name: py
-              mountPath: /opt/py
             - name: tmp
               mountPath: /tmp
       volumes:
-        - name: app
+        - name: contract
           configMap:
             name: mcp-hub-app
+            items:
+              - key: hub_services.py
+                path: hub_services.py
         - name: instance
           secret:
             secretName: mcp-hub-instance
@@ -101,7 +98,5 @@ spec:
                 path: services.json
               - key: credentials.json
                 path: credentials.json
-        - name: py
-          emptyDir: {}
         - name: tmp
           emptyDir: {}

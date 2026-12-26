@@ -25,6 +25,8 @@ spec:
         fsGroup: 1000
         seccompProfile:
           type: RuntimeDefault
+      imagePullSecrets:
+        - name: mcp-hub-registry-pull
       containers:
         - name: git-sync
           image: registry.k8s.io/git-sync/git-sync
@@ -83,15 +85,11 @@ spec:
               mountPath: /secrets/skills-git
               readOnly: true
         - name: skills
-          image: docker.io/library/python:3.13-alpine
+          image: git.epaflix.com/homelab/mcp-hub
           command:
             - sh
             - -c
-            - >-
-              pip install -q --no-cache-dir --disable-pip-version-check
-              --target /opt/py fastmcp==4.2.11 &&
-              until [ -e "$SKILLS_ROOT" ]; do sleep 2; done &&
-              exec python /runner/skills.py
+            - until [ -e "$SKILLS_ROOT" ]; do sleep 2; done && exec python /app/skills_server.py
           env:
             - name: SKILLS_UPSTREAM_TOKEN
               valueFrom:
@@ -101,7 +99,7 @@ spec:
             - name: SKILLS_ROOT
               value: /git/root/skills
             - name: PYTHONPATH
-              value: /app:/opt/py
+              value: /contract:/app:/opt/fastmcp
             - name: HOME
               value: /tmp
             - name: PYTHONDONTWRITEBYTECODE
@@ -131,26 +129,21 @@ spec:
             capabilities:
               drop: [ALL]
           volumeMounts:
-            - name: app
-              mountPath: /app
-              readOnly: true
-            - name: runner
-              mountPath: /runner
+            - name: contract
+              mountPath: /contract
               readOnly: true
             - name: git
               mountPath: /git
               readOnly: true
-            - name: py
-              mountPath: /opt/py
             - name: tmp
               mountPath: /tmp
       volumes:
-        - name: app
+        - name: contract
           configMap:
             name: mcp-hub-app
-        - name: runner
-          configMap:
-            name: skills-runner
+            items:
+              - key: hub_services.py
+                path: hub_services.py
         - name: skills-git
           secret:
             secretName: skills-git
@@ -161,8 +154,6 @@ spec:
         - name: git
           emptyDir: {}
         - name: git-tmp
-          emptyDir: {}
-        - name: py
           emptyDir: {}
         - name: tmp
           emptyDir: {}

@@ -5,14 +5,11 @@ import io
 import json
 from pathlib import Path
 import subprocess
-import sys
 import unittest
 
 import yaml
 
 HUB = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(HUB / "files"), str(HUB / "tools")]
-TOKEN = "outlook-upstream-fixture-token"
 SECRETS = ("fixture-access", "fixture-refresh", "fixture-device-code")
 
 
@@ -21,59 +18,6 @@ def load(path, name):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
-
-class FakeGrant:
-    def __init__(self):
-        self.tokens, self.invalidated = ["stale", "fresh"], 0
-
-    def headers(self):
-        return {"Authorization": "Bearer " + self.tokens[0]}
-
-    def invalidate(self):
-        self.invalidated += 1
-        self.tokens.pop(0)
-
-
-class GatewayTests(unittest.TestCase):
-    def test_auth_and_graph_bearer_injection(self):
-        import httpx2
-        from starlette.applications import Starlette
-        from starlette.responses import JSONResponse, Response
-        from starlette.routing import Route
-        from starlette.testclient import TestClient
-
-        gateway = load(HUB / "instances/outlook/gateway.py", "outlook_gateway")
-        seen = []
-
-        async def raw(request):
-            seen.append(dict(request.headers))
-            if request.headers["authorization"] == "Bearer stale":
-                return Response("expired", status_code=401, headers={"www-authenticate": "Bearer"})
-            message = json.loads(await request.body())
-            return JSONResponse({"jsonrpc": "2.0", "id": message["id"], "result": {"ok": True}})
-
-        grant = FakeGrant()
-        transport = httpx2.ASGITransport(app=Starlette(routes=[Route("/mcp", raw, methods=["GET", "POST", "DELETE"])]))
-        with TestClient(gateway.app(TOKEN, grant, transport=transport)) as client:
-            self.assertEqual(client.get("/healthz").status_code, 200)
-            for method in ("GET", "POST", "DELETE"):
-                for bearer in (None, "Bearer wrong", TOKEN, "Basic " + TOKEN, "Bearer ", "Bearer work.fixture"):
-                    headers = {} if bearer is None else {"Authorization": bearer}
-                    self.assertEqual(client.request(method, "/mcp", headers=headers).status_code, 401)
-            self.assertEqual(seen, [])
-            response = client.post("/mcp", json={"jsonrpc": "2.0", "id": 4, "method": "tools/list"},
-                                   headers={"Authorization": "Bearer " + TOKEN, "Cookie": "private=fixture",
-                                            "Accept": "application/json, text/event-stream"})
-            self.assertEqual(response.json(), {"jsonrpc": "2.0", "id": 4, "result": {"ok": True}})
-            self.assertEqual([h["authorization"] for h in seen], ["Bearer stale", "Bearer fresh"])
-            self.assertEqual(grant.invalidated, 1)
-            self.assertNotIn("cookie", seen[-1])
-            for route in ("/gmail", "/drive", "/notion", "/outlook", "/searxng"):
-                self.assertEqual(client.post(route, headers={"Authorization": "Bearer " + TOKEN}).status_code, 404)
-        for invalid in ("", "short", "has whitespace in it here", "work.fixture-long-enough"):
-            with self.assertRaises(ValueError):
-                gateway.app(invalid, grant)
 
 
 class BootstrapTests(unittest.TestCase):

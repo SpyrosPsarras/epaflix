@@ -44,8 +44,6 @@ Removing someone from `Servarr users` stops new web logins only. Their API token
 
 OCR runs Tesseract with `nor+eng+deu+ell` and `PAPERLESS_OCR_USER_ARGS={"oversample": 300}`. Paperless Go saves receipt scans as JPEG pages at about 137 ppi. On 2026-11-09 OCRmyPDF found 5 of 7 key strings on a real receipt at that resolution, 6 of 7 at 300 and 4 of 7 at 400. Made-up German and Greek receipts scored the same at every setting. Without `ell` the Greek receipt dropped to 1 of 6, so Greek stays in the default languages.
 
-Owner check on 2026-11-09: one real receipt scanned in Paperless Go reached Paperless as a PDF with OCR text. paperless-gpt set the title, shop, date and `Total` in 2 minutes 12 seconds, and the next share-lists run made the shop visible to everyone. Its date was wrong before the prompt was revised. paperless-gpt no longer sets dates. `Total` got no currency code although the receipt prints one; the owner chose to leave the currency prompt unchanged.
-
 Browser login inside the app is requested upstream in Paperless Go issue #51. For it, Authentik provider `paperless` is a public client and allows the strict redirect URI `com.ventouxlabs.paperlessgo:/oidc-callback`. Authentik skips the secret check for public clients, so the web login, which still sends the secret, keeps working. Authentik does not force PKCE on public clients; the strict redirect URIs limit where Authentik sends login codes. Until a Paperless Go release has "Sign in with Authentik", use the API token steps above.
 
 ## paperless-gpt
@@ -98,8 +96,6 @@ On a receipt this is the purchase date as printed on the receipt. The receipts w
 3.  For fields of type `monetary`, the value must be a number with two decimal places and a period as the decimal separator. Remove thousands separators and convert the decimal comma to a period. Put a three-letter currency code such as NOK, EUR or USD at the beginning of the value only when the document prints a currency code or symbol, such as `NOK`, `€` or `EUR`, or `kr` on a Norwegian receipt. If it prints none, return the number alone and never guess a currency from the shop, country or language. Format: an amount printed as `X.XXX,XX €` becomes `EURXXXX.XX`, an amount printed as `kr 1.234,50` on a Norwegian receipt becomes `NOK1234.50`, and an amount printed as `X.XXX,XX` with no currency becomes `XXXX.XX`.
 ```
 
-The date line has no example date. An earlier version had one, and on a real receipt with noisy OCR the AI returned that example date. On 2026-11-09 the current wording gave the right date on that receipt twice and on six made-up receipts in Norwegian, German, English and Greek with formats DD.MM.YYYY, DD.MM.YY, DD/MM/YYYY and DD-MM-YYYY.
-
 If AI date generation is turned back on, the date prompt can misread US receipts that print the month first. The custom field prompt may turn `kr` on a Swedish or Danish receipt into NOK. Fix those by hand. An edited prompt no longer follows upstream defaults. After an image update, compare it with the new `default_prompts`.
 
 ## Built-in AI chat
@@ -138,7 +134,7 @@ Both Gmail filters exclude Promotions, Social and Forums. They match mail that m
 
 The attachment filter adds `paperless-receipt` using `filename:(pdf OR doc OR docx OR xls OR xlsx OR odt OR ods)`. The body filter adds `paperless-receipt-body` using `-filename:(pdf OR doc OR docx OR xls OR xlsx OR odt OR ods)`.
 
-The old body-wide keyword filter was deleted and its label removed from all mail. The two current filters were applied to existing mail on 2026-11-18. If a filter misses a receipt, add `paperless-receipt` or `paperless-receipt-body` by hand. Either label opts the message in; thread-sync imports its PDF and Office files and uses the email page only when there are none. Replies need no label; thread-sync finds them by thread.
+If a filter misses a receipt, add `paperless-receipt` or `paperless-receipt-body` by hand. Either label opts the message in; thread-sync imports its PDF and Office files and uses the email page only when there are none. Replies need no label; thread-sync finds them by thread.
 
 ### Gmail threads
 
@@ -165,20 +161,9 @@ kubectl -n paperless logs deploy/paperless -c thread-sync --tail 20
 
 To retry a failed message, fix the cause, wait until the failed task in the Paperless task list is 24 hours old, then remove `paperless-failed`. Removing it earlier puts the label back on the next run. To import a message again, permanently delete its document or version, then remove `paperless-done`. A file whose checksum exists in Paperless, trash included, is never imported twice.
 
-While mail rules named `gmail-receipt-bodies` or `gmail-attachments` exist, or their imports from the last 24 hours are queued or running, thread-sync logs `waiting until thread_migrate.py has run` and imports nothing. The migration turns those rules off and, as its last step, renames them to `… (retired)`, so Mail > Processed Mails keeps their history. `configure.py` no longer creates mail rules.
+Never create mail rules named `gmail-receipt-bodies` or `gmail-attachments`: while they exist, thread-sync logs `waiting until thread_migrate.py has run` and imports nothing. The retired ones are named `… (retired)`.
 
 The ingest scripts live in the private Forgejo repository `homelab/paperless-ingest`, in `image/`, with their tests. Its release builds the image that container `thread-sync` copies them from. The commands below need a checkout of it in `$INGEST`.
-
-### Migrate existing Gmail documents
-
-`thread_migrate.py` applies the same rules to documents the old mail rules imported. It matches each message labelled `paperless-done-att` or `paperless-done-eml` to its documents by SHA-256, sets `Gmail thread`, turns replies' email pages into notes and moves those pages to the trash, and makes replies' files versions. Without `THREAD_MIGRATE_APPLY` it only prints the plan as document IDs and a `fingerprint=` of its `version` and `delete` lines. With `THREAD_MIGRATE_APPLY=<fingerprint>` it turns the old mail rules off, waits for a running mail fetch and their queued imports, plans again and applies only if the fingerprint still matches. Otherwise it prints the new plan and stops; review it and run again with the new fingerprint. No Gmail import happens between that first attempt and the final apply. Run `configure.py` first so the `Gmail thread` field exists, run the dry run, have the owner approve the printed lines, then apply:
-
-```sh
-kubectl -n paperless exec -i deploy/paperless -c thread-sync -- python3 manage.py shell -v 0 < "$INGEST"/image/thread_migrate.py
-kubectl -n paperless exec -i deploy/paperless -c thread-sync -- env THREAD_MIGRATE_APPLY='<fingerprint>' python3 manage.py shell -v 0 < "$INGEST"/image/thread_migrate.py
-```
-
-Trashed documents can be restored from Paperless's trash for 30 days. The next thread-sync run builds the joined files.
 
 ### Configure Gmail
 
@@ -201,7 +186,7 @@ Read the private `$D/configure.out`. Run the vault command again to check that s
 kubectl -n paperless exec "$POD" -c paperless -- rm /tmp/configure.py
 ```
 
-`configure.py` creates custom field `Gmail thread`. After the migration, check the `thread-sync` log and the Paperless task list. To rotate the app password, the owner updates the vault item, then rerun this setup with the same owner and email. Mail account credentials live in the Paperless database, not a Kubernetes Secret.
+`configure.py` creates custom field `Gmail thread`. Check the `thread-sync` log and the Paperless task list. To rotate the app password, the owner updates the vault item, then rerun this setup with the same owner and email. Mail account credentials live in the Paperless database, not a Kubernetes Secret.
 
 ### Import Drive
 
@@ -322,10 +307,6 @@ restic restore <snapshot-id> --target /restore --verify
 The files land under `/restore/srv/paperless`. Restore the database to the same point in time with CNPG, copy `media` and `gpt` back with Paperless and paperless-gpt at zero replicas, then run `manage.py document_index reindex` and `manage.py document_sanity_checker`, which lists files and database rows that do not match.
 
 A killed Job can leave a repository lock that fails the next Sunday run. Check that no backup Job is running, then run `restic unlock` from such a pod.
-
-### Move to TrueNAS
-
-Done on 2026-11-23: one `zfs send` of snapshot `hdd/paperless@pithari-move` from shypowder into `pithari/paperless/data`, with Paperless at zero. A PV's NFS source cannot change in place, so Argo deleted and recreated the PV and PVC.
 
 ## Secrets
 

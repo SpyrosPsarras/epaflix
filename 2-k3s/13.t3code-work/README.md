@@ -1,7 +1,6 @@
 # Work T3 backend
 
-This is a separate backend, not a deployment claim. Issue #1837 tracks its
-first deployment and live acceptance. Homelab keeps its Application and home.
+This is a separate backend. Homelab keeps its Application and home.
 Employer approval is confirmed. Azure enrollment, the dedicated GitHub CLI
 login and Tailscale enrollment remain owner steps.
 
@@ -56,50 +55,7 @@ through direct API access. Cross-organization isolation also depends on separate
 agent accounts.
 
 [Scoped vault writes](../13.t3code/env/vault-writes.md) covers write commands,
-trashed-item reads and post-merge checks for both runtimes.
-
-### Post-merge vault acceptance for #1843
-
-Do not run these steps from an unmerged implementation or move the owner's
-real items for testing.
-
-1. V1: Wait for the work runtime image referenced by the merged overlay to be
-   published. Check for active work and arrange maintenance. Wait for
-   `t3code-work` to sync automatically, then let the idle-rollout job replace
-   the `OnDelete` pod, or approve one pod replacement during maintenance. Wait
-   for all three containers to be ready. Do not sync or restart homelab or
-   shared services.
-2. V2: Check only the work Secret's key names, not its data. Confirm the new
-   work vault PVC is Bound, the `vault` container runs as UID 1001, and only
-   that container references `vaultwarden-agent`. Check scope readiness without
-   printing scope IDs, login environments, client cache, kubeconfig or logs
-   that could contain credentials. Verify work T3 health and retained policy
-   checks before testing reads.
-3. V3: Through the homelab agent's existing local API, create one synthetic
-   item in its published organization and collection. Give it a synthetic
-   password, custom field and attachment. Keep its returned item ID only in
-   the private administrative process. Sync that agent and prove a positive
-   `vault run` read in homelab, checking values in the child with assertions
-   and recording only status and elapsed time.
-4. V4: Sync the work agent, then request that exact homelab probe ID through
-   `vault run` in the work `t3` container. Use `--password-env VAULT_PASSWORD`
-   and a child that would create a temporary sentinel. Require runner exit
-   code 1 and no sentinel. A missing-item refusal is expected when the work
-   account cannot see the item. The homelab positive control proves this was
-   an existing item, not a random nonexistent ID.
-5. V5: Create a separate synthetic item through the work agent in its own
-   scope. Sync and check password, custom field and attachment consumption
-   through work `vault run`. Assert the expected values only inside the child.
-   Make the child print them to both output streams and verify the runner
-   still emits only status. Record cold and warm elapsed times without values;
-   reads reuse the resident client rather than logging in per command. Check
-   attachment cleanup after success, failure and timeout. Recheck work cluster
-   read-only access and organizational hooks without reenrolling Azure.
-6. V6: In a `finally` cleanup, permanently delete both synthetic items through
-   the agents that created them, not just move them to trash. Sync both agents
-   and confirm the probe IDs no longer resolve. Record only pass/fail and
-   timings. Leave both organizations free of test items and confirm homelab
-   and work remain healthy.
+trashed-item reads and live checks for both runtimes.
 
 ## Keeper
 
@@ -711,7 +667,7 @@ sidecar's `vault: SSH agent reloaded` log line to prove the old key is gone,
 then permanently delete any synthetic vault item.
 No real work target or vault key has been exercised by offline tests.
 
-## Offline evidence and remaining acceptance
+## Offline checks
 
 The vault and SSH suites (`vault-startup`, `homelab-ssh`, `work-ssh`) test the client inside the pinned image. CI's `smoke` job runs them.
 
@@ -736,20 +692,7 @@ provider/config persistence, real Codex requirements, health, SSH discovery,
 rejected agent/unrelated-port forwarding and tunnel access. It does not
 contact Azure or make model calls. Pi parity
 checks reject permission-system installation, registration and its command
-while requiring the remaining extensions to load. The former 242 permission
-pipeline assertions no longer run.
-
-- L1: Provide exact private inputs/grants and routing approval, then provision
-  before merging the runtime revision and wait for automatic sync. Verify the
-  work jobs and continued homelab health. Neither backend is claimed
-  live-accepted by offline tests.
-- L2: Log in to Azure, add one work cluster, exercise the required policy
-  checks and make one harmless read-only API request. Confirm the epaflix API
-  is unreachable from the `t3` container.
-- L3: Select work over Tailscale from the laptop and finish a harmless
-  agent thread and provider-delegated task. Confirm environment-specific
-  thread access, record identity/history privately, restart and verify
-  persistence and discovery.
+while requiring the remaining extensions to load.
 
 Infrastructure/admin and cross-cluster isolation are outside #1777. These
 changes separate application configuration and credential access; they do not
