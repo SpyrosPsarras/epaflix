@@ -2,6 +2,6 @@
   "name": "windmill-deploy-cli",
   "private": true,
   "dependencies": {
-    "windmill-cli": "1.921.1"
+    "windmill-cli": "1.921.2"
   }
 }
