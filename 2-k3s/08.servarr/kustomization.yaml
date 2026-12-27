@@ -79,7 +79,7 @@ images:
   - name: slskd/slskd
     newTag: 0.26.2@sha256:d0963a3e5b16facd295bf4f2156dad0182f246b1b21a032cae12f5494c694843
   - name: qmcgaw/gluetun
-    newTag: v3.41.3@sha256:fa19cc76b2af13d57a8d3dc3066f2ada061b1c761b8aecf989b3877c0486e027
+    newTag: v3.41.4@sha256:b395fc6795b153dbbbee49e30a44b3684dc111e924d4ccdf0b48d9c42a40a3f6
   - name: ghcr.io/linuxserver/prowlarr
     newTag: 3.2.1@sha256:e89b1e7cabe90c1764742170febaaf01bb8feb2e59c1bbcdb76a3db20fd33c3f
   - name: onerahmet/openai-whisper-asr-webservice
