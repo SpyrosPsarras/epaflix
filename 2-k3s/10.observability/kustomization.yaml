@@ -32,7 +32,7 @@ patches:
 helmCharts:
   - name: prometheus-blackbox-exporter
     repo: oci://ghcr.io/prometheus-community/charts
-    version: "12.2.0"
+    version: "13.0.0"
     releaseName: blackbox-exporter
     namespace: observability
     valuesFile: blackbox-values.yaml
