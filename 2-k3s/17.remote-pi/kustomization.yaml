@@ -18,7 +18,7 @@ generators:
 
 images:
   - name: git.epaflix.com/homelab/proxy-runtime
-    digest: sha256:c9477cb306bddf79a890d3f7a9b31cec6349924c6f2dad9549b3b189e5369cbd
+    digest: sha256:673b6ca95b58ba872baae5a133aa0885967da5cc97bb9a5ebe02817e48baf69e
   - name: restic/restic
     newTag: 0.20.0@sha256:93999df80d4ac6cb148e82d2ef1fe6a81996f17ff535e772723538211b31555a
   - name: alpine/kubectl
