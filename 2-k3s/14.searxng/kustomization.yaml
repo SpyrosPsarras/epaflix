@@ -11,7 +11,7 @@ images:
   - name: bash
     newTag: 5.2-alpine3.19
   - name: qmcgaw/gluetun
-    newTag: v3.41.3
+    newTag: v3.41.4
 
 generators:
   - ksops-generator.yaml
