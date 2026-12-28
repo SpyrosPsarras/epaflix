@@ -593,9 +593,9 @@ spec:
               value: "ba5ce7f5627cdc077a438840c3e78e70a5bf8f1af6c85e6f6bad4c64d2910d1b"
             - name: SAMSUNG_LAUNDRY_CARD_VERSION
               # renovate: datasource=github-releases depName=digitui/samsung-laundry-card
-              value: "1.2.1"
+              value: "1.4.0"
             - name: SAMSUNG_LAUNDRY_CARD_SHA256
-              value: "c5fe651109b85968d7f7ab7dbcf9e5fce4de77fd3772dcac722a144602dc2ae7"
+              value: "01443547660a9880121de495bfcb9c9a5d163097689842d06ff6a881df8c83c8"
           volumeMounts:
             - name: config
               mountPath: /config
