@@ -33,7 +33,7 @@ spec:
             seccompProfile: {type: RuntimeDefault}
           containers:
             - name: renovate
-              image: ghcr.io/renovatebot/renovate:44.264.1@sha256:35777dd4aa87beee05ba64c7728a2c5e3c70687fdb654909710bac93c697efd1
+              image: ghcr.io/renovatebot/renovate:45.56.2@sha256:60480bd7ef0919c07d031180ff98427daf108d2596f5fa15c91bd3bdc44e6f97
               env:
                 - {name: RENOVATE_PLATFORM, value: forgejo}
                 - {name: RENOVATE_ENDPOINT, value: "https://git.epaflix.com/api/v1/"}
