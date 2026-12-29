@@ -22,7 +22,7 @@ images:
   - name: ghcr.io/home-assistant/home-assistant
     newTag: 2026.12.4@sha256:c3df3045f5b54ba0d889fe0f584284fb0c0feb249e2cfd93c1908e831d6cbfea
   - name: ghcr.io/esphome/esphome
-    newTag: 2026.12.2@sha256:fdb7390acb8882e11648b96b1fb40c0dff3955ae49ff3c589e111bec717ca122
+    newTag: 2026.12.3@sha256:ea612bdd139049795a2198cf11535867a393342de2e4c131d3d776be808cfa22
   - name: ghcr.io/python-roborock/local_roborock_server
     newTag: 1.3.0@sha256:bf620b8799973f3666328fb22fc518597694e7663a04dab22bfc310394cdfccc
   - name: eclipse-mosquitto
