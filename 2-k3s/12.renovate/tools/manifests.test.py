@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import json
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -14,6 +15,7 @@ ALLOWED_COMMANDS = [
     r"^bash images/llama-prism/sync-checksum\.sh$",
     r"^bash 2-k3s/08\.servarr/tools/sync-tdarr-plugin-checksums\.sh$",
     r"^bash 2-k3s/36\.home-assistant/tools/sync-checksums\.sh$",
+    r"^bash 2-k3s/43\.snapotter/tools/enable-mcp\.sh$",
     r"^bash 2-k3s/17\.remote-pi/cliproxy/tools/sync-checksums\.sh$",
 ]
 
@@ -95,6 +97,10 @@ class ManifestTests(unittest.TestCase):
             "cachePrivatePackages": True,
             "allowedCommands": ALLOWED_COMMANDS,
         })
+
+    def test_snapotter_mcp_patch_still_applies(self):
+        # Renovate applies it once SnapOtter releases its MCP server. If this fails, update mcp.patch for your change.
+        subprocess.run(["git", "apply", "--check", "2-k3s/43.snapotter/tools/mcp.patch"], cwd=RENOVATE.parents[1], check=True)
 
     def test_webhook_route(self):
         route = only("ingressroute.yaml")
