@@ -20,7 +20,7 @@ images:
   - name: restic/restic
     newTag: 0.20.0@sha256:93999df80d4ac6cb148e82d2ef1fe6a81996f17ff535e772723538211b31555a
   - name: ghcr.io/home-assistant/home-assistant
-    newTag: 2026.12.3@sha256:fa89e5dd48140095bf5294949a4c8fdf5fd1bcf25bd2ef5b94638a68a140bbae
+    newTag: 2026.12.4@sha256:c3df3045f5b54ba0d889fe0f584284fb0c0feb249e2cfd93c1908e831d6cbfea
   - name: ghcr.io/esphome/esphome
     newTag: 2026.12.2@sha256:fdb7390acb8882e11648b96b1fb40c0dff3955ae49ff3c589e111bec717ca122
   - name: ghcr.io/python-roborock/local_roborock_server
