@@ -13,6 +13,7 @@ outputs:
   discord-windmill: 35.discord/windmill
   remote-pi: 17.remote-pi/cpamanager
   homelable: 40.homelable
+  snapotter: 43.snapotter
   ai: 32.ai
   t3code-homelab: 13.t3code-homelab-backup
 
@@ -49,6 +50,8 @@ volumes:
   - {namespace: servarr, pvc: navidrome-data-pithari, mode: stop, deploymentName: navidrome, deployment: 08.servarr/navidrome/navidrome.yaml, selector: {app: navidrome}, start: "03:20"}
   - {namespace: home-assistant, pvc: esphome-config-pithari, mode: live, deploymentName: esphome, deployment: 36.home-assistant/esphome.yaml, selector: {app: esphome}, start: "02:36"}
   - {namespace: homelable, pvc: homelable-data-pithari, mode: stop, deploymentName: homelable, deployment: 40.homelable/deployment.yaml, selector: {app: homelable}, start: "02:40", callers: [{cron: "30 3 * * *", timeZone: Europe/Athens, name: homelab-sync}]}
+  # /ai is copied from the image or downloaded again.
+  - {namespace: snapotter, pvc: snapotter-data, mode: live, deploymentName: snapotter, deployment: 43.snapotter/deployment.yaml, selector: {app: snapotter}, start: "03:28", excludes: [/ai, /logs, /.home]}
   - {namespace: servarr, pvc: slskd-config-pithari, mode: stop, deploymentName: slskd, deployment: 08.servarr/slskd/slskd.yaml, selector: {app: slskd}, start: "02:44"}
   - {namespace: home-assistant, pvc: home-assistant-config-pithari, mode: live, deploymentName: home-assistant, deployment: 36.home-assistant/home-assistant.yaml, selector: {app: home-assistant}, start: "02:48"}
   - {namespace: remote-pi, pvc: cpa-manager-plus-data-pithari, mode: stop, deploymentName: cpa-manager-plus, deployment: 17.remote-pi/cpamanager/deployment.yaml, selector: {app.kubernetes.io/name: cpa-manager-plus}, start: "02:52"}

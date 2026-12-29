@@ -1,0 +1,27 @@
+apiVersion: v1
+kind: Secret
+metadata:
+    name: volume-backup
+    namespace: snapotter
+    labels:
+        app.kubernetes.io/component: volume-backup
+type: Opaque
+stringData:
+    access-key: ENC[AES256_GCM,data:ZcDBm0lkdbctCSzKfSWFyEu5nZo=,iv:WjqFVld6uC3bu0kwdjSQ8aUivJS6ktRQQ6WgyWmcS2Q=,tag:ikUDa5WhvOmQ00AJyaVtbA==,type:str]
+    secret-key: ENC[AES256_GCM,data:iGn/nEAQXrlcbibhkwRNWpVVHxZTxql5+IUhYjd+gMwfP2g2GaY9Qg==,iv:K4ZcktY+6v1uh51M1oAVI9fZKuXxuNAbHytVvk47l8Y=,tag:H1crVxv15HkbH8lhZ5slCA==,type:str]
+    password: ENC[AES256_GCM,data:JHZub9pVzfxnz3mJAyB1/6Qtbqu1SOJIodYc8AgpGGseyu+EopvAfg==,iv:GaDaIJRstQ051RCBQN9hUbaG5yVFsFokPCRll6F5q+I=,tag:NFHMwLSYOFk/4f+ys2YKSQ==,type:str]
+sops:
+    age:
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBOQkY3TDUrMFFZeFBFUWFR
+            Z044bnM3Z0N1QVBYMDNzY241QVFFNjhXTldJClNQMkFnb1FiU0VwQ3VuZkZYUlho
+            eUlnZ2t5OFZTVnQxNXhnL0M5Tzd1VTAKLS0tIFFUSHk2YnFTRllkRUVDcnpucXpv
+            WHNuWWJrMWRndVJ1aXRicDNnRUNnVTAKtEo8s3/UfRR5uvOJG55DVw+2FM2196Zr
+            kAuuAOxxXeU5NHLrqyOaD/TQTafEsNEcwpzCztm7uqBKcCdXpn2gWQ==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1586thf5vkcdf5lcn3zwjpu8ltkwyq8efrhj8lr0vdrrt9k5f3qgsxeg7gx
+    encrypted_regex: ^(data|stringData)$
+    lastmodified: "2026-12-29T23:09:07Z"
+    mac: ENC[AES256_GCM,data:kV+AjhZnN49EbCfYMY4feOP6VE8aERgi0s/cgXpd7pZ1n+wIfxHrjJ7jK0GT7wSRyNDb805X9JM6aBw/R2hAL7NNEHPHegv3kZk/v6ikHoquOyTtpUhoL2PSUyVX/RyRV9SRQOlmQp0+RBQDSi4893kYi31Lsw4H/xSIec8mdEw=,iv:FD9G4QCcB2NCYH5iayIc1tIstZhKXhwcyMwfn/jS/5k=,tag:kwekPO/sQaxDIC7H+UEv+w==,type:str]
+    version: 3.13.3
