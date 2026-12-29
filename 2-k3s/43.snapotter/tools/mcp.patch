@@ -1,0 +1,145 @@
+diff --git a/.github/renovate.json b/.github/renovate.json
+index d7930b7af..b070a03b0 100644
+--- a/.github/renovate.json
++++ b/.github/renovate.json
+@@ -230,13 +230,7 @@
+     {
+       "description": "SnapOtter never auto-merges: an update migrates its database one way. The cluster's daily backup is the rollback.",
+       "matchPackageNames": ["snapotter/snapotter"],
+-      "automerge": false,
+-      "prBodyNotes": ["If this PR changes `hub_services.py`, this release has the MCP server and merging adds the hub route. Then follow the MCP section of `2-k3s/43.snapotter/README.md`. Otherwise it is a plain update and the MCP change waits for a later release."],
+-      "postUpgradeTasks": {
+-        "commands": ["bash 2-k3s/43.snapotter/tools/enable-mcp.sh"],
+-        "fileFilters": ["2-k3s/43.snapotter/**", "2-k3s/23.mcp-hub/**", "2-k3s/13.t3code/env/files/hub_services.py", "2-k3s/12.renovate/**", ".github/renovate.json"],
+-        "executionMode": "branch"
+-      }
++      "automerge": false
+     }
+   ],
+   "customManagers": [
+diff --git a/2-k3s/12.renovate/tools/manifests.test.py b/2-k3s/12.renovate/tools/manifests.test.py
+index 651215586..b2624d2b9 100644
+--- a/2-k3s/12.renovate/tools/manifests.test.py
++++ b/2-k3s/12.renovate/tools/manifests.test.py
+@@ -1,6 +1,5 @@
+ #!/usr/bin/env python3
+ import json
+-import subprocess
+ import unittest
+ from pathlib import Path
+ 
+@@ -15,7 +14,6 @@ ALLOWED_COMMANDS = [
+     r"^bash images/llama-prism/sync-checksum\.sh$",
+     r"^bash 2-k3s/08\.servarr/tools/sync-tdarr-plugin-checksums\.sh$",
+     r"^bash 2-k3s/36\.home-assistant/tools/sync-checksums\.sh$",
+-    r"^bash 2-k3s/43\.snapotter/tools/enable-mcp\.sh$",
+     r"^bash 2-k3s/17\.remote-pi/cliproxy/tools/sync-checksums\.sh$",
+ ]
+ 
+@@ -98,10 +96,6 @@ class ManifestTests(unittest.TestCase):
+             "allowedCommands": ALLOWED_COMMANDS,
+         })
+ 
+-    def test_snapotter_mcp_patch_still_applies(self):
+-        # Renovate applies it once SnapOtter releases its MCP server. If this fails, update mcp.patch for your change.
+-        subprocess.run(["git", "apply", "--check", "2-k3s/43.snapotter/tools/mcp.patch"], cwd=RENOVATE.parents[1], check=True)
+-
+     def test_webhook_route(self):
+         route = only("ingressroute.yaml")
+         self.assertEqual(route["kind"], "IngressRoute")
+diff --git a/2-k3s/12.renovate/values.yaml b/2-k3s/12.renovate/values.yaml
+index bc8c846ed..54baea6a6 100644
+--- a/2-k3s/12.renovate/values.yaml
++++ b/2-k3s/12.renovate/values.yaml
+@@ -44,7 +44,6 @@ renovate:
+         "^bash images/llama-prism/sync-checksum\\.sh$",
+         "^bash 2-k3s/08\\.servarr/tools/sync-tdarr-plugin-checksums\\.sh$",
+         "^bash 2-k3s/36\\.home-assistant/tools/sync-checksums\\.sh$",
+-        "^bash 2-k3s/43\\.snapotter/tools/enable-mcp\\.sh$",
+         "^bash 2-k3s/17\\.remote-pi/cliproxy/tools/sync-checksums\\.sh$"
+       ]
+     };
+diff --git a/2-k3s/13.t3code/env/files/hub_services.py b/2-k3s/13.t3code/env/files/hub_services.py
+index 9001afbe4..0ba85de46 100644
+--- a/2-k3s/13.t3code/env/files/hub_services.py
++++ b/2-k3s/13.t3code/env/files/hub_services.py
+@@ -3,7 +3,7 @@
+ import json
+ 
+ PATHS = {name: "/" + name for name in
+-         ("gmail", "searxng", "notion", "vaultwarden", "kubernetes", "drive", "skills", "outlook", "vanta")}
++         ("gmail", "searxng", "notion", "vaultwarden", "kubernetes", "drive", "skills", "outlook", "vanta", "snapotter")}
+ CLIENT_NAMES = {name: name for name in PATHS}
+ CLIENT_NAMES["kubernetes"] = "kubernetes-epaflix"
+ ENVIRONMENTS = ("homelab", "work")
+diff --git a/2-k3s/23.mcp-hub/files/hub_services.py b/2-k3s/23.mcp-hub/files/hub_services.py
+index 9001afbe4..0ba85de46 100644
+--- a/2-k3s/23.mcp-hub/files/hub_services.py
++++ b/2-k3s/23.mcp-hub/files/hub_services.py
+@@ -3,7 +3,7 @@
+ import json
+ 
+ PATHS = {name: "/" + name for name in
+-         ("gmail", "searxng", "notion", "vaultwarden", "kubernetes", "drive", "skills", "outlook", "vanta")}
++         ("gmail", "searxng", "notion", "vaultwarden", "kubernetes", "drive", "skills", "outlook", "vanta", "snapotter")}
+ CLIENT_NAMES = {name: name for name in PATHS}
+ CLIENT_NAMES["kubernetes"] = "kubernetes-epaflix"
+ ENVIRONMENTS = ("homelab", "work")
+diff --git a/2-k3s/23.mcp-hub/tools/hub_services.py b/2-k3s/23.mcp-hub/tools/hub_services.py
+index 9001afbe4..0ba85de46 100644
+--- a/2-k3s/23.mcp-hub/tools/hub_services.py
++++ b/2-k3s/23.mcp-hub/tools/hub_services.py
+@@ -3,7 +3,7 @@
+ import json
+ 
+ PATHS = {name: "/" + name for name in
+-         ("gmail", "searxng", "notion", "vaultwarden", "kubernetes", "drive", "skills", "outlook", "vanta")}
++         ("gmail", "searxng", "notion", "vaultwarden", "kubernetes", "drive", "skills", "outlook", "vanta", "snapotter")}
+ CLIENT_NAMES = {name: name for name in PATHS}
+ CLIENT_NAMES["kubernetes"] = "kubernetes-epaflix"
+ ENVIRONMENTS = ("homelab", "work")
+diff --git a/2-k3s/43.snapotter/README.md b/2-k3s/43.snapotter/README.md
+index 076c743fe..151e1deaa 100644
+--- a/2-k3s/43.snapotter/README.md
++++ b/2-k3s/43.snapotter/README.md
+@@ -21,6 +21,16 @@ The OIDC client id and secret exist in `secrets.enc.yaml` and in `2-k3s/07.authe
+ 
+ They run on the CPU (`SNAPOTTER_GPU=0`), because the GPU is full with llama-server, Immich and Jellyfin. The larger packs are not installed. An admin can add them under Settings > AI Features; all of them need about 30 GB, more than the 20 GB volume. SnapOtter runs its own models and cannot use llama-server.
+ 
++## MCP
++
++Agents call SnapOtter's tools at `http://snapotter.snapotter.svc.cluster.local:1349/api/v1/mcp` with a SnapOtter API key as the bearer token. A key acts as the user who made it. Over HTTP a tool takes a file from that user's library or a public URL, not a local path. The network policy admits the homelab MCP hub and Open WebUI.
++
++These steps are not in Git, because they hold keys:
++
++1. In SnapOtter's settings, create one API key for the hub and one for Open WebUI.
++2. Add `snapotter` with that URL and the hub's key to Secret `mcp-hub-instance`, then follow [Coordinated homelab input changes](../23.mcp-hub/instances/README.md#coordinated-homelab-input-changes) for the hub and the T3 runtime allowlist.
++3. In Open WebUI's admin settings, add an external tool server of type MCP with the same URL and its own key.
++
+ ## Network
+ 
+ The pod reaches DNS, Postgres, Traefik (for Authentik) and public HTTP and HTTPS. LAN and cluster addresses are closed, so URL import cannot read them. Analytics and crash reports are off.
+diff --git a/2-k3s/43.snapotter/network-policy.yaml b/2-k3s/43.snapotter/network-policy.yaml
+index b49501e30..161edb92c 100644
+--- a/2-k3s/43.snapotter/network-policy.yaml
++++ b/2-k3s/43.snapotter/network-policy.yaml
+@@ -18,6 +18,19 @@ spec:
+           podSelector:
+             matchLabels:
+               app.kubernetes.io/name: traefik
++        # MCP clients. SnapOtter checks their API key.
++        - namespaceSelector:
++            matchLabels:
++              kubernetes.io/metadata.name: mcp-hub-homelab
++          podSelector:
++            matchLabels:
++              app: mcp-hub
++        - namespaceSelector:
++            matchLabels:
++              kubernetes.io/metadata.name: ai
++          podSelector:
++            matchLabels:
++              app: open-webui
+       ports:
+         - {protocol: TCP, port: 1349}
+   egress:

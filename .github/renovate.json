@@ -230,7 +230,13 @@
     {
       "description": "SnapOtter never auto-merges: an update migrates its database one way. The cluster's daily backup is the rollback.",
       "matchPackageNames": ["snapotter/snapotter"],
-      "automerge": false
+      "automerge": false,
+      "prBodyNotes": ["If this PR changes `hub_services.py`, this release has the MCP server and merging adds the hub route. Then follow the MCP section of `2-k3s/43.snapotter/README.md`. Otherwise it is a plain update and the MCP change waits for a later release."],
+      "postUpgradeTasks": {
+        "commands": ["bash 2-k3s/43.snapotter/tools/enable-mcp.sh"],
+        "fileFilters": ["2-k3s/43.snapotter/**", "2-k3s/23.mcp-hub/**", "2-k3s/13.t3code/env/files/hub_services.py", "2-k3s/12.renovate/**", ".github/renovate.json"],
+        "executionMode": "branch"
+      }
     }
   ],
   "customManagers": [

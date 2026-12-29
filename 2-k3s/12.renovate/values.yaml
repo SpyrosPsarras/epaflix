@@ -44,6 +44,7 @@ renovate:
         "^bash images/llama-prism/sync-checksum\\.sh$",
         "^bash 2-k3s/08\\.servarr/tools/sync-tdarr-plugin-checksums\\.sh$",
         "^bash 2-k3s/36\\.home-assistant/tools/sync-checksums\\.sh$",
+        "^bash 2-k3s/43\\.snapotter/tools/enable-mcp\\.sh$",
         "^bash 2-k3s/17\\.remote-pi/cliproxy/tools/sync-checksums\\.sh$"
       ]
     };
