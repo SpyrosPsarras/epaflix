@@ -1,0 +1,94 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: snapotter
+  labels:
+    app: snapotter
+  annotations:
+    # before the wave -2 Secrets: ArgoCD orders by wave before kind
+    argocd.argoproj.io/sync-wave: "-3"
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: DatabaseRole
+metadata:
+  name: snapotter
+  namespace: postgres-system
+  labels:
+    app.kubernetes.io/name: snapotter
+    app.kubernetes.io/component: database
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  cluster:
+    name: postgres-cluster
+  name: snapotter
+  ensure: present
+  login: true
+  passwordSecret:
+    name: snapotter-db-role
+  databaseRoleReclaimPolicy: retain
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: snapotter
+  namespace: postgres-system
+  labels:
+    app.kubernetes.io/name: snapotter
+    app.kubernetes.io/component: database
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  cluster:
+    name: postgres-cluster
+  name: snapotter
+  owner: snapotter
+  ensure: present
+  databaseReclaimPolicy: retain
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: snapotter-data
+  namespace: snapotter
+spec:
+  storageClassName: truenas-iscsi
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 20Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: snapotter
+  namespace: snapotter
+  labels:
+    app: snapotter
+spec:
+  selector:
+    app: snapotter
+  ports:
+    - name: http
+      port: 1349
+      targetPort: http
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: snapotter-https
+  namespace: snapotter
+spec:
+  entryPoints:
+    - internal
+  routes:
+    - match: Host(`snapotter.epaflix.com`)
+      kind: Rule
+      middlewares:
+        - name: security-headers
+          namespace: traefik-system
+      services:
+        - name: snapotter
+          port: 1349
+  tls: {}

@@ -226,6 +226,11 @@
       "description": "Strata serves llama-server (2-k3s/32.ai). Review by hand: Strata releases every few days, and its launcher re-checks and re-prepares the model files on start. Docker versioning keeps the -cuda13 suffix. The startup probe fails a release that cannot answer a test prompt, and LlamaServerDown reports it.",
       "matchPackageNames": ["ghcr.io/niko1221/strata"],
       "automerge": false
+    },
+    {
+      "description": "SnapOtter never auto-merges: an update migrates its database one way. The cluster's daily backup is the rollback.",
+      "matchPackageNames": ["snapotter/snapotter"],
+      "automerge": false
     }
   ],
   "customManagers": [

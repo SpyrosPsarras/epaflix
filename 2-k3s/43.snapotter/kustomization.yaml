@@ -1,0 +1,30 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# No top-level namespace: the DatabaseRole, Database and role Secret must land in postgres-system.
+resources:
+  - resources.yaml
+  - deployment.yaml
+  - network-policy.yaml
+  - volume-backup.yaml
+
+generators:
+  - ksops-generator.yaml
+
+images:
+  - name: snapotter/snapotter
+    newTag: 2.4.0@sha256:98d34cf54e4063a475cd24f8b45d9948ea35e3cd96760124f698e3bd04f21819
+  - name: ghcr.io/valkey-io/valkey
+    newTag: 9.2.2@sha256:4f4df4329a2987d49cc51196136f523cbba2f8bd331cca23a7d85ca058e2d28d
+  - name: restic/restic
+    newTag: 0.20.0@sha256:93999df80d4ac6cb148e82d2ef1fe6a81996f17ff535e772723538211b31555a
+
+components:
+  - ../_volume-backup
+
+patches:
+  - target: {kind: ConfigMap, name: volume-backup-scripts}
+    patch: |-
+      - op: add
+        path: /metadata/namespace
+        value: snapotter
