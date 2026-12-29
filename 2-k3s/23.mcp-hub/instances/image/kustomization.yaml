@@ -5,4 +5,4 @@ kind: Component
 
 images:
   - name: git.epaflix.com/homelab/mcp-hub
-    digest: sha256:c4e413f6d1a0528e8ecd6ae2ec08809fce4fcd79fa4f256d0d42c375410a69dd
+    digest: sha256:60bc09fad7fba26593556b3682077da698c18229c68737be60d082882c281e24
