@@ -1595,7 +1595,7 @@ spec:
             component: mt-translate
           annotations:
             summary: "mt-translate is unavailable"
-            description: "mt-translate has no available replica or its Deployment is absent, so HolyArrs cannot translate Greek or Russian subtitles; each file it tries waits a day. Check the mt-translate Deployment in servarr."
+            description: "mt-translate has no available replica or its Deployment is absent, so HolyArrs cannot translate Greek, Russian or Swedish subtitles; each file it tries waits a day. Check the mt-translate Deployment in servarr."
         - alert: HomeAssistantDown
           expr: (max(kube_deployment_status_replicas_available{namespace="home-assistant",deployment="home-assistant"}) or vector(0)) == 0
           for: 15m
