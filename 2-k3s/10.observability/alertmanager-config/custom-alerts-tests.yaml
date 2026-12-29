@@ -3410,7 +3410,7 @@ tests:
               component: mt-translate
             exp_annotations:
               summary: "mt-translate is unavailable"
-              description: "mt-translate has no available replica or its Deployment is absent, so HolyArrs cannot translate Greek or Russian subtitles; each file it tries waits a day. Check the mt-translate Deployment in servarr."
+              description: "mt-translate has no available replica or its Deployment is absent, so HolyArrs cannot translate Greek, Russian or Swedish subtitles; each file it tries waits a day. Check the mt-translate Deployment in servarr."
   - name: MtTranslateDown fires when the Deployment is missing
     interval: 1m
     input_series:
@@ -3425,7 +3425,7 @@ tests:
               component: mt-translate
             exp_annotations:
               summary: "mt-translate is unavailable"
-              description: "mt-translate has no available replica or its Deployment is absent, so HolyArrs cannot translate Greek or Russian subtitles; each file it tries waits a day. Check the mt-translate Deployment in servarr."
+              description: "mt-translate has no available replica or its Deployment is absent, so HolyArrs cannot translate Greek, Russian or Swedish subtitles; each file it tries waits a day. Check the mt-translate Deployment in servarr."
   - name: MtTranslateDown stays silent when available
     interval: 1m
     input_series:

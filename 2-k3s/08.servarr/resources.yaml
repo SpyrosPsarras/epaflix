@@ -114,7 +114,7 @@ spec:
     matchLabels:
       app: byparr
 ---
-# Local English -> Greek/Russian subtitle MT for HolyArrs' openai translator
+# Local English -> Greek/Russian/Swedish subtitle MT for HolyArrs' openai translator
 # (private repository homelab/mt-translate). Stateless; no Secret, no volume but /tmp.
 ---
 apiVersion: apps/v1
@@ -183,7 +183,7 @@ spec:
           resources:
             requests:
               cpu: "1"
-              memory: 1536Mi  # both models stay loaded: ~730 + ~530 MiB measured
+              memory: 1536Mi  # three models stay loaded: ~520 MiB, 1,060 MiB peak under load
             limits:
               cpu: "4"
               memory: 2Gi
