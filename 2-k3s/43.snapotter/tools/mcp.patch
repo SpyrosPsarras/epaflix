@@ -20,7 +20,7 @@ index a6fe50d76..b53465c73 100644
    ],
    "customManagers": [
 diff --git a/2-k3s/12.renovate/tools/manifests.test.py b/2-k3s/12.renovate/tools/manifests.test.py
-index 651215586..b2624d2b9 100644
+index 5e2e85817..a9cedff1c 100644
 --- a/2-k3s/12.renovate/tools/manifests.test.py
 +++ b/2-k3s/12.renovate/tools/manifests.test.py
 @@ -1,6 +1,5 @@
@@ -38,7 +38,7 @@ index 651215586..b2624d2b9 100644
      r"^bash 2-k3s/17\.remote-pi/cliproxy/tools/sync-checksums\.sh$",
  ]
  
-@@ -98,10 +96,6 @@ class ManifestTests(unittest.TestCase):
+@@ -99,10 +97,6 @@ class ManifestTests(unittest.TestCase):
              "allowedCommands": ALLOWED_COMMANDS,
          })
  
@@ -50,10 +50,10 @@ index 651215586..b2624d2b9 100644
          route = only("ingressroute.yaml")
          self.assertEqual(route["kind"], "IngressRoute")
 diff --git a/2-k3s/12.renovate/values.yaml b/2-k3s/12.renovate/values.yaml
-index bc8c846ed..54baea6a6 100644
+index 9c49f0799..575474fee 100644
 --- a/2-k3s/12.renovate/values.yaml
 +++ b/2-k3s/12.renovate/values.yaml
-@@ -44,7 +44,6 @@ renovate:
+@@ -46,7 +46,6 @@ renovate:
          "^bash images/llama-prism/sync-checksum\\.sh$",
          "^bash 2-k3s/08\\.servarr/tools/sync-tdarr-plugin-checksums\\.sh$",
          "^bash 2-k3s/36\\.home-assistant/tools/sync-checksums\\.sh$",
@@ -101,12 +101,12 @@ index 9001afbe4..0ba85de46 100644
  CLIENT_NAMES["kubernetes"] = "kubernetes-epaflix"
  ENVIRONMENTS = ("homelab", "work")
 diff --git a/2-k3s/43.snapotter/README.md b/2-k3s/43.snapotter/README.md
-index bceeaf671..1836740d3 100644
+index 596925a96..ae9828867 100644
 --- a/2-k3s/43.snapotter/README.md
 +++ b/2-k3s/43.snapotter/README.md
-@@ -21,6 +21,16 @@ The OIDC client id and secret exist in `secrets.enc.yaml` and in `2-k3s/07.authe
+@@ -32,6 +32,16 @@ From the internet, traffic goes through Cloudflare, which refuses request bodies
  
- They run on the CPU (`SNAPOTTER_GPU=0`), because the GPU is full with llama-server, Immich and Jellyfin. The larger packs are not installed. An admin can add them under Settings > AI Features; all of them need about 30 GB, more than the 20 GB volume. SnapOtter runs its own models and cannot use llama-server.
+ They run on the CPU (`SNAPOTTER_GPU=0`), because the GPU is full with llama-server, Immich and Jellyfin. The larger packs are not installed. An admin can add them under Settings > AI Features; all of them need about 30 GB. SnapOtter runs its own models and cannot use llama-server.
  
 +## MCP
 +

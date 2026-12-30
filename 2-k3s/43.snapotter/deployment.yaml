@@ -77,8 +77,8 @@ spec:
             - {name: SNAPOTTER_GPU, value: "0"}
             # Below the scratch sizeLimit, so uploads get an error before the kubelet evicts the pod.
             - {name: MAX_WORKSPACE_SIZE_GB, value: "15"}
-            # The default of 5000 lets four users fill the 20 GB volume. An admin can raise it per user.
-            - {name: MAX_STORAGE_PER_USER_MB, value: "500"}
+            # 22 people have access, so everyone at the limit still fits on the 500 GB volume.
+            - {name: MAX_STORAGE_PER_USER_MB, value: "20480"}
           ports:
             - name: http
               containerPort: 1349

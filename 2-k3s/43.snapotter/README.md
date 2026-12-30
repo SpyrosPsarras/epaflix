@@ -20,7 +20,7 @@ The OIDC client id and secret exist in `secrets.enc.yaml` and in `2-k3s/07.authe
 ## Data
 
 - Users, settings, pipelines and job history are in database `snapotter` on `postgres-cluster`. Upstream documents Postgres 17; 2.4.0 was tested on 18 before the deploy. The role owns its database and nothing else, so SnapOtter runs in its single-role mode.
-- Files that users save are on PVC `snapotter-data`, up to 500 MB per user, backed up nightly without `/ai`, `/logs` and `/.home`.
+- Files that users save are on PVC `snapotter-data`, up to 20 GB per user, backed up nightly without `/ai`, `/logs` and `/.home`. The volume is 500 GB on TrueNAS pool `pithari` and takes space only as files are saved. It can grow but not shrink. The backup job stops after 30 minutes, so after hundreds of GB of new files it needs a few nights to catch up; `VolumeBackupOverdue` tells.
 - Uploads and results that nobody saves are in an emptyDir and go away with the pod.
 - The job queue is a Valkey sidecar without storage. A restart drops queued jobs.
 
@@ -30,7 +30,7 @@ From the internet, traffic goes through Cloudflare, which refuses request bodies
 
 ## AI tools
 
-They run on the CPU (`SNAPOTTER_GPU=0`), because the GPU is full with llama-server, Immich and Jellyfin. The larger packs are not installed. An admin can add them under Settings > AI Features; all of them need about 30 GB, more than the 20 GB volume. SnapOtter runs its own models and cannot use llama-server.
+They run on the CPU (`SNAPOTTER_GPU=0`), because the GPU is full with llama-server, Immich and Jellyfin. The larger packs are not installed. An admin can add them under Settings > AI Features; all of them need about 30 GB. SnapOtter runs its own models and cannot use llama-server.
 
 ## Network
 
