@@ -21,7 +21,7 @@ images:
   - name: docker.io/apache/tika
     newTag: 3.4.0.0@sha256:9f3e5bb9da4229a971a4839416b3204499f20668ee834fa741a6a7504bbea7bf
   - name: docker.io/gotenberg/gotenberg
-    newTag: 9.18@sha256:6073304b61e6d264ba82e7f4efb0f419f866a15c6986662a0bc6606dd807ac78
+    newTag: 9.18@sha256:b3bb460eec075dc80f5d53275954cc56f0ea4e108672b6249141e7b6ea53003c
   - name: ghcr.io/paperless-ngx/paperless-ngx
     newTag: 3.6.3@sha256:51992fd0d2b070a52c55b389025ee13d80991f05828f3c07b360e15d6a58b517
   - name: icereed/paperless-gpt
