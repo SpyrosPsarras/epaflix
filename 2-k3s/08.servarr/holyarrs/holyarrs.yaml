@@ -35,7 +35,6 @@ spec:
   template:
     metadata:
       labels:
-        rebalance.epaflix.com/movable: "true"
         app: holyarrs
     spec:
       automountServiceAccountToken: false

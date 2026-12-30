@@ -15,7 +15,6 @@ spec:
   template:
     metadata:
       labels:
-        rebalance.epaflix.com/movable: "true"
         app: tdarr
     spec:
       automountServiceAccountToken: false

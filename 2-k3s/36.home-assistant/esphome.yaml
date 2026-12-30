@@ -31,7 +31,6 @@ spec:
   template:
     metadata:
       labels:
-        rebalance.epaflix.com/movable: "true"
         app: esphome
     spec:
       automountServiceAccountToken: false

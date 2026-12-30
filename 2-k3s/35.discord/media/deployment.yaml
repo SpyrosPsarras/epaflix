@@ -17,7 +17,6 @@ spec:
   template:
     metadata:
       labels:
-        rebalance.epaflix.com/movable: "true"
         app.kubernetes.io/name: openclaw
     spec:
       automountServiceAccountToken: false
