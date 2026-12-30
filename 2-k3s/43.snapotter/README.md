@@ -11,7 +11,9 @@ Two Authentik gates, both for `authentik Admins` and `Servarr users`:
 
 Removing someone from the groups stops the first gate at their next Authentik check, within about an hour. API keys work only inside the cluster, because forward auth stops them at Traefik.
 
-The local user `admin` has the random password `DEFAULT_PASSWORD` from `secrets.enc.yaml`, which is only read on the first boot.
+Authentik is the only way in through Traefik. The home page sends visitors without a session straight to the OpenID login, and Traefik answers SnapOtter's password login with 403. After a logout, or if the OpenID login fails, SnapOtter's login page still shows the password fields, but they do not work.
+
+The local user `admin` is the way in when Authentik is down: run `kubectl -n snapotter port-forward svc/snapotter 1349` and open http://localhost:1349. Its random password is `DEFAULT_PASSWORD` in `secrets.enc.yaml`, which is only read on the first boot.
 
 The OIDC client id and secret exist in `secrets.enc.yaml` and in `2-k3s/07.authentik-deployment/authentik-iac-blueprint.enc.yaml`. Change them in both in the same commit.
 
