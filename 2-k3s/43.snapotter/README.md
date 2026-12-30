@@ -1,21 +1,30 @@
 # SnapOtter
 
-[SnapOtter](https://github.com/snapotter-hq/SnapOtter) converts and edits PDF, image, video and audio files. It runs at https://snapotter.epaflix.com on Traefik's internal entrypoint only (LAN and Tailscale).
+[SnapOtter](https://github.com/snapotter-hq/SnapOtter) converts and edits PDF, image, video and audio files. It runs at https://snapotter.epaflix.com, on the LAN and on the internet.
 
 ## Login
 
-Sign in with Authentik. The policy binding on Authentik application `snapotter` admits only `authentik Admins`, and SnapOtter makes every new SSO user an admin (`OIDC_DEFAULT_ROLE`). Before binding another group, change that to `user`: SnapOtter does not read Authentik groups.
+Two Authentik gates, both for `authentik Admins` and `Servarr users`:
 
-The free version cannot turn its own password login off. The local user `admin` has the random password `DEFAULT_PASSWORD` from `secrets.enc.yaml`, which is only read on the first boot.
+1. Traefik forward auth, application `snapotter-forwardauth`. Nobody else reaches SnapOtter at all, including its API and its own password login, which the free version cannot turn off.
+2. SnapOtter's OpenID login, application `snapotter`. SnapOtter creates the account on the first login, with role `user`. It does not read Authentik groups, so an admin gives other roles under Settings > Users.
+
+Removing someone from the groups stops the first gate at their next Authentik check, within about an hour. API keys work only inside the cluster, because forward auth stops them at Traefik.
+
+The local user `admin` has the random password `DEFAULT_PASSWORD` from `secrets.enc.yaml`, which is only read on the first boot.
 
 The OIDC client id and secret exist in `secrets.enc.yaml` and in `2-k3s/07.authentik-deployment/authentik-iac-blueprint.enc.yaml`. Change them in both in the same commit.
 
 ## Data
 
 - Users, settings, pipelines and job history are in database `snapotter` on `postgres-cluster`. Upstream documents Postgres 17; 2.4.0 was tested on 18 before the deploy. The role owns its database and nothing else, so SnapOtter runs in its single-role mode.
-- Files that users save are on PVC `snapotter-data`, backed up nightly without `/ai`, `/logs` and `/.home`.
+- Files that users save are on PVC `snapotter-data`, up to 500 MB per user, backed up nightly without `/ai`, `/logs` and `/.home`.
 - Uploads and results that nobody saves are in an emptyDir and go away with the pod.
 - The job queue is a Valkey sidecar without storage. A restart drops queued jobs.
+
+## Uploads over 100 MB
+
+From the internet, traffic goes through Cloudflare, which refuses request bodies over 100 MB. At home, Pi-hole sends the name straight to Traefik and there is no such limit.
 
 ## AI tools
 

@@ -68,8 +68,7 @@ spec:
             - {name: OIDC_ENABLED, value: "true"}
             - {name: OIDC_ISSUER_URL, value: "https://auth.epaflix.com/application/o/snapotter/"}
             - {name: OIDC_PROVIDER_NAME, value: Authentik}
-            # Authentik lets only "authentik Admins" in. Change this to user before binding another group.
-            - {name: OIDC_DEFAULT_ROLE, value: admin}
+            - {name: OIDC_DEFAULT_ROLE, value: user}
             # Logging out of SnapOtter keeps the Authentik session of the other apps.
             - {name: OIDC_RP_LOGOUT, value: "false"}
             - {name: SKIP_MUST_CHANGE_PASSWORD, value: "true"}
@@ -78,6 +77,8 @@ spec:
             - {name: SNAPOTTER_GPU, value: "0"}
             # Below the scratch sizeLimit, so uploads get an error before the kubelet evicts the pod.
             - {name: MAX_WORKSPACE_SIZE_GB, value: "15"}
+            # The default of 5000 lets four users fill the 20 GB volume. An admin can raise it per user.
+            - {name: MAX_STORAGE_PER_USER_MB, value: "500"}
           ports:
             - name: http
               containerPort: 1349
