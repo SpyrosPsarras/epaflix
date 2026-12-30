@@ -94,7 +94,7 @@ spec:
               mountPath: /run/t3-vault
       containers:
         - name: t3
-          image: ghcr.io/spyrospsarras/t3-runtime:homelab-latest@sha256:324fe7d9a5b53df7a92632194738fe64f05386df35b77037877f480fd89d70b6
+          image: ghcr.io/spyrospsarras/t3-runtime:homelab-latest@sha256:008020c560e94e37fb999bb1593ee9442682221e9e32c0083e1e3cdebcf23d3b
           imagePullPolicy: IfNotPresent
           command: [bash, /scripts/entrypoint.sh]
           env:
