@@ -116,3 +116,58 @@ spec:
           namespace: app-authentik
           port: 80
   tls: {}
+---
+# Password login is a paid switch in SnapOtter, so Traefik refuses it. From inside the cluster it still works.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: snapotter-block-password-login
+  namespace: snapotter
+spec:
+  ipAllowList:
+    sourceRange:
+      - 127.0.0.1/32
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: snapotter-start-sso
+  namespace: snapotter
+spec:
+  redirectRegex:
+    regex: ^https://snapotter\.epaflix\.com/.*
+    replacement: https://snapotter.epaflix.com/api/auth/oidc/login
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: snapotter-login-https
+  namespace: snapotter
+spec:
+  entryPoints:
+    - internal
+    - websecure
+  routes:
+    - match: Host(`snapotter.epaflix.com`) && PathPrefix(`/api/auth/login`)
+      kind: Rule
+      priority: 20
+      middlewares:
+        - name: snapotter-block-password-login
+      services:
+        - name: snapotter
+          port: 1349
+    # Without a session, the home page goes straight to Authentik. SnapOtter's cookie is SameSite=Strict, so a visit
+    # from another site never carries it; redirecting those could loop.
+    - match: Host(`snapotter.epaflix.com`) && Path(`/`) && !HeaderRegexp(`Cookie`, `(^|; )snapotter-session=`) && !Header(`Sec-Fetch-Site`, `cross-site`)
+      kind: Rule
+      priority: 20
+      middlewares:
+        - name: security-headers
+          namespace: traefik-system
+        - name: authentik-forwardauth
+          namespace: traefik-system
+        - name: snapotter-start-sso
+      services:
+        - name: snapotter
+          port: 1349
+  tls: {}
