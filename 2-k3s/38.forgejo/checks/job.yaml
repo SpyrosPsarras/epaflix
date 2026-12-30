@@ -37,7 +37,7 @@ spec:
           volumeMounts:
             - {name: work, mountPath: /work}
         - name: test-dependencies
-          image: ghcr.io/catthehacker/ubuntu:act-24.04@sha256:b16070ea8c32ec0059f729a9951fbfe0377db4666ffcb6958eafb6b9741c5d39
+          image: ghcr.io/catthehacker/ubuntu:act-24.04@sha256:a264d48dcffe106e7a287f6959b7670606d34b451e3740c8121b64f90efdce2d
           command: [bash, -ec]
           args:
             - |
@@ -52,7 +52,7 @@ spec:
             - {name: tmp, mountPath: /tmp}
       containers:
         - name: check
-          image: ghcr.io/catthehacker/ubuntu:act-24.04@sha256:b16070ea8c32ec0059f729a9951fbfe0377db4666ffcb6958eafb6b9741c5d39
+          image: ghcr.io/catthehacker/ubuntu:act-24.04@sha256:a264d48dcffe106e7a287f6959b7670606d34b451e3740c8121b64f90efdce2d
           workingDir: /work
           command: [/work/forgejo-runner]
           args: [one-job, --wait, --config, /registration/config.yaml]
