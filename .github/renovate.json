@@ -50,6 +50,7 @@
       "matchPackageNames": ["https://github.com/nichols89ben/Tdarr_DoVi_Processing"],
       "postUpgradeTasks": {
         "commands": ["bash 2-k3s/08.servarr/tools/sync-tdarr-plugin-checksums.sh"],
+        "installTools": {"python": {}},
         "fileFilters": ["2-k3s/08.servarr/tdarr/plugins.sha256"],
         "executionMode": "branch"
       }
@@ -153,6 +154,7 @@
       "automerge": false,
       "postUpgradeTasks": {
         "commands": ["bash 2-k3s/17.remote-pi/cliproxy/tools/sync-checksums.sh"],
+        "installTools": {"python": {}},
         "fileFilters": ["2-k3s/17.remote-pi/cliproxy/deployment.yaml"],
         "executionMode": "branch"
       }
@@ -163,6 +165,7 @@
       "matchPackageNames": ["mrhedstrom/ha-tibber-pulse-mqtt", "custom-components/zaptec", "mbillow/localthings", "SpyrosPsarras/samsung-tv-notify", "vemboy200/homeconnect_local_hass", "SpyrosPsarras/samsung_ac_drc", "digitui/samsung-laundry-card"],
       "postUpgradeTasks": {
         "commands": ["bash 2-k3s/36.home-assistant/tools/sync-checksums.sh"],
+        "installTools": {"python": {}},
         "fileFilters": ["2-k3s/36.home-assistant/home-assistant.yaml"],
         "executionMode": "branch"
       }
