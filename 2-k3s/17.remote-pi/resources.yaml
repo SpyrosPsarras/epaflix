@@ -170,6 +170,20 @@ spec:
     requests:
       storage: 20Gi
 ---
+# The upgrade page sends no-referrer, so browsers send "Origin: null" and its own sign-in refuses them.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: cpa-manager-plus-referrer
+  namespace: remote-pi
+  labels:
+    app.kubernetes.io/name: cpa-manager-plus
+    app.kubernetes.io/component: ingress
+spec:
+  headers:
+    customResponseHeaders:
+      Referrer-Policy: same-origin
+---
 apiVersion: traefik.io/v1alpha1
 kind: IngressRoute
 metadata:
@@ -190,6 +204,7 @@ spec:
           namespace: traefik-system
         - name: authentik-forwardauth
           namespace: traefik-system
+        - name: cpa-manager-plus-referrer
       services:
         - name: cpa-manager-plus
           port: 18317
