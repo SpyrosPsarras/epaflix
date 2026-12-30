@@ -16,6 +16,8 @@ renovate:
   mendRnvApiEnabled: true
   mendRnvJobsApiEnabled: true
   mendRnvDiskUsageWarnThreshold: 90
+  # Job logs grow by about 290 MB a day. The default of 30 days nearly fills the 10 GiB cache volume.
+  mendRnvLogHistoryTTLDays: 14
   extraEnvVars:
     - name: MEND_RNV_WEBHOOK_REQUEST_FOLLOW_UP
       value: "true"
