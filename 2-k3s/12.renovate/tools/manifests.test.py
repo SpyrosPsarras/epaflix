@@ -64,6 +64,7 @@ class ManifestTests(unittest.TestCase):
         self.assertIs(renovate["mendRnvApiEnabled"], True)
         self.assertIs(renovate["mendRnvJobsApiEnabled"], True)
         self.assertEqual(renovate["mendRnvDiskUsageWarnThreshold"], 90)
+        self.assertEqual(renovate["mendRnvLogHistoryTTLDays"], 14)
         self.assertIn({"name": "MEND_RNV_WEBHOOK_REQUEST_FOLLOW_UP", "value": "true"}, renovate["extraEnvVars"])
         self.assertIn({"name": "RENOVATE_GIT_AUTHOR", "value": "Renovate Bot <renovate@epaflix.com>"}, renovate["extraEnvVars"])
         # The private registry login never appears in values: it comes from an encrypted Secret.
