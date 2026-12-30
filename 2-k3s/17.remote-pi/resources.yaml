@@ -152,6 +152,24 @@ spec:
     requests:
       storage: 5Gi
 ---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: cpamp-data-pithari
+  namespace: remote-pi
+  labels:
+    app.kubernetes.io/name: cpa-manager-plus
+    app.kubernetes.io/component: storage
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: truenas-iscsi
+  resources:
+    requests:
+      storage: 20Gi
+---
 apiVersion: traefik.io/v1alpha1
 kind: IngressRoute
 metadata:
