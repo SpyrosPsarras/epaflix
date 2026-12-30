@@ -21,7 +21,7 @@ images:
   - name: alpine/kubectl
     newTag: 1.38.0@sha256:3aadfa9152cc8d7aa76b75aa6104f4ee182b07013209d04a1b292aac83b65a5b
   - name: ghcr.io/niko1221/strata
-    newTag: 0.2.44-cuda13@sha256:c6a2b2c6eb7f17d853a7995134919591e33f4783f224986b9dd2ad866462cc47
+    newTag: 0.2.47-cuda13@sha256:3e046a99994c3cf5f7d198845f3abec5b8e49ff4e9f2b2a56cb74f3dcd533f69
   - name: git.epaflix.com/homelab/gpu-arbiter
     digest: sha256:0e2ce53613cb9009f99025b44b2fa96c91ba698f4cb86dd4f5383850e035f3c2
   - name: ghcr.io/open-webui/open-webui
