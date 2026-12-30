@@ -80,15 +80,39 @@ metadata:
   name: snapotter-https
   namespace: snapotter
 spec:
+  # internal: LAN DNS points here, so uploads from home skip Cloudflare. websecure: the internet.
   entryPoints:
     - internal
+    - websecure
   routes:
     - match: Host(`snapotter.epaflix.com`)
       kind: Rule
+      priority: 10
       middlewares:
         - name: security-headers
+          namespace: traefik-system
+        - name: authentik-forwardauth
           namespace: traefik-system
       services:
         - name: snapotter
           port: 1349
+  tls: {}
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: snapotter-outpost-https
+  namespace: snapotter
+spec:
+  entryPoints:
+    - internal
+    - websecure
+  routes:
+    - match: Host(`snapotter.epaflix.com`) && PathPrefix(`/outpost.goauthentik.io/`)
+      kind: Rule
+      priority: 15
+      services:
+        - name: authentik-server
+          namespace: app-authentik
+          port: 80
   tls: {}
