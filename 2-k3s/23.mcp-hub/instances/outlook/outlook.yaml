@@ -59,7 +59,7 @@ spec:
         - name: mcp-hub-registry-pull
       containers:
         - name: raw
-          image: ghcr.io/softeria/ms-365-mcp-server:0.208.4
+          image: ghcr.io/softeria/ms-365-mcp-server:0.209.1
           args: ["--http", "127.0.0.1:3000", "--org-mode", "--preset", "mail"]
           env:
             - name: HOME
