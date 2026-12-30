@@ -54,7 +54,6 @@ volumes:
   - {namespace: snapotter, pvc: snapotter-data, mode: live, deploymentName: snapotter, deployment: 43.snapotter/deployment.yaml, selector: {app: snapotter}, start: "03:28", excludes: [/ai, /logs, /.home]}
   - {namespace: servarr, pvc: slskd-config-pithari, mode: stop, deploymentName: slskd, deployment: 08.servarr/slskd/slskd.yaml, selector: {app: slskd}, start: "02:44"}
   - {namespace: home-assistant, pvc: home-assistant-config-pithari, mode: live, deploymentName: home-assistant, deployment: 36.home-assistant/home-assistant.yaml, selector: {app: home-assistant}, start: "02:48"}
-  - {namespace: remote-pi, pvc: cpa-manager-plus-data-pithari, mode: live, deploymentName: cpa-manager-plus, deployment: 17.remote-pi/cpamanager/deployment.yaml, selector: {app.kubernetes.io/name: cpa-manager-plus}, start: "03:24"}
   - {namespace: remote-pi, pvc: cpamp-data-pithari, mode: stop, deploymentName: cpa-manager-plus, deployment: 17.remote-pi/cpamanager/deployment.yaml, selector: {app.kubernetes.io/name: cpa-manager-plus}, start: "02:52", excludes: [/upgrade-backup]}
   - {namespace: servarr, pvc: tdarr-server-pithari, mode: stop, deploymentName: tdarr, deployment: 08.servarr/tdarr/tdarr.yaml, selector: {app: tdarr}, start: "02:56"}
   - {namespace: home-assistant, pvc: roborock-data-pithari, mode: live, deploymentName: roborock, deployment: 36.home-assistant/roborock.yaml, selector: {app: roborock}, start: "03:00"}
@@ -95,3 +94,4 @@ exempt:
   - {namespace: renovate, pvc: renovate-cache, reason: Renovate job queue and cache}
   - {namespace: vaultwarden, pvc: vaultwarden-data-pithari, reason: covered by vaultwarden-backup}
   - {namespace: democratic-csi, pvc: iscsi-smoke, reason: storage smoke test applied by hand, holds a timestamp}
+  - {namespace: remote-pi, pvc: cpa-manager-plus-data-pithari, reason: "CPA Manager 1.x data, unchanged since the move to version 2, last backed up 2026-12-30"}
