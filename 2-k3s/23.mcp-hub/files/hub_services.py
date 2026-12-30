@@ -35,3 +35,5 @@ def validate_services(config, environment=None):
 def client_servers(config=None):
     names = PATHS if config is None else validate_services(config)["services"]
     return {CLIENT_NAMES[name]: PATHS[name] for name in names}
+
+# hold check validation, never merged
