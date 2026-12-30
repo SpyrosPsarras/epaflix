@@ -11,6 +11,7 @@ metadata:
     app.kubernetes.io/component: observability
 spec:
   replicas: 1
+  progressDeadlineSeconds: 3600
   strategy:
     type: Recreate
   selector:
@@ -25,34 +26,71 @@ spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
       securityContext:
-        runAsNonRoot: true
-        runAsUser: 1000
-        runAsGroup: 1000
-        fsGroup: 1000
-        fsGroupChangePolicy: OnRootMismatch
         seccompProfile:
           type: RuntimeDefault
-      containers:
-        - name: cpa-manager-plus
-          image: docker.io/seakee/cpa-manager-plus:v1.12.6
-          securityContext:
+      initContainers:
+        # Copies the 1.x data into the v2 volume once. v2 must never open the 1.x volume as /data.
+        - name: migrate-from-v1
+          image: docker.io/seakee/cpamp:2.0.0
+          command:
+            - /bin/sh
+            - -euc
+            - |
+              if [ -e /upgrade/backup/.reconciled ]; then echo "already migrated"; exit 0; fi
+              for step in run reconcile; do
+                cpamp upgrade "$step" --legacy /upgrade/source --target /data --bundle /upgrade/backup/bundle --source-version v1.14.15
+              done
+              touch /upgrade/backup/.reconciled
+          env:
+            - name: USAGE_DB_PATH
+              value: /data/usage.sqlite
+            - name: CPAMP_DATA_KEY_PATH
+              value: /data/data.key
+          securityContext: &root
+            runAsUser: 0
             allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: true
             capabilities:
               drop:
                 - ALL
+              add:
+                - CHOWN
+                - DAC_OVERRIDE
+                - FOWNER
+                - KILL
+                - SETGID
+                - SETUID
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "256Mi"
+            limits:
+              memory: "2Gi"
+          volumeMounts:
+            - name: data
+              mountPath: /data
+              subPath: data
+            - name: data
+              mountPath: /upgrade/backup
+              subPath: upgrade-backup
+            - name: v1-data
+              mountPath: /upgrade/source
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      containers:
+        - name: cpa-manager-plus
+          image: docker.io/seakee/cpamp:2.0.0
+          # The launcher needs root to start its parts as separate non-root users.
+          securityContext: *root
           env:
-            - name: HTTP_ADDR
-              value: "0.0.0.0:18317"
-            - name: USAGE_DB_PATH
-              value: /data/usage.sqlite
-            - name: CPA_MANAGER_DATA_KEY_PATH
-              value: /data/data.key
-            - name: CPA_MANAGER_ADMIN_KEY
-              valueFrom:
-                secretKeyRef:
-                  name: cpa-manager-plus-secrets
-                  key: admin-key
+            - name: CPAMP_PUBLIC_ORIGIN
+              value: https://cpamp.epaflix.com
+            - name: CPAMP_UPGRADE_WORKER_SOCKET
+              value: /run/cpamp-upgrade/worker.sock
+            - name: CPAMP_UPGRADE_SOURCE_ROOT
+              value: /upgrade/source
+            - name: CPAMP_UPGRADE_CPA_VERSION
+              value: v8.1.40
           ports:
             - name: http
               containerPort: 18317
@@ -60,20 +98,26 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /data
+              subPath: data
+            - name: data
+              mountPath: /upgrade/backup
+              subPath: upgrade-backup
+            - name: v1-data
+              mountPath: /upgrade/source
+              readOnly: true
             - name: tmp
               mountPath: /tmp
+          # /health answers 503 until the upgrade is activated in the browser.
           readinessProbe:
-            httpGet:
-              path: /health
-              port: 18317
+            tcpSocket:
+              port: http
             initialDelaySeconds: 5
             periodSeconds: 10
             timeoutSeconds: 3
             failureThreshold: 3
           livenessProbe:
-            httpGet:
-              path: /health
-              port: 18317
+            tcpSocket:
+              port: http
             initialDelaySeconds: 15
             periodSeconds: 30
             timeoutSeconds: 5
@@ -81,14 +125,19 @@ spec:
           resources:
             requests:
               cpu: "25m"
-              memory: "64Mi"
+              memory: "256Mi"
             limits:
-              memory: "512Mi"
-      terminationGracePeriodSeconds: 30
+              memory: "1Gi"
+      terminationGracePeriodSeconds: 150
       volumes:
         - name: data
           persistentVolumeClaim:
+            claimName: cpamp-data-pithari
+        - name: v1-data
+          persistentVolumeClaim:
             claimName: cpa-manager-plus-data-pithari
+            readOnly: true
+        # The upgrade writes full copies of the database here.
         - name: tmp
           emptyDir:
-            sizeLimit: 64Mi
+            sizeLimit: 8Gi
