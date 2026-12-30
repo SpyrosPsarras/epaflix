@@ -30,7 +30,7 @@ images:
   - name: docker.io/eceasy/cli-proxy-api
     newTag: v8.1.40@sha256:700a7be55fe090f152c3fb3ddd94f5ce14474797534c9c611fdbc93e6993f915
   - name: docker.io/seakee/cpa-manager-plus
-    newTag: v1.14.15@sha256:e1b831b3fe3d3f0baa54811a5bd17cb9c98806fca169a7d73a70b27fab0c276e
+    newTag: 2.0.0@sha256:48005506b7a357262819719fa0b61e42e784a1482757ab0d49bee999dda24d37
 
 components:
   - ../_volume-backup
