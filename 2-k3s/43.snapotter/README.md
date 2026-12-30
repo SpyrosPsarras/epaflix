@@ -27,4 +27,4 @@ The pod reaches DNS, Postgres, Traefik (for Authentik) and public HTTP and HTTPS
 
 ## Updates
 
-Renovate opens a PR and never merges it, because an update migrates the database one way.
+Renovate merges updates by itself, majors too. A release whose notes flag a breaking change waits for review. An update migrates the database one way: to roll back, restore database `snapotter` from the daily `postgres-cluster` backup together with the older image; changes since that backup are lost.
