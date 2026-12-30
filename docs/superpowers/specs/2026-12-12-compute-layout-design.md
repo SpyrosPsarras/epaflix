@@ -7,11 +7,29 @@ Status: decided on 2026-12-12, see [Decision](#decision). Measured 2026-12-12, r
 Spyros chose O2 on 2026-12-12, with these changes:
 
 - D1. Workers 61 and 63 go to 64 GiB today instead of waiting for the next auto-update reboot. The migration work resizes both. Worker-63 restarts from a script on evanthoulaki, because this agent's pod runs on 63.
-- D2. The descheduler ships in dry run only, limited to workers 61 to 63. Its pod filter also skips the volume-backup Job pods (label `app.kubernetes.io/component=volume-backup`). Real evictions need Spyros's yes after the first dry-run report.
+- D2. The descheduler ships in dry run only, limited to workers 61 to 63. Its pod filter also skips the volume-backup Job pods (label `app.kubernetes.io/component=volume-backup`). Real evictions need Spyros's yes after the first dry-run report. Ended on 2026-12-30, see D6.
 - D3. Nick gets one more VM, not two: nick-2 on evanthoulaki, with 8 GiB (balloon equal to memory) and a 100 GiB disk. It mounts the same TrueNAS share as nick 1041. The migration work builds it. Section 5 and the host table below planned for two VMs; the table now shows one.
 - D3 update (2026-12-15). Spyros resized Nick's VMs: nick (1041, takaros) now has 4 GiB and nick-2 (1043, evanthoulaki) has 12 GiB. The host table below uses these sizes.
 - D4 (2026-12-19). The three k3s masters are the same size, sized to need: 4 vCPU and 6 GiB each. Over 14 days the most any master used was about 3 GiB of memory and about 0.5 cores. This replaces sizing master-52 by the same share of its host as the others, which had left it at 10 vCPU and 12 GiB. Workers keep the sizes above. master-52 keeps `cpu: x86-64-v3`, which its live migration from takaros (Xeon E5-2623 v4) to patroklos (E5-2650 v3) needed; 51 and 53 use `cpu: host`.
 - D5 (2026-12-20). Takaros RAID cache (F25). The master-52 shrink kept failing the F24 etcd fsync gate because takaros' SSD write latency stalled fsync during the PBS backup window. The fix moved the SSD behind the P440ar's battery-backed cache: `ssdsmartpath=disable` on array B and `caching=enable` on LD 2 of the HP P440ar. Both latency values below are medians: sdb write latency fell from 9.2 ms to 0.087 ms, and master-51 etcd fsync p99 in the 20:00–23:00 UTC WAL fsync window fell to about 4 ms, well under the 100 ms gate. The pre-change controller config is saved at /root/takaros-ssacli-config-2026-12-20.txt on takaros. To undo, run in order: `ssacli ctrl slot=0 ld 2 modify caching=disable`, then `ssacli ctrl slot=0 array B modify ssdsmartpath=enable`.
+- D6 (2026-12-30). The descheduler is removed after its dry run, and there is no routine restart pass after a drain any more. **Rule:** move apps by hand, one at a time, only when a worker is really short of CPU or memory, or when a pod can't be placed. Uneven requested shares alone are no reason.
+  - A CPU shortage is real when pods other than the builds and runners wait: three or more of them above 20% for 15 minutes in `rate(container_pressure_cpu_waiting_seconds_total{container="",pod!=""}[10m])`, without being throttled by their own CPU limit.
+  - The existing alert `NodeSystemSaturation` (load above 2 per core for 15 minutes) is the signal to check that. From 2026-12-18 to 2026-12-30 it fired around both times that condition was met, on worker-63 on 2026-12-30. It also fired once, on 2026-12-28, for runner load alone.
+  - Node CPU wait (`node_pressure_cpu_waiting_seconds_total`) is not enough. It also counts pods that only wait for their own CPU limit: on 2026-12-30 at 10:35 UTC worker-61 showed 85% while its CPUs were half used and only the throttled build pods waited.
+
+  The descheduler trial from 2026-12-22 to 2026-12-30:
+  - All 383 dry-run picks since the last policy change were labeled apps, and none was younger than 1 hour.
+  - Spread is the gap between the highest and the lowest requested share of workers 61 to 63, in points of CPU / memory. The dry-run columns come from a replay of the policy:
+
+    | Drain | Before | After one dry-run pass | By hand |
+    | --- | --- | --- | --- |
+    | 12-23 | 31 / 26 | 18 / 15, 9 restarts at once | 19 / 15, 4 restarts |
+    | 12-26 | 15 / 33 | 18 / 15, 7 restarts at once | 11 / 15, 3 restarts, begun later at 8 / 27 |
+    | 12-27 | 26 / 45 | 18 / 18, 12 restarts at once | none |
+    | 12-30 | 44 / 52 | 37 / 25, 11 restarts at once | 20 / 16, 7 restarts, begun later at 32 / 47 |
+
+  - After 12-27 nobody rebalanced. The memory spread stayed above 20 points for about 32 hours, with no evicted pod, no CPU throttling above 2% on workers 61 and 62, and no slower web requests.
+  - The one real CPU shortage, on worker-63 on 12-30, came from the `yabrp-build` pods, which the descheduler may not move. They used about 9 cores there, and the six pods the dry run picked on that worker used 0.2.
 
 The agent prepares the request, descheduler and alert PRs. After both resizes are verified, it moves the CNPG primary to 61, merges those PRs and runs one pass of targeted restarts.
 

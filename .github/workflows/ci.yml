@@ -143,8 +143,6 @@ jobs:
           node --test 2-k3s/35.discord/windmill/gh-token.test.mjs
           ./.github/hooks/test-run-parallel.sh
           bash 2-k3s/28.kured/kured.test.sh
-          bash 2-k3s/42.descheduler/descheduler.test.sh
-          python3 2-k3s/42.descheduler/movable.test.py
           bash 2-k3s/28.kured/node-apt/apply.test.sh
           bash 2-k3s/maintenance/containerd-cleanup-removed.test.sh
           bash 2-k3s/maintenance/aaaa-tripwire-cronjob.test.sh

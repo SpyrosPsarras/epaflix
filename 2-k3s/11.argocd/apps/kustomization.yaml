@@ -5,7 +5,6 @@ namespace: argocd
 resources:
   - app-of-apps.yaml
   - resources.yaml
-  - app-descheduler.yaml
   - app-home-assistant.yaml
   - app-kured.yaml
   - app-t3code-homelab.yaml
