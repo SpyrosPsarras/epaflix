@@ -85,6 +85,9 @@ spec:
           env:
             - name: CPAMP_PUBLIC_ORIGIN
               value: https://cpamp.epaflix.com
+            # Authentik redirects the page's own requests unless they carry its login cookie.
+            - name: CPAMP_EDGE_AUTH_SAME_ORIGIN_COOKIES
+              value: "true"
             - name: CPAMP_UPGRADE_WORKER_SOCKET
               value: /run/cpamp-upgrade/worker.sock
             - name: CPAMP_UPGRADE_SOURCE_ROOT
