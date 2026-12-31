@@ -85,7 +85,7 @@ images:
   - name: onerahmet/openai-whisper-asr-webservice
     newTag: v2.0.1-gpu@sha256:6b9c9a0977b9558a17935cbc25a37606dc6035b1e9172b99be06e57b0125a616
   - name: holyarrs/holyarrs
-    newTag: 1.4.25@sha256:d0723e062807f5e5838cd76bdbeb499ddd9232f3ba5908b995f9a13a255cde91
+    newTag: 1.4.26@sha256:0d152e4d263ed1edb9c004fd624350f0e565ad609a4988c7554fa89e98ccffb0
   - name: ghcr.io/fredrikburmester/streamystats-aio
     newTag: latest@sha256:30399f15a328fbb43eaa40224cc0f9130e9af20405dc1f36ebd44085022b9916
   - name: ghcr.io/thephaseless/byparr
