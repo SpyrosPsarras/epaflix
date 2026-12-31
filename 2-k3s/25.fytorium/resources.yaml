@@ -30,12 +30,18 @@ metadata:
   name: fytorium-internal
   namespace: fytorium
 spec:
+  # internal: LAN DNS points here. websecure: the internet, through Cloudflare.
+  # No forward auth: it would refuse the Android app's bearer requests. Fytorium requires its own Authentik login.
   entryPoints:
     - internal
+    - websecure
   routes:
     # Metrics are cluster-internal; Prometheus scrapes them through the Service.
     - match: Host(`fytorium.epaflix.com`) && !PathPrefix(`/metrics`)
       kind: Rule
+      middlewares:
+        - name: security-headers
+          namespace: traefik-system
       services:
         - name: fytorium
           port: 3000
