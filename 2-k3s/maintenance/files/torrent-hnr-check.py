@@ -161,7 +161,8 @@ def tracker_findings(torrents, trackers_by_hash, rules):
         # different tracker may not; a never-contacted URL (1) covers nothing.
         failing = {name for name, st in groups.items()
                    if any(s in NOT_WORKING for s, _ in st) and 2 not in [s for s, _ in st]}
-        gone = {name for name in failing if any("unregistered torrent" in m for _, m in groups[name])}
+        gone = {name for name in failing
+                if all("unregistered torrent" in m for s, m in groups[name] if s in NOT_WORKING)}
         for name in groups:
             active[name] = active.get(name, 0) + 1
         for name in gone:
@@ -304,6 +305,10 @@ def selftest_removed_by_site(rules):
         assert run(1, 9, msg) == ["no tracker working"], msg
     avistaz = [{"url": "https://tracker.avistaz.to/a", "status": 4, "msg": ""}]
     assert run(1, 9, extra=avistaz) == ["no tracker working"], "another tracker fails too"
+    passkey = [{"url": "https://routing.bgp.technology/a", "status": 5, "msg": "passkey not found"}]
+    assert run(1, 9, extra=passkey) == ["no tracker working"], "another error on the same tracker"
+    untried = [{"url": "https://routing.bgp.technology/a", "status": 1, "msg": ""}]
+    assert run(1, 9, extra=untried) == [REMOVED]
     # A working backup URL of the same tracker means the site still has the torrent.
     backup = [{"url": "https://routing.bgp.technology/a", "status": 2, "msg": ""}]
     assert run(1, 9, extra=backup) == []
