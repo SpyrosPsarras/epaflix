@@ -10,7 +10,10 @@
 --mode tracker: for some tracker on a private torrent in a Cleanuparr
   category, a URL fails (status 4, 5 or 6) and none works, so that site
   counts no seed time. Queued torrents do not announce, so their last tracker
-  error is stale; early-stop covers them instead.
+  error is stale; early-stop covers them instead. A torrent the site removed
+  ("unregistered torrent") is listed but is no finding, unless one tracker
+  removed more than 5 or more than a quarter of its torrents: that looks like an
+  account or site problem.
 
 Read-only: POST /api/v2/auth/login, GET /api/v2/torrents/info and
 /api/v2/torrents/trackers. Logs hash prefix, category and reason only.
@@ -33,6 +36,7 @@ STOPPED = {"stoppedUP", "stoppedDL", "pausedUP", "pausedDL"}
 QUEUED = {"queuedUP", "queuedDL"}
 # qBittorrent 5.2+: 4 not working, 5 tracker error, 6 unreachable.
 NOT_WORKING = (4, 5, 6)
+REMOVED = "removed by the site (unregistered torrent)"
 
 
 def fail(msg):
@@ -143,7 +147,8 @@ def early_stop_findings(torrents, trackers_by_hash, rules):
 
 
 def tracker_findings(torrents, trackers_by_hash, rules):
-    found = []
+    """[(hash, reason)]; the reason REMOVED is only listed, every other one fails the run."""
+    found, active, removed = [], {}, {}
     for t in torrents:
         if not in_scope(t, rules) or t.get("state") in QUEUED:
             continue
@@ -151,11 +156,24 @@ def tracker_findings(torrents, trackers_by_hash, rules):
         for tr in real_trackers(trackers_by_hash.get(t["hash"], [])):
             owner = tracker_of(host_of(tr.get("url", "")), rules)
             groups.setdefault(owner["name"] if owner else host_of(tr.get("url", "")),
-                              []).append(tr.get("status"))
+                              []).append((tr.get("status"), str(tr.get("msg") or "").lower()))
         # Per tracker: a backup URL of the same tracker may cover a failing one, a
         # different tracker may not; a never-contacted URL (1) covers nothing.
-        if any(any(s in NOT_WORKING for s in st) and 2 not in st for st in groups.values()):
+        failing = {name for name, st in groups.items()
+                   if any(s in NOT_WORKING for s, _ in st) and 2 not in [s for s, _ in st]}
+        gone = {name for name in failing if any("unregistered torrent" in m for _, m in groups[name])}
+        for name in groups:
+            active[name] = active.get(name, 0) + 1
+        for name in gone:
+            removed.setdefault(name, []).append(t["hash"])
+        if failing - gone:
             found.append((t["hash"], "no tracker working"))
+    failed = {h for h, _ in found}
+    for name, hashes in removed.items():
+        many = len(hashes) > 5 or len(hashes) * 4 > active[name]
+        reason = ("unregistered torrent, %d of %d on this tracker" % (len(hashes), active[name])
+                  if many else REMOVED)
+        found += [(h, reason) for h in hashes if many or h not in failed]
     return found
 
 
@@ -270,6 +288,27 @@ def selftest_tracker_mode(rules):
         assert tracker_findings([q], {q["hash"]: _trackers(status=4)}, rules) == [], state
 
 
+def selftest_removed_by_site(rules):
+    def run(removed, working, msg="Unregistered torrent", extra=()):
+        torrents = [_torrent("%040d" % i) for i in range(removed + working)]
+        trackers = {t["hash"]: _trackers(status=5 if i < removed else 2)
+                    for i, t in enumerate(torrents)}
+        for t in torrents[:removed]:
+            trackers[t["hash"]][2]["msg"] = msg
+            trackers[t["hash"]] += extra
+        return [r for _, r in tracker_findings(torrents, trackers, rules)]
+    assert run(1, 3) == [REMOVED] and run(5, 15) == [REMOVED] * 5
+    assert run(6, 94) == ["unregistered torrent, 6 of 100 on this tracker"] * 6, "more than 5"
+    assert run(2, 5) == ["unregistered torrent, 2 of 7 on this tracker"] * 2, "over a quarter"
+    for msg in ("", None, "passkey not found"):
+        assert run(1, 9, msg) == ["no tracker working"], msg
+    avistaz = [{"url": "https://tracker.avistaz.to/a", "status": 4, "msg": ""}]
+    assert run(1, 9, extra=avistaz) == ["no tracker working"], "another tracker fails too"
+    # A working backup URL of the same tracker means the site still has the torrent.
+    backup = [{"url": "https://routing.bgp.technology/a", "status": 2, "msg": ""}]
+    assert run(1, 9, extra=backup) == []
+
+
 def selftest_lookalike_host(rules):
     torrents = [_torrent("a" * 40, state="stalledUP"), _torrent("b" * 40, state="stalledUP"),
                 _torrent("c" * 40, state="stalledUP")]
@@ -322,7 +361,8 @@ def selftest_malformed(rules):
 def selftest():
     rules = load_rules(RULES)
     for test in (selftest_boundaries, selftest_early_stop, selftest_unknown_host,
-                 selftest_tracker_mode, selftest_lookalike_host, selftest_no_names,
+                 selftest_tracker_mode, selftest_removed_by_site, selftest_lookalike_host,
+                 selftest_no_names,
                  selftest_malformed):
         test(rules)
     print("selftest OK")
@@ -350,11 +390,12 @@ def main():
     except MALFORMED as exc:
         # Malformed data must never read as a finding (exit 1); it is "could not run".
         fail("unexpected qBittorrent reply (%s)" % type(exc).__name__)
+    failed = [f for f in found if f[1] != REMOVED]
     print("torrent-hnr-check --mode %s: %d private torrents in %s, %d findings"
-          % (mode, len(torrents), ",".join(scope_categories(rules)), len(found)))
+          % (mode, len(torrents), ",".join(scope_categories(rules)), len(failed)))
     for line in report_lines(torrents, found):
         print(line)
-    if found:
+    if failed:
         print("FAIL: REPORT ONLY. Find each torrent by hash prefix in the qBittorrent WebUI.")
         return 1
     print("OK")

@@ -11,7 +11,8 @@
      "hnr": {"ratio": 0.9, "hours": 72, "hours_per_gb": 2, "large_gb": 50, "large_hours": 1440},
      "cleanuparr": {"max_ratio": 5.0, "max_seed_hours": 2160}},
     {"name": "Mpellas", "prowlarr": "Mpellas", "hosts": ["magtre.com"],
-     "hnr": null, "cleanuparr": {"max_ratio": 5.0, "max_seed_hours": 2160}}
+     "hnr": null, "hnr_source": "mpellas.me/?p=faq&pid=12, read 2026-11-20: no obligation to seed",
+     "cleanuparr": {"max_ratio": 5.0, "max_seed_hours": 2160}}
   ],
   "default_private": {"hnr": {"ratio": null, "hours": 1440}, "cleanuparr": {"max_ratio": 5.0, "max_seed_hours": 2160}}
 }
