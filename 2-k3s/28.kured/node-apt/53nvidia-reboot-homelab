@@ -1,0 +1,4 @@
+// GPU nodes only. An NVIDIA driver update replaces the libraries but not the loaded kernel module, and no new GPU
+// container starts until a reboot. The driver packages do not ask for one, so this does, and kured picks it up.
+// It runs after every dpkg call, also by hand, and always succeeds so that it cannot fail the update.
+DPkg::Post-Invoke:: "timeout 30 nvidia-smi >/dev/null 2>&1 || touch /run/reboot-required || true";
