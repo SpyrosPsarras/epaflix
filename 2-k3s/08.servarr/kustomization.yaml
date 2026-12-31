@@ -93,7 +93,7 @@ images:
   - name: qbittorrentofficial/qbittorrent-nox
     newTag: 5.3.2-1@sha256:6b5e82f11632e54ac0392b666f5592cdedfe2d4372eb55a02dcf35f906a12643
   - name: git.epaflix.com/homelab/mt-translate
-    digest: sha256:f3245fbd2ac9f5fdef1b2520b4386ca1b35fca15e3cf9e09a40e294f6bf1b185
+    digest: sha256:7edb0fed852cffd5f9f46dcde171b735039c4f619bd81d8225e6d80fa6e0ba25
   - name: git.epaflix.com/homelab/gpu-arbiter
     digest: sha256:0e2ce53613cb9009f99025b44b2fa96c91ba698f4cb86dd4f5383850e035f3c2
   - name: ghcr.io/spyrospsarras/airvpn-bluetit
