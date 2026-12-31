@@ -3,7 +3,10 @@
 Plant care for one household, served by a Node/SvelteKit app on port 3000.
 Source: [SpyrosPsarras/epaflix-fytorium](https://github.com/SpyrosPsarras/epaflix-fytorium).
 Image: `ghcr.io/spyrospsarras/epaflix-fytorium`, published by source CI on pushes to main.
-Hostname: https://fytorium.epaflix.com, LAN only through Traefik's `internal` entry point.
+Hostname: https://fytorium.epaflix.com, on the LAN and on the internet through Cloudflare.
+There is no forward auth in front, because it would refuse the Android app. Every page and
+API route needs a Fytorium login, except the login, invite, token and `/healthz` routes.
+From the internet, Authentik accepts only Google logins.
 `/metrics` is cluster-internal, excluded from the IngressRoute. Prometheus scrapes the Service.
 
 ## Secrets
