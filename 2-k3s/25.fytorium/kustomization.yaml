@@ -12,5 +12,5 @@ generators:
 
 images:
   # Built by source CI; bump SERVER_VERSION in deployment.yaml with this digest.
-  - name: ghcr.io/spyrospsarras/epaflix-fytorium
-    digest: sha256:30d0eb470d0df1781d85b59abf0b8af37712bdaeb94e788e744b44003e5c24f8
+  - name: ghcr.io/spyrospsarras/fytorium
+    digest: sha256:65ac2831d34e7af82bed1a4298a490c8f3b0b6c69ddcce14cf582c942abc9b51
