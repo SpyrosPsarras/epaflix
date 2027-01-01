@@ -52,6 +52,9 @@ spec:
               value: fytorium-photos
             - name: HOUSEHOLD_TIMEZONE
               value: Europe/Oslo
+            # Every account that Authentik lets in may create its own household.
+            - name: NEW_HOUSEHOLDS
+              value: "true"
           envFrom:
             - secretRef:
                 name: fytorium-secrets

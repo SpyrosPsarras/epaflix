@@ -1,6 +1,6 @@
 # Fytorium
 
-Plant care for one household, served by a Node/SvelteKit app on port 3000.
+Plant care for separate households, served by a Node/SvelteKit app on port 3000.
 Source: [SpyrosPsarras/epaflix-fytorium](https://github.com/SpyrosPsarras/epaflix-fytorium).
 Image: `ghcr.io/spyrospsarras/epaflix-fytorium`, published by source CI on pushes to main.
 Hostname: https://fytorium.epaflix.com, on the LAN and on the internet through Cloudflare.
@@ -31,8 +31,9 @@ Keep credentials out of git, command arguments and logs.
 To regenerate `fytorium-secrets.enc.yaml`, rebuild it from these items with `sops --encrypt --filename-override 2-k3s/25.fytorium/fytorium-secrets.enc.yaml`; never write plaintext to disk.
 
 The encrypted Authentik blueprint contains the group `Fytorium users` with state
-`created`, OAuth2 provider `fytorium`, application slug `fytorium`, and a policy
-binding to that group.
+`created`, OAuth2 provider `fytorium`, application slug `fytorium`, and policy
+bindings to that group and to `Servarr users`. `NEW_HOUSEHOLDS` is on, so each of
+their accounts that logs in without an invite gets its own empty household.
 
 Generate the VAPID pair once and keep it across deployments. Changing it means
 phones must subscribe again. `OPEN_PLANTBOOK_API_KEY` is intentionally absent.
@@ -96,8 +97,8 @@ Repository CI blocks all-zero placeholder digests.
    because the group starts empty. The owner logs in first. The first login
    creates the household and makes that user owner, so do not let a family
    member or sitter claim it first.
-6. Add family or sitters to the Authentik group `Fytorium users` before inviting
-   them through Fytorium's Members page.
+6. Family and sitters must be in `Fytorium users` or `Servarr users` before you
+   invite them through Fytorium's Members page.
 
 ## Local setup regression
 
