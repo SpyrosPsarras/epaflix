@@ -1,8 +1,8 @@
 # Fytorium
 
 Plant care for one household, served by a Node/SvelteKit app on port 3000.
-Source: [SpyrosPsarras/epaflix-fytorium](https://github.com/SpyrosPsarras/epaflix-fytorium).
-Image: `ghcr.io/spyrospsarras/epaflix-fytorium`, published by source CI on pushes to main.
+Source: [SpyrosPsarras/fytorium](https://github.com/SpyrosPsarras/fytorium).
+Image: `ghcr.io/spyrospsarras/fytorium`, published by source CI on pushes to main.
 Hostname: https://fytorium.epaflix.com, on the LAN and on the internet through Cloudflare.
 There is no forward auth in front, because it would refuse the Android app. Every page and
 API route needs a Fytorium login, except the login, invite, token and `/healthz` routes.
@@ -52,7 +52,7 @@ insecure OIDC HTTP in this deployment. `FCM_BASE_URL` and
 
 `MIN_APP_VERSION` is `1.0.0`, matching the first release `android-v1.0.0`.
 Older apps receive HTTP 426. Raise it only when an app release is required.
-`SERVER_VERSION` is `556fdb5`, the source commit shown in `/api/meta`.
+`SERVER_VERSION` is `04b5598`, the source commit shown in `/api/meta`.
 Bump it whenever the image digest changes.
 
 ## First deploy
@@ -105,8 +105,8 @@ Build the app repo's `tests/stack/Minio.Dockerfile` server stage first:
 
 ```sh
 docker build -q --target server -t fytorium-test-minio:local \
-  -f /path/to/epaflix-fytorium/tests/stack/Minio.Dockerfile \
-  /path/to/epaflix-fytorium/tests/stack
+  -f /path/to/fytorium/tests/stack/Minio.Dockerfile \
+  /path/to/fytorium/tests/stack
 python3 2-k3s/25.fytorium/minio-setup.test.py
 docker image rm fytorium-test-minio:local
 ```

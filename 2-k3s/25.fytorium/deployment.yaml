@@ -29,7 +29,7 @@ spec:
         runAsGroup: 1000
       containers:
         - name: fytorium
-          image: ghcr.io/spyrospsarras/epaflix-fytorium:latest
+          image: ghcr.io/spyrospsarras/fytorium:latest
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -39,7 +39,7 @@ spec:
             - name: MIN_APP_VERSION
               value: "1.0.0"
             - name: SERVER_VERSION
-              value: "556fdb5"
+              value: "04b5598"
             - name: ORIGIN
               value: https://fytorium.epaflix.com
             - name: OIDC_ISSUER
