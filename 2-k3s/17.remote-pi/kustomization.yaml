@@ -28,7 +28,7 @@ images:
   - name: docker.io/library/python
     newTag: 3.15-alpine
   - name: docker.io/eceasy/cli-proxy-api
-    newTag: v8.1.40@sha256:700a7be55fe090f152c3fb3ddd94f5ce14474797534c9c611fdbc93e6993f915
+    newTag: v8.2.1@sha256:bd4b48ff329e6b72d097e10925c3e322d800b60f62e30e21b5b118384206ba5e
   - name: docker.io/seakee/cpamp
     newTag: 2.0.4@sha256:4e22d63f58afaeecbe321d78c3dddd74a3c44743550263ea34ea7c21b7e4942e
 
