@@ -30,7 +30,7 @@ images:
   - name: docker.io/eceasy/cli-proxy-api
     newTag: v8.1.40@sha256:700a7be55fe090f152c3fb3ddd94f5ce14474797534c9c611fdbc93e6993f915
   - name: docker.io/seakee/cpamp
-    newTag: 2.0.3@sha256:d0b775bdc259e24995266d13a11344bd0d91d889b84e84669aba65c4ad81c08b
+    newTag: 2.0.4@sha256:4e22d63f58afaeecbe321d78c3dddd74a3c44743550263ea34ea7c21b7e4942e
 
 components:
   - ../_volume-backup
