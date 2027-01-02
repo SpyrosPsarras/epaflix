@@ -13,4 +13,4 @@ generators:
 images:
   # Built by source CI; bump SERVER_VERSION in deployment.yaml with this digest.
   - name: ghcr.io/spyrospsarras/fytorium
-    digest: sha256:65ac2831d34e7af82bed1a4298a490c8f3b0b6c69ddcce14cf582c942abc9b51
+    digest: sha256:a475d827b081a5a20840ff2f140663e98f5895b218f1a855e185f64215731741
