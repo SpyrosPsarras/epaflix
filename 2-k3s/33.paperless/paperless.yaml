@@ -16,7 +16,6 @@ spec:
   template:
     metadata:
       labels:
-        rebalance.epaflix.com/movable: "true"
         app: paperless
     spec:
       enableServiceLinks: false

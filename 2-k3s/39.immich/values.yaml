@@ -14,8 +14,6 @@ server:
   controllers:
     main:
       pod:
-        labels:
-          rebalance.epaflix.com/movable: "true"
         securityContext:
           runAsNonRoot: true
           runAsUser: 1001
