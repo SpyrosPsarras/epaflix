@@ -23,7 +23,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       initContainers:
         - name: unpack
-          image: ghcr.io/catthehacker/ubuntu:act-24.04@sha256:a264d48dcffe106e7a287f6959b7670606d34b451e3740c8121b64f90efdce2d
+          image: ghcr.io/catthehacker/ubuntu:act-24.04@sha256:bc929a97cd5219633c42c42e2ae659b6c9950941c66f6c36ec5c7a76165ed217
           command: [python3, -I, /tools/unpack.py]
           env:
             - {name: PILOT, value: unset}
@@ -43,7 +43,7 @@ spec:
             - {name: wheel, mountPath: /wheel, readOnly: true}
       containers:
         - name: test
-          image: ghcr.io/catthehacker/ubuntu:act-24.04@sha256:a264d48dcffe106e7a287f6959b7670606d34b451e3740c8121b64f90efdce2d
+          image: ghcr.io/catthehacker/ubuntu:act-24.04@sha256:bc929a97cd5219633c42c42e2ae659b6c9950941c66f6c36ec5c7a76165ed217
           workingDir: /work/src
           command: [bash, -ec, 'exec bash -eo pipefail .offline-checks.sh </dev/null >/dev/null 2>&1']
           env:
