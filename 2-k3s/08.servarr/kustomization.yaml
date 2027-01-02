@@ -87,7 +87,7 @@ images:
   - name: holyarrs/holyarrs
     newTag: 1.4.26@sha256:0d152e4d263ed1edb9c004fd624350f0e565ad609a4988c7554fa89e98ccffb0
   - name: ghcr.io/fredrikburmester/streamystats-aio
-    newTag: latest@sha256:30399f15a328fbb43eaa40224cc0f9130e9af20405dc1f36ebd44085022b9916
+    newTag: latest@sha256:34ac55ee345783a7e167cfcddca73478dec397bf5e5f7d080c7747e1dac90649
   - name: ghcr.io/thephaseless/byparr
     digest: sha256:c66fa161187b8fa527bfad7eefa2647ea1c553f77df68cbffd6fe83366d1787b
   - name: qbittorrentofficial/qbittorrent-nox
